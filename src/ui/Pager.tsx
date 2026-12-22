@@ -1,0 +1,153 @@
+/** An endless row (or column) of pages on native scrolling, with only the near ones in the page. */
+import type { ComponentChildren } from 'preact';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useFrame, useSize } from './hooks.ts';
+import { calm } from './motion.ts';
+
+interface Props {
+  axis: 'x' | 'y';
+  /** The page that should be showing. */
+  index: number;
+  min: number;
+  max: number;
+  /** Fires as soon as another page is nearest. */
+  onNear?: (i: number) => void;
+  /** Fires once movement has stopped. */
+  onIndex: (i: number) => void;
+  /** Exact position while moving, for effects. */
+  onAt?: (at: number) => void;
+  children: (i: number, size: { w: number; h: number }) => ComponentChildren;
+  class?: string;
+  label?: string;
+}
+
+export function Pager({ axis, index, min, max, onNear, onIndex, onAt, children, class: cls = '', label }: Props) {
+  const [ref, size] = useSize<HTMLDivElement>();
+  const [near, setNear] = useState(index);
+  const at = useRef(index);
+  const rest = useRef(0);
+  /** Where the app itself is scrolling to. Pages passed on such a trip are not a choice. */
+  const going = useRef<number | null>(null);
+  const want = useRef(index);
+  want.current = index;
+  const X = axis === 'x';
+  const len = X ? size.w : size.h;
+  const pos = () => (X ? ref.current!.scrollLeft : ref.current!.scrollTop);
+  const put = (v: number, smooth = false) => ref.current!.scrollTo({ [X ? 'left' : 'top']: v, behavior: smooth ? 'smooth' : 'instant' });
+
+  const read = useFrame(() => {
+    if (!len || !ref.current) return;
+    const p = pos() / len + min;
+    onAt?.(p);
+    const n = Math.round(p);
+    if (n !== at.current) {
+      at.current = n;
+      setNear(n);
+      if (going.current === null) onNear?.(n);
+    }
+    clearTimeout(rest.current);
+    rest.current = window.setTimeout(() => {
+      if (!ref.current || Math.abs(pos() / len + min - n) >= 0.02) return;
+      // Standing still halfway is not an arrival: the trip has not set off yet, or something cut it short.
+      if (going.current !== null && going.current !== n) return put((going.current - min) * len, true);
+      going.current = null;
+      if (n !== want.current) onNear?.(n);
+      onIndex(n);
+    }, 80);
+  });
+  useEffect(() => {
+    const el = ref.current!;
+    const taken = () => (going.current = null);
+    el.addEventListener('pointerdown', taken);
+    return () => {
+      clearTimeout(rest.current);
+      el.removeEventListener('pointerdown', taken);
+    };
+  }, []);
+
+  // A wheel moves too little to reach the next page by itself, so one push of it, or one stroke on a trackpad, turns one page.
+  const turn = useRef<(by: number) => void>(() => undefined);
+  turn.current = (by) => {
+    const n = Math.min(max, Math.max(min, (going.current ?? at.current) + by));
+    if (n !== want.current) onNear?.(n);
+  };
+  useEffect(() => {
+    const el = ref.current!;
+    let sum = 0;
+    let last = { t: 0, v: 0 };
+    let turned = -1e9;
+    let spent = false;
+    const wheel = (e: WheelEvent) => {
+      const unit = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1;
+      const v = (X ? e.deltaX || (e.shiftKey ? e.deltaY : 0) : e.deltaY) * unit;
+      if (e.ctrlKey || !v || Math.abs(v) < Math.abs((X ? e.deltaY : e.deltaX) * unit)) return;
+      // Something inside that can still scroll this way goes first.
+      for (let n = e.target as HTMLElement | null; n && n !== el; n = n.parentElement) {
+        const room = X ? n.scrollWidth - n.clientWidth : n.scrollHeight - n.clientHeight;
+        if (room < 2 || !/auto|scroll/.test(getComputedStyle(n)[X ? 'overflowX' : 'overflowY'])) continue;
+        const p = X ? n.scrollLeft : n.scrollTop;
+        if (v > 0 ? p < room - 1 : p > 1) return;
+      }
+      e.preventDefault();
+      // The tail of a stroke keeps sending ever smaller steps; a pause, a turn or a new push starts afresh.
+      const push = Math.abs(v) >= 100 || Math.abs(v) > Math.abs(last.v) * 1.5 + 8;
+      if (e.timeStamp - last.t > 140 || v * last.v < 0 || (spent && push && e.timeStamp - turned > 320)) {
+        sum = 0;
+        spent = false;
+      }
+      last = { t: e.timeStamp, v };
+      if (spent) return;
+      sum += v;
+      if (Math.abs(sum) < 40) return;
+      spent = true;
+      turned = e.timeStamp;
+      turn.current(Math.sign(sum));
+    };
+    el.addEventListener('wheel', wheel, { passive: false });
+    return () => el.removeEventListener('wheel', wheel);
+  }, []);
+
+  // First layout, and every resize, lands exactly on the current page.
+  useLayoutEffect(() => {
+    if (!len) return;
+    at.current = going.current ?? at.current;
+    going.current = null;
+    setNear(at.current);
+    put((at.current - min) * len);
+  }, [len]);
+
+  useLayoutEffect(() => {
+    if (!len || index === (going.current ?? at.current)) return;
+    clearTimeout(rest.current);
+    const step = Math.sign(index - at.current);
+    if (Math.abs(index - at.current) > 1) {
+      // Skip the middle of a long trip.
+      at.current = index - step;
+      setNear(index - step);
+      put((index - step - min) * len);
+    }
+    if (calm.value) {
+      at.current = index;
+      setNear(index);
+      put((index - min) * len);
+    } else {
+      going.current = index;
+      requestAnimationFrame(() => ref.current && put((index - min) * len, true));
+    }
+  }, [index]);
+
+  const pages: number[] = [];
+  for (let i = Math.max(min, near - 1); i <= Math.min(max, near + 1); i++) pages.push(i);
+  return (
+    <div class={`pages ${X ? 'px' : 'py'} ${cls}`} ref={ref} onScroll={read} aria-label={label}>
+      <div style={`${X ? 'width' : 'height'}:${(max - min + 1) * len}px;${X ? 'height' : 'width'}:100%;position:relative`}>
+        {len > 0 &&
+          pages.map((i) => (
+            <div key={i} class="page" inert={i !== near} style={`${X ? 'left' : 'top'}:${(i - min) * len}px;width:${size.w}px;height:${size.h}px`}>
+              {children(i, size)}
+            </div>
+          ))}
+      </div>
+    </div>
+  );
+}

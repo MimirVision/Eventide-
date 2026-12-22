@@ -1,0 +1,270 @@
+/** The calendar in memory: parsed files, a per-year index, and undoable changes. */
+import { signal } from '@preact/signals';
+import { fromDay, toDay, type Day } from './cal.ts';
+import { occurrences, parseResource, type Change, type Parsed } from './event.ts';
+import { UTC, type Zone } from './tz.ts';
+import { resKey, type Calendar, type CalEvent, type Occ, type Resource } from './types.ts';
+
+interface Entry {
+  res: Resource;
+  p: Parsed;
+}
+interface YearIndex {
+  days: Map<Day, Occ[]>;
+  byKey: Map<string, Occ[]>;
+}
+
+export class Store {
+  calendars = signal<Calendar[]>([]);
+  /** Calendars switched off by the person. */
+  hidden = signal<ReadonlySet<string>>(new Set());
+  /** Bumped whenever events change; views read it to stay fresh. */
+  version = signal(0);
+  zone: Zone = UTC;
+
+  private entries = new Map<string, Entry>();
+  private singles = new Map<number, Set<string>>(); // year -> keys of one-off events
+  private series = new Set<string>();
+  private years = new Map<number, YearIndex>();
+  private loads = new Map<string, number>();
+  private loadVersion = -1;
+
+  get size() {
+    return this.entries.size;
+  }
+
+  setZone(z: Zone): void {
+    this.zone = z;
+    this.years.clear();
+    this.reindexSingles();
+    this.version.value = this.version.peek() + 1;
+  }
+
+  reset(calendars: Calendar[], resources: Resource[]): void {
+    this.calendars.value = calendars;
+    this.entries.clear();
+    this.singles.clear();
+    this.series.clear();
+    this.years.clear();
+    this.add(resources);
+  }
+
+  /** Insert or replace files, touching only what changed. */
+  add(resources: Resource[]): void {
+    for (const res of resources) {
+      const key = resKey(res.calId, res.href);
+      this.drop(key);
+      let p: Parsed;
+      try {
+        p = parseResource(res.calId, res.href, res.ics);
+      } catch {
+        continue; // one broken file must not take the calendar down
+      }
+      this.entries.set(key, { res, p });
+      this.file(key, p);
+      for (const [y, idx] of this.years) this.indexEntry(idx, y, key, p);
+    }
+    if (resources.length) this.version.value = this.version.peek() + 1;
+  }
+
+  remove(keys: string[]): void {
+    for (const k of keys) this.drop(k);
+    if (keys.length) this.version.value = this.version.peek() + 1;
+  }
+
+  removeCalendar(calId: string): void {
+    this.remove([...this.entries.values()].filter((e) => e.res.calId === calId).map((e) => resKey(e.res.calId, e.res.href)));
+  }
+
+  get(key: string): Parsed | undefined {
+    return this.entries.get(key)?.p;
+  }
+  resource(key: string): Resource | undefined {
+    return this.entries.get(key)?.res;
+  }
+  resources(): Resource[] {
+    return [...this.entries.values()].map((e) => e.res);
+  }
+  calendar(id: string): Calendar | undefined {
+    return this.calendars.value.find((c) => c.id === id);
+  }
+
+  /** Apply edits locally and return the changes that would undo them. */
+  apply(changes: Change[]): Change[] {
+    const undo: Change[] = [];
+    for (const c of changes) {
+      const was = this.entries.get(resKey(c.calId, c.href));
+      undo.unshift({ calId: c.calId, href: c.href, ics: was ? was.res.ics : null });
+    }
+    this.remove(changes.filter((c) => c.ics === null).map((c) => resKey(c.calId, c.href)));
+    this.add(changes.filter((c) => c.ics !== null).map((c) => ({ calId: c.calId, href: c.href, ics: c.ics!, etag: this.entries.get(resKey(c.calId, c.href))?.res.etag })));
+    return undo;
+  }
+
+  private drop(key: string): void {
+    if (!this.entries.delete(key)) return;
+    this.series.delete(key);
+    for (const s of this.singles.values()) s.delete(key);
+    for (const idx of this.years.values()) {
+      const old = idx.byKey.get(key);
+      if (!old) continue;
+      idx.byKey.delete(key);
+      for (const o of old)
+        for (let d = o.day; d <= o.endDay; d++) {
+          const list = idx.days.get(d);
+          if (list) {
+            const next = list.filter((x) => x.ev.key !== key);
+            if (next.length) idx.days.set(d, next);
+            else idx.days.delete(d);
+          }
+        }
+    }
+  }
+
+  private file(key: string, p: Parsed): void {
+    const m = p.master;
+    if (m && (m.rule || m.rdates.length)) {
+      this.series.add(key);
+      return;
+    }
+    // A margin of a day covers any display time zone.
+    for (const e of [...(m ? [m] : []), ...p.overrides]) {
+      const a = new Date(e.startUtc - 86_400_000).getUTCFullYear();
+      const b = new Date(e.endUtc + 86_400_000).getUTCFullYear();
+      for (let y = a; y <= Math.min(b, a + 60); y++) {
+        let s = this.singles.get(y);
+        if (!s) this.singles.set(y, (s = new Set()));
+        s.add(key);
+      }
+    }
+  }
+
+  private reindexSingles(): void {
+    this.singles.clear();
+    this.series.clear();
+    for (const [k, e] of this.entries) this.file(k, e.p);
+  }
+
+  private indexEntry(idx: YearIndex, year: number, key: string, p: Parsed): void {
+    const from = toDay(year, 1, 1);
+    const to = toDay(year + 1, 1, 1) - 1;
+    const occ = occurrences(p, from, to, this.zone);
+    if (!occ.length) return;
+    idx.byKey.set(key, occ);
+    for (const o of occ)
+      for (let d = Math.max(from, o.day); d <= Math.min(to, o.endDay); d++) {
+        const list = idx.days.get(d);
+        if (list) {
+          list.push(o);
+          if (list.length > 1) list.sort(order);
+        } else idx.days.set(d, [o]);
+      }
+  }
+
+  private year(y: number): YearIndex {
+    let idx = this.years.get(y);
+    if (!idx) {
+      idx = { days: new Map(), byKey: new Map() };
+      for (const k of [...(this.singles.get(y) ?? []), ...this.series]) {
+        const e = this.entries.get(k);
+        if (e) this.indexEntry(idx, y, k, e.p);
+      }
+      this.years.set(y, idx);
+    }
+    return idx;
+  }
+
+  hasYear(y: number): boolean {
+    return this.years.has(y);
+  }
+
+  /** Visible events on a day: all-day first, then by time. */
+  day(d: Day, only?: string | null): Occ[] {
+    const list = this.year(fromDay(d).y).days.get(d);
+    if (!list) return [];
+    const hidden = this.hidden.value;
+    if (only) return list.filter((o) => o.ev.calId === only);
+    return hidden.size ? list.filter((o) => !hidden.has(o.ev.calId)) : list;
+  }
+
+  /** Each visible occurrence touching the range, once. */
+  range(from: Day, to: Day): Occ[] {
+    const seen = new Set<string>();
+    const out: Occ[] = [];
+    for (let d = from; d <= to; d++)
+      for (const o of this.day(d))
+        if (!seen.has(o.id)) {
+          seen.add(o.id);
+          out.push(o);
+        }
+    return out;
+  }
+
+  /** How full a day is, 0 (open) to 1 (packed). Drives wave height everywhere. */
+  load(d: Day, only?: string | null): number {
+    if (this.loadVersion !== this.version.peek()) {
+      this.loads.clear();
+      this.loadVersion = this.version.peek();
+    }
+    const key = `${d}|${only ?? [...this.hidden.peek()].join()}`;
+    let v = this.loads.get(key);
+    if (v === undefined) this.loads.set(key, (v = loadOf(this.day(d, only), d)));
+    return v;
+  }
+
+  occurrence(id: string, near: Day): Occ | undefined {
+    for (const d of [near, near - 1, near + 1]) {
+      const o = this.day(d).find((x) => x.id === id);
+      if (o) return o;
+    }
+    return undefined;
+  }
+
+  /** Every event definition, for search and suggestions. */
+  *events(): Generator<{ ev: CalEvent; p: Parsed }> {
+    for (const { p } of this.entries.values()) {
+      if (p.master) yield { ev: p.master, p };
+      for (const o of p.overrides) yield { ev: o, p };
+    }
+  }
+}
+
+export const order = (a: Occ, b: Occ): number =>
+  a.allDay !== b.allDay ? (a.allDay ? -1 : 1) : a.allDay ? a.day - b.day || b.endDay - a.endDay || a.ev.title.localeCompare(b.ev.title) : a.start - b.start || b.end - a.end || a.ev.title.localeCompare(b.ev.title);
+
+export function loadOf(list: Occ[], d: Day): number {
+  const spans: [number, number][] = [];
+  let count = 0;
+  let soft = 0;
+  for (const o of list) {
+    if (o.allDay) {
+      soft += o.ev.free ? 0.03 : 0.08;
+      continue;
+    }
+    if (o.ev.free) continue;
+    count++;
+    const a = o.day < d ? 0 : o.startMin;
+    const b = o.endDay > d ? 1440 : o.endMin;
+    spans.push([a, Math.max(b, a + 15)]);
+  }
+  spans.sort((x, y) => x[0] - y[0]);
+  let busy = 0;
+  let edge = 0;
+  for (const [a, b] of spans) {
+    if (b <= edge) continue;
+    busy += b - Math.max(a, edge);
+    edge = b;
+  }
+  return Math.min(1, (busy / 60 / 9) * 0.62 + (count / 6) * 0.5 + Math.min(0.2, soft));
+}
+
+// ---------------------------------------------------------------- to-dos live in the calendar
+
+const TODO = /^\s*(☐|☑|✅|\[ ?\]|\[x\])\s*/i;
+export type TodoState = 'open' | 'done' | null;
+export const todoState = (title: string): TodoState => {
+  const m = TODO.exec(title);
+  return m ? (/☐|\[ ?\]/.test(m[1]) ? 'open' : 'done') : null;
+};
+export const plainTitle = (title: string): string => title.replace(TODO, '') || 'Untitled';
+export const asTodo = (title: string, done: boolean): string => `${done ? '☑' : '☐'} ${title.replace(TODO, '')}`;

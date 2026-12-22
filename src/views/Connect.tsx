@@ -1,0 +1,197 @@
+/** Bringing in a real calendar: iCloud, a link, or a file. */
+import { useRef, useState } from 'preact/hooks';
+import type { Scope } from '../core/types.ts';
+import { account, remote, servers, sync } from '../data/account.ts';
+import { forgetAll, importFiles } from '../data/library.ts';
+import { Icon } from '../ui/Icon.tsx';
+import { run } from '../ui/motion.ts';
+import { Sheet } from '../ui/Sheet.tsx';
+import { goTo, mode, pop, popAll, PREVIEW, say, store, today } from '../state.ts';
+import { Stuck, SyncLine } from './MenuSheet.tsx';
+
+const standalone = () => matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+export const inPhoneBrowser = () => /iPhone|iPad|Android/i.test(navigator.userAgent) && !standalone();
+
+const said = (e: unknown) => (e instanceof Error && e.message ? e.message : 'That did not work. Try once more.');
+
+function FileButton({ label = 'Open a calendar file' }: { label?: string }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [note, setNote] = useState('');
+  const open = async (list: FileList | null) => {
+    if (!list?.length) return;
+    setNote('');
+    try {
+      const got = await importFiles([...list]);
+      const n = got.reduce((a, g) => a + g.count, 0);
+      popAll();
+      goTo(today.value, false);
+      say(`${got.map((g) => g.name).join(', ')}: ${n} ${n === 1 ? 'entry' : 'entries'} added`);
+    } catch (e) {
+      setNote(said(e));
+    }
+    if (input.current) input.current.value = '';
+  };
+  return (
+    <>
+      <button class="primary ghosted" onClick={() => input.current?.click()}>
+        <Icon name="upload-simple" size={19} />
+        {label}
+      </button>
+      <input ref={input} type="file" accept=".ics,.ical,text/calendar" multiple hidden onChange={(e) => void open(e.currentTarget.files)} />
+      {note && <p class="oops" role="alert"><Icon name="warning-circle" size={17} />{note}</p>}
+    </>
+  );
+}
+
+function SignIn({ done }: { done: () => void }) {
+  const [user, setUser] = useState(account.value?.user ?? '');
+  const [pass, setPass] = useState('');
+  const [server, setServer] = useState(account.value?.server ?? '');
+  const others = [...new Set([...servers.value, ...(account.value?.server ? [account.value.server] : [])])];
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState('');
+  const form = useRef<HTMLFormElement>(null);
+  const go = async (e: Event) => {
+    e.preventDefault();
+    if (busy) return;
+    setNote('');
+    setBusy(true);
+    try {
+      const n = await remote.connect!(user.trim(), pass.trim(), server || undefined);
+      setPass('');
+      done();
+      say(`Connected. ${n} ${n === 1 ? 'calendar' : 'calendars'} found`);
+    } catch (err) {
+      setNote(said(err));
+      void run(form.current, [{ transform: 'none' }, { transform: 'translateX(-9px)' }, { transform: 'translateX(7px)' }, { transform: 'none' }], 380, 'ease-out');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <form class="signin" ref={form} onSubmit={go}>
+      {others.length > 0 && (
+        <label class="field">
+          <span>Where your calendars are</span>
+          <select value={server} onChange={(e) => setServer(e.currentTarget.value)}>
+            <option value="">iCloud</option>
+            {others.map((s) => <option key={s} value={s}>{new URL(s).host}</option>)}
+          </select>
+        </label>
+      )}
+      {!server && (
+        <ol class="steps">
+          <li><span>Open <a href="https://account.apple.com/account/manage" target="_blank" rel="noopener noreferrer">account.apple.com</a> and choose <b>App-Specific Passwords</b>.</span></li>
+          <li><span>Make one, call it Eventide, and copy it.</span></li>
+          <li><span>Paste it here. Your normal Apple password will not work, and should not be typed here.</span></li>
+        </ol>
+      )}
+      <label class="field">
+        <span>{server ? 'Name' : 'Apple Account email'}</span>
+        <input type={(server ? 'text' : 'email') as 'email'} inputMode="email" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck={false} required value={user} onInput={(e) => setUser(e.currentTarget.value)} />
+      </label>
+      <label class="field">
+        <span>{server ? 'Password' : 'App-specific password'}</span>
+        <input type="password" autocomplete="off" required placeholder={server ? '' : 'xxxx-xxxx-xxxx-xxxx'} value={pass} onInput={(e) => setPass(e.currentTarget.value)} />
+      </label>
+      {note && <p class="oops" role="alert"><Icon name="warning-circle" size={17} />{note}</p>}
+      <button class="primary" disabled={busy || !user.trim() || !pass.trim()}>
+        {busy ? <><span class="bobber" />Looking for your calendars</> : server ? 'Connect' : 'Connect iCloud'}
+      </button>
+      <p class="fine">
+        <Icon name="lock-key" size={15} /> The password goes to your own server, which seals it in a cookie on this device and keeps no copy.{!server && ' You can revoke it at Apple whenever you like.'}
+      </p>
+    </form>
+  );
+}
+
+function Subscribe() {
+  const [url, setUrl] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState('');
+  return (
+    <form class="signin" onSubmit={async (e) => {
+      e.preventDefault();
+      setBusy(true);
+      setNote('');
+      try {
+        const name = await remote.subscribe!(url.trim());
+        setUrl('');
+        say(`Subscribed to ${name}`);
+      } catch (err) {
+        setNote(said(err));
+      } finally {
+        setBusy(false);
+      }
+    }}>
+      <label class="field">
+        <span>Link to a public calendar</span>
+        <input type="url" inputMode="url" autocapitalize="off" autocorrect="off" placeholder="webcal://" value={url} onInput={(e) => setUrl(e.currentTarget.value)} />
+      </label>
+      {note && <p class="oops" role="alert"><Icon name="warning-circle" size={17} />{note}</p>}
+      {url.trim() && <button class="primary small" disabled={busy}>{busy ? 'Fetching' : 'Subscribe'}</button>}
+    </form>
+  );
+}
+
+export function Connect({ n, leaving }: { n: number; leaving?: boolean }) {
+  const [sure, setSure] = useState(false);
+  const acc = account.value;
+  if (PREVIEW)
+    return (
+      <Sheet n={n} leaving={leaving} title="Use your own calendar" class="connect">
+        <h3>Now, in this preview</h3>
+        <p>Open an <b>.ics</b> file and the whole app fills with your own events. On a Mac: Calendar, File, Export. The file stays in this browser.</p>
+        <FileButton />
+        <h3>iCloud, in the installed app</h3>
+        <p>This page is not allowed to talk to Apple, so the live connection only exists in the installed version. There you sign in once with an app-specific password, and every calendar in your iCloud appears, the ones shared with you included. Changes go both ways.</p>
+        <button class="linkish" onClick={() => pop(n)}>Keep looking around</button>
+      </Sheet>
+    );
+  return (
+    <Sheet n={n} leaving={leaving} title={acc ? 'Calendars and accounts' : 'Connect a calendar'} class="connect" tall={!acc}>
+      {acc && sync.value.phase !== 'signin' ? (
+        <>
+          <SyncLine />
+          <Stuck />
+          <p class="sub">{acc.user}. {store.calendars.value.filter((c) => c.source === 'icloud').length} calendars, {store.resources().length} entries on this device.</p>
+          <button class="danger wide" onClick={() => {
+            if (!sure) return setSure(true);
+            void (remote.disconnect?.() ?? forgetAll()).then(() => { popAll(); say(mode.value === 'sample' ? 'Signed out. This device is cleared' : 'Signed out. Calendars from files are still here'); });
+          }}>
+            <Icon name="sign-out" size={18} />
+            {sure ? (sync.value.waiting ? `Yes, sign out and lose ${sync.value.waiting} unsent ${sync.value.waiting === 1 ? 'change' : 'changes'}` : 'Yes, sign out') : 'Sign out'}
+          </button>
+        </>
+      ) : (
+        <>
+          {inPhoneBrowser() && (
+            <p class="callout">Add Eventide to your Home Screen first, and connect from there: tap Share (behind the ••• button on newer iPhones), then Add to Home Screen. Safari and the Home Screen app do not share sign-ins.</p>
+          )}
+          <h3>iCloud</h3>
+          <SignIn done={() => pop(n)} />
+        </>
+      )}
+      <h3>Other calendars</h3>
+      {(acc || mode.value === 'local') && remote.subscribe && <Subscribe />}
+      <FileButton />
+      <p class="fine">Files are copied into this device once. They do not follow later changes.</p>
+    </Sheet>
+  );
+}
+
+export function ScopeSheet({ n, leaving, verb, pick }: { n: number; leaving?: boolean; verb: string; pick: (s: Scope | null) => void }) {
+  const done = (s: Scope | null) => {
+    pick(s);
+    pop(n);
+  };
+  return (
+    <Sheet n={n} leaving={leaving} title={`${verb} which ones?`} class="scope" onClose={() => done(null)}>
+      <p>This event repeats.</p>
+      <button class="choice" onClick={() => done('this')}>Only this one</button>
+      <button class="choice" onClick={() => done('future')}>This one and all after it</button>
+      <button class="choice" onClick={() => done('all')}>All of them, past ones too</button>
+    </Sheet>
+  );
+}
+

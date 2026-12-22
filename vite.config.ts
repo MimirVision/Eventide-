@@ -1,0 +1,74 @@
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
+import { defineConfig, type Plugin } from 'vite';
+import preact from '@preact/preset-vite';
+import { viteSingleFile } from 'vite-plugin-singlefile';
+import { SECURITY } from './server/headers.ts';
+
+/**
+ * Emits sw.js with the exact list of files in this build, and the headers Cloudflare should send.
+ * The app always opens from its own copy: at once, also on a line that never answers. The browser fetches a changed sw.js,
+ * and with it the whole new version, behind the scenes.
+ */
+function shell(): Plugin {
+  return {
+    name: 'eventide-shell',
+    apply: 'build',
+    generateBundle(_, bundle) {
+      const files = Object.keys(bundle).filter((f) => !f.endsWith('.map')).sort();
+      // The names of the built files carry their contents; the page itself and the icons do not.
+      const hash = createHash('sha256').update(files.join()).update(readFileSync('index.html'));
+      for (const f of readdirSync('public').sort()) hash.update(f).update(readFileSync(`public/${f}`));
+      const version = hash.digest('hex').slice(0, 12);
+      this.emitFile({
+        type: 'asset',
+        fileName: 'sw.js',
+        source: `const V='eventide-${version}';const FILES=${JSON.stringify(['/', ...files.filter((f) => f !== 'index.html').map((f) => '/' + f), '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png'])};
+self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()))});
+self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n.startsWith('eventide-')&&n!==V).map(n=>caches.delete(n)))).then(()=>self.clients.claim()))});
+self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==location.origin||u.pathname.startsWith('/api/'))return;
+const page=e.request.mode==='navigate';
+if(page&&u.pathname!=='/'){e.respondWith(fetch(e.request).catch(()=>caches.match('/')));return}
+e.respondWith(caches.match(page?'/':e.request).then(h=>h||fetch(e.request)))});
+`,
+      });
+      const all = Object.entries(SECURITY).map(([k, v]) => `  ${k}: ${v}`).join('\n');
+      this.emitFile({ type: 'asset', fileName: '_headers', source: `/*\n${all}\n\n/assets/*\n  cache-control: public, max-age=31536000, immutable\n` });
+    },
+  };
+}
+
+/** The preview is one page inside another site: no icons, no manifest, and a few words that say what it is. */
+function onePage(): Plugin {
+  return {
+    name: 'eventide-one-page',
+    transformIndexHtml: (html) =>
+      html
+        .replace(/<link rel="(manifest|apple-touch-icon|icon)"[^>]*>\n/g, '')
+        .replace(/<meta name="(apple-mobile-web-app|mobile-web-app)[^>]*>\n/g, '')
+        .replace('<title>Eventide</title>', '<title>Eventide calendar</title>\n<meta name="claude:search" content="Eventide, a calendar app where each day is a wave: days, week, month and year views, weather, natural-language entry, search and themes. This page is the preview with a sample household; it can also open an exported .ics calendar file. The installable version syncs both ways with iCloud calendars, shared ones included.">'),
+    // A browser changes this character inside a page, though not in a script of its own.
+    writeBundle(_, bundle) {
+      for (const f of Object.values(bundle)) if (f.type === 'asset' && String(f.source).includes('\u0000')) this.error(`${f.fileName} has a raw NUL character in it: write it as \\\\u0000`);
+    },
+  };
+}
+
+export default defineConfig(({ mode }) => {
+  if (mode === 'server') return { publicDir: false, build: { ssr: 'server/node.ts', outDir: 'dist-server', target: 'node20', emptyOutDir: true } };
+  const preview = mode === 'preview';
+  return {
+    plugins: [preact(), ...(preview ? [onePage(), viteSingleFile()] : [shell()])],
+    define: { __PREVIEW__: JSON.stringify(preview) },
+    publicDir: preview ? false : 'public',
+    build: {
+      target: ['safari17.5', 'chrome123', 'firefox128'],
+      outDir: preview ? 'dist-preview' : 'dist',
+      emptyOutDir: true,
+      assetsInlineLimit: preview ? 100_000_000 : 0,
+      sourcemap: false,
+    },
+    server: { proxy: { '/api': 'http://127.0.0.1:8787' } },
+    test: { include: ['test/**/*.test.ts'] },
+  };
+});

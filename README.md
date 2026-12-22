@@ -1,0 +1,112 @@
+# Eventide
+
+A calendar where every day is a layer of water: full days ride high, open days lie flat. It is a web app that you add to your Home Screen, with two-way iCloud sync, shared calendars included.
+
+Everything is already built. You need [Node.js](https://nodejs.org) 22.19 or newer, a terminal opened in this folder, and iPhones with iOS 17.5 or newer.
+
+## 1. Try it on this computer
+
+```bash
+npm start
+```
+
+Open http://localhost:8787. You can connect iCloud right there (step 3), before anything goes online.
+
+## 2. Put it on your phones
+
+Your phones need an `https` address; without one, signing in and working offline are not possible there. Cloudflare gives you one for free.
+
+```bash
+npm run deploy
+```
+
+The first time, it asks which Apple Accounts may sign in, then opens a browser to log in to Cloudflare (or make a free account). A new account is also asked for a name for its addresses. At the end it prints yours, something like `https://eventide.yourname.workers.dev`.
+
+**Without a terminal:** if this folder is in a GitHub repository of yours, private or not, Cloudflare can take it from there. (This follows [Cloudflare's documentation](https://developers.cloudflare.com/workers/ci-cd/builds/); it has not been tried with this project yet.)
+
+1. In the [Cloudflare dashboard](https://dash.cloudflare.com), make a new Worker from that repository. Name it `eventide` and leave the suggested commands as they are.
+2. In the Worker's **Settings**, **Variables and Secrets**, add two of the type **Secret**: `SESSION_SECRET`, 32 or more random characters (a password generator is fine), and `ALLOWED_USERS`, the emails of the Apple Accounts that may sign in, separated by commas.
+
+Changes in the repository then go online by themselves.
+
+On each iPhone:
+
+1. Open that address in Safari.
+2. Tap **Share**, then **Add to Home Screen**. On newer iPhones, Share is behind the **•••** button beside the address. If it offers **Open as Web App**, leave that on.
+3. Open Eventide **from the Home Screen** and connect there. Safari and the Home Screen app do not share sign-ins.
+
+## 3. Connect iCloud
+
+Apple does not let other apps use your normal password, so you make a separate one for Eventide:
+
+1. Go to [account.apple.com](https://account.apple.com/account/manage), **Sign-In and Security**, **App-Specific Passwords**. ([Apple's own guide](https://support.apple.com/en-us/102654). Two-factor authentication has to be on.)
+2. Make one and copy it.
+3. In Eventide, tap **Connect my calendar**, enter your Apple Account email and paste the password.
+
+Every calendar in your iCloud appears, the ones others share with you too. Each person connects with their own Apple Account.
+
+If you ever change your Apple Account password, Apple cancels all app-specific passwords. Eventide then asks for a new one.
+
+## If Cloudflare cannot reach Apple
+
+**The sync has never been run against the real iCloud.** It was built and tested against stand-ins that behave like it, both on Node and on Cloudflare's own local runtime. So try step 1 first, with one unimportant event. If that works but the Cloudflare address does not, Apple is probably turning Cloudflare's servers away; run Eventide at home instead, on a computer that stays on:
+
+1. Install [Tailscale](https://tailscale.com) on that computer and on the phones, signed in to the same account.
+2. Keep `npm start` running.
+3. In a second terminal:
+
+```bash
+tailscale serve --bg 8787
+```
+
+It prints an `https` address that only your own devices can open. Install the app from that address, as in step 2.
+
+## Where your data is
+
+- **On the phone:** a full copy of your calendars, so the app opens instantly and works offline.
+- **At Apple:** the calendars themselves, as before. Stop using Eventide and nothing is lost.
+- **On your server:** nothing. It passes requests on to iCloud. Your app-specific password sits in an encrypted cookie on your phone, and only your server has the key.
+- **Weather** comes from [Open-Meteo](https://open-meteo.com), which receives the coordinates of the place you picked and, like any website, your IP address. No account, no name, no events.
+
+Signing out removes the iCloud calendars from the device. To cut off access completely, delete the app-specific password at Apple.
+
+## Good to know
+
+- **Turn the phone sideways** for the week across the whole screen. Hold an event for its menu, or hold and drag to move it. Two fingers stretch the hours.
+- **Subscribed calendars** (school, sports, bin days) can be added by link under *Calendars*, *Connect or import*.
+- **Alerts** are saved in the event, and the iPhone's own Calendar app rings them. Keep that app and its notifications on.
+- Not possible for a web app on iPhone: Home Screen widgets, an Apple Watch app, iCloud Reminders. To-dos in Eventide are ordinary all-day events with a tick box.
+- Not included: inviting people to an event, and creating or sharing an iCloud calendar. Do those in Apple's Calendar and they show up here.
+- New events go into your first calendar that is *not* shared, until you choose another in **Calendars**.
+- Changes made elsewhere arrive when you open the app, and about every 90 seconds while it is open.
+
+## Settings for the server
+
+| Name | What it does |
+| --- | --- |
+| `ALLOWED_USERS` | Only these Apple Accounts may sign in, separated by commas. |
+| `SESSION_SECRET` | The key for the encrypted cookie. Made for you. Change it to sign everybody out. |
+| `CALDAV_SERVERS` | Other CalDAV servers to offer besides iCloud, for example `https://dav.example.com`. |
+
+On Cloudflare the first two are in `.data/cloudflare-secrets.json`; edit it and run `npm run deploy` again. At home, set them as environment variables. **Do not share the `.data` folder.**
+
+## Changing the app
+
+```bash
+npm install
+```
+
+```bash
+npm run dev
+```
+
+`npm run build` makes a new version of what `npm start` and `npm run deploy` use. The app always opens from the copy on the device, so after a deploy the old version shows first; a few seconds later it offers the new one. `npm test` runs the unit tests. `npm run test:sync` and `npm run test:views` drive the real app in a browser and need Playwright.
+
+| Folder | What is in it |
+| --- | --- |
+| `src/core` | The calendar itself: dates, time zones, repeats, holidays, sun and moon, colours. No screens. |
+| `src/data` | Storage on the device and the sync with iCloud. |
+| `src/views`, `src/ui` | What you see and touch. |
+| `server` | The part that talks to Apple, for Node and (through `worker.ts`) Cloudflare. |
+
+Typefaces: Familjen Grotesk, Newsreader and Anybody (SIL Open Font License). Icons: Phosphor (MIT). Both come with the app and load from nowhere else. Their licences are in `public/licenses.txt`.

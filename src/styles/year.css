@@ -1,0 +1,17 @@
+.year-pages { position: absolute; top: calc(var(--st) + 100px); left: 0; right: 0; bottom: 0; }
+.year-pages .page { overflow: clip; }
+.ridges { position: absolute; inset: 0; }
+.ridge { position: absolute; left: 0; right: 0; width: 100%; padding: 0 18px 0 20px; display: flex; justify-content: space-between; line-height: 18px; font-size: 15px; font-weight: 600; }
+.ridge em { font-size: 13px; font-weight: 450; opacity: .85; font-variant-numeric: tabular-nums; }
+.ridge-svg { position: absolute; inset: 0; overflow: visible; }
+.rg { animation: rise 1s var(--glide) both; animation-delay: calc(var(--k) * 28ms); }
+@keyframes rise { from { transform: translateY(46px); opacity: 0; } }
+.ynote { position: absolute; left: 20px; right: 40px; color: var(--i6); font-size: 14.500px; line-height: 1.35; z-index: 2; text-wrap: pretty; max-width: 440px; }
+
+.dates { position: absolute; inset: 14px 0 0; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(4, 1fr); padding-bottom: calc(var(--sb) + 78px); background: linear-gradient(transparent 60%, var(--d6) 60%); }
+.mini { position: relative; display: flex; flex-direction: column; justify-content: flex-start; padding: 10px 9px 4px; background: var(--bg); color: var(--ink); min-width: 0; }
+.mini .crest { left: 0; width: 100%; overflow: hidden; }
+.mini b { display: block; font-size: 15px; font-weight: 620; line-height: 18px; padding: 0 2px 4px; }
+.mini .grid { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 1.500px; }
+.mini i { font-size: 9.500px; line-height: 17px; height: 17px; text-align: center; letter-spacing: -.02em; font-variant-numeric: tabular-nums; border-radius: 6px; background: color-mix(in srgb, currentColor calc(var(--l) * .45), transparent); }
+.mini i.now { background: var(--today); color: var(--today-ink); }

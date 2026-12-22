@@ -1,0 +1,575 @@
+/** Two people, one shared calendar. Run with: npm run test:sync (needs Playwright). Give names of parts to run only those. */
+import { event } from './fake-icloud.mjs';
+import { calmPage, clear, connect, edit, found, front, line, menu, quick, remove, runAll, says, sleep, stored, syncNow, toast, until, ymd } from './kit.mjs';
+
+const ADA = ['ada@example.com', 'aaaa-bbbb-cccc-dddd'];
+const BEN = ['ben@example.com', 'eeee-ffff-gggg-hhhh'];
+
+function fill(cloud) {
+  const home = cloud.add({ slug: { 1001: 'home' }, owner: '1001', name: 'Home & away', color: '#FF2968FF', order: 1 });
+  const family = cloud.add({ slug: { 1001: 'F4A1-family', 1002: 'x-shared-77' }, owner: '1001', name: 'Family', color: '#34AADCFF', order: 2 });
+  cloud.add({ slug: { 1001: 'tasks' }, owner: '1001', name: 'Reminders', color: '#1BADF8FF', comps: ['VTODO'], order: 3 });
+  const club = cloud.add({ slug: { 1001: 'club' }, owner: '1001', name: 'Club', color: '#CC73E1FF', order: 4 });
+  club.readOnly.add('1001');
+  const bens = cloud.add({ slug: { 1002: 'home' }, owner: '1002', name: 'Ben', color: '#63DA38FF', order: 1 });
+  cloud.save(home, 'DENT-1.ics', event({ uid: 'DENT-1', title: 'Dentist', start: `${ymd(2)}T090000`, end: `${ymd(2)}T094500`, more: 'LOCATION:Harbour Street 4\\, 2nd floor\r\n' }));
+  cloud.save(home, 'odd name@example.com.ics', event({ uid: 'odd name@example.com', title: 'Odd address', start: `${ymd(3)}T120000`, end: `${ymd(3)}T130000` }));
+  cloud.save(family, 'SWIM.ics', event({ uid: 'SWIM', title: 'Swimming lesson', start: `${ymd(-20)}T170000`, end: `${ymd(-20)}T174500`, more: 'RRULE:FREQ=WEEKLY\r\n' }));
+  cloud.save(family, 'CABIN.ics', event({ uid: 'CABIN', title: 'Cabin weekend', start: ymd(10), end: ymd(13) }));
+  cloud.save(family, 'PIZZA.ics', event({ uid: 'PIZZA', title: 'Pizza night', start: `${ymd(1)}T190000`, end: `${ymd(1)}T200000` }));
+  cloud.save(family, 'OLD.ics', event({ uid: 'OLD', title: 'Old times', start: `${ymd(-900)}T170000`, end: `${ymd(-900)}T174500` }));
+  cloud.save(club, 'AGM.ics', event({ uid: 'AGM', title: 'Annual meeting', start: `${ymd(5)}T180000`, end: `${ymd(5)}T200000` }));
+  cloud.save(bens, 'B1.ics', event({ uid: 'B1', title: 'Only for Ben', start: `${ymd(1)}T080000`, end: `${ymd(1)}T083000` }));
+  const file = (cal, text) => [...cal.files].find(([, f]) => f.ics.includes(text));
+  return { home, family, club, bens, file, ics: (cal, text) => file(cal, text)?.[1].ics ?? '', has: (cal, text) => !!file(cal, text), count: (cal, text) => [...cal.files.values()].filter((f) => f.ics.includes(text)).length };
+}
+const signIn = async (w, name, [user, pass], n) => {
+  const p = await w.phone(name);
+  await connect(p.page, user, pass);
+  await until(async () => (await stored(p.page, 'resources')).length === n);
+  await calmPage(p.page);
+  return p;
+};
+const sent = (page) => until(async () => (await stored(page, 'queue')).length === 0, 30_000);
+
+const parts = [];
+/** Both people are signed in before the part begins. */
+const part = (name, run, who = 'both') =>
+  parts.push({
+    name,
+    run: async (w, check) => {
+      const c = fill(w.cloud);
+      const [ada, ben] = who === 'none' ? [] : await Promise.all([signIn(w, 'ada', ADA, 7), who === 'both' ? signIn(w, 'ben', BEN, 5) : null]);
+      await run({ w, cloud: w.cloud, ada, ben, a: ada?.page, b: ben?.page, check, ...c });
+    },
+  });
+
+part('signing in', async ({ w, check }) => {
+  const ada = await w.phone('ada');
+  const a = ada.page;
+  await connect(a, 'ada@example.com', 'wrong');
+  check('a wrong password is explained', /not accepted/.test(await a.locator('.oops').innerText()));
+  check('nothing is kept after a failed sign-in', (await stored(a, 'calendars')).length === 0);
+  await connect(a, ...ADA, { welcome: false });
+  check('says how many calendars there are', await says(a, /Connected\. 3 calendars found/));
+  await calmPage(a);
+  await until(async () => (await stored(a, 'resources')).length === 7);
+  check('every event arrives, old ones too', (await stored(a, 'resources')).length === 7);
+  await menu(a);
+  const names = (p) => p.locator('.cals .cname').allInnerTexts().then((x) => x.map((t) => t.replace(/\n/g, ' | ')).join(' ; '));
+  const n = await names(a);
+  check('calendars with their names, sharing and rights', n === 'Home & away | New events go here ; Family | Shared with Ben ; Club | View only', n);
+  check('colours come along', (await a.locator('.cals .box').first().getAttribute('style')).includes('#ff2968'));
+  check('the password is not in the page\'s storage', !JSON.stringify(await a.evaluate(() => [document.cookie, { ...localStorage }])).includes('bbbb') && !JSON.stringify(await stored(a, 'meta')).includes('bbbb'));
+  const ben = await signIn(w, 'ben', BEN, 5);
+  await menu(ben.page);
+  const m = await names(ben.page);
+  check('the other person sees who shared it', m === 'Ben | New events go here ; Family | Shared with Ada', m);
+  check('and only their own events', (await found(ben.page, 'dentist')).length === 0 && (await found(ben.page, 'swimming')).length > 0);
+}, 'none');
+
+part('new events', async ({ a, b, check, family, ics, file, has }) => {
+  await quick(a, 'Board games tomorrow at 19 in Family');
+  await until(() => has(family, 'Board games'));
+  check('reach the server at once', has(family, 'Board games'));
+  const t = ics(family, 'Board games');
+  check('with an end and their time zone', /DTEND;TZID=Europe\/Oslo:\d{8}T200000/.test(t) && /BEGIN:VTIMEZONE/.test(t), t);
+  await syncNow(b);
+  check('and the other phone', (await found(b, 'board games')).length === 1);
+  await sent(a);
+  const mine = (await stored(a, 'resources')).find((r) => r.ics.includes('Board games'));
+  check('the version number is known afterwards', mine?.etag === file(family, 'Board games')[1].etag, mine?.etag);
+  check('nothing is left waiting', (await stored(a, 'queue')).length === 0);
+});
+
+part('changes', async ({ a, b, check, family, home, ics, has, count }) => {
+  await edit(b, 'Pizza night', { Title: 'Taco night', Place: 'At home' });
+  await until(() => has(family, 'Taco night'));
+  check('an edit by the other person is saved', has(family, 'Taco night') && count(family, 'night') === 1);
+  await syncNow(a);
+  const hit = await found(a, 'taco');
+  check('and arrives', hit.length === 1 && /At home/.test(hit[0]), hit.join());
+  await edit(a, 'Odd address', { Notes: 'First line\nSecond, with a comma' });
+  await until(() => /Second\\, with a comma/.test(ics(home, 'Odd address')));
+  check('an address with odd characters works', home.files.size === 2 && /DESCRIPTION:First line\\nSecond\\, with a comma/.test(ics(home, 'Odd address')));
+});
+
+part('one of a series', async ({ a, b, check, family, ics, has }) => {
+  await edit(a, 'Swimming lesson', { Title: 'Swimming gala' }, 'Only this one');
+  await until(() => has(family, 'Swimming gala'));
+  const t = ics(family, 'Swimming gala');
+  check('is stored as an exception', /RECURRENCE-ID;TZID=Europe\/Oslo:\d{8}T170000/.test(t) && (t.match(/BEGIN:VEVENT/g) ?? []).length === 2, t);
+  await syncNow(b);
+  check('the other phone shows one gala among the lessons', (await found(b, 'gala')).length === 1 && (await found(b, 'swimming lesson')).length > 3);
+  await remove(b, 'Swimming gala', 'Only this one');
+  await until(() => /EXDATE/.test(ics(family, 'Swimming')));
+  await syncNow(a);
+  check('deleting just that one works too', (await found(a, 'gala')).length === 0 && (await found(a, 'swimming lesson')).length > 3);
+});
+
+part('offline', async ({ ada, a, b, check, family, ics, has, count }) => {
+  await ada.ctx.setOffline(true);
+  await edit(a, 'Pizza night', { Place: 'Harbour hall' });
+  await quick(a, 'Pick up the cake tomorrow at 15 in Family');
+  check('edits work without a connection', (await found(a, 'cake')).length === 1);
+  const t = await line(a);
+  check('and the menu says they are waiting', /Offline, 2 changes waiting/.test(t), t);
+  await edit(b, 'Pizza night', { Title: 'Pizza evening' });
+  await until(() => has(family, 'Pizza evening'));
+  const told = says(a, /Both changes are in/, 9000);
+  await ada.ctx.setOffline(false);
+  await until(() => has(family, 'Harbour hall') && has(family, 'cake'), 9000);
+  check('both people\'s changes to one event survive', /SUMMARY:Pizza evening/.test(ics(family, 'Pizza')) && /LOCATION:Harbour hall/.test(ics(family, 'Pizza')), ics(family, 'Pizza'));
+  check('the person is told', await told);
+  await sent(a);
+  const f = await found(a, 'pizza');
+  check('the phone shows the merged event', f.some((x) => /Pizza evening.*Harbour hall/.test(x)), f.join());
+  check('the new one is there exactly once', count(family, 'cake') === 1);
+});
+
+part('the same field on both sides', async ({ ada, a, b, check, family, has }) => {
+  await ada.ctx.setOffline(true);
+  await edit(a, 'Cabin weekend', { Title: 'Cabin with the parents' });
+  await edit(b, 'Cabin weekend', { Title: 'Cabin trip' });
+  await until(() => has(family, 'Cabin trip'));
+  const told = says(a, /Your title was kept/, 9000);
+  await ada.ctx.setOffline(false);
+  check('the later save wins and says so', await told);
+  await until(() => has(family, 'parents'));
+  await syncNow(b);
+  const [x, y] = [await found(b, 'cabin'), await found(a, 'cabin')];
+  check('both phones agree', x.join() === y.join() && /parents/.test(x.join()), `${x} / ${y}`);
+});
+
+part('an edit against a deletion', async ({ ada, a, b, check, family, has }) => {
+  await ada.ctx.setOffline(true);
+  await edit(a, 'Pizza night', { Notes: 'Bring gloves' });
+  await remove(b, 'Pizza night');
+  await until(() => !has(family, 'Pizza'));
+  const told = says(a, /brought it back/, 9000);
+  await ada.ctx.setOffline(false);
+  check('is explained', await told);
+  await until(() => has(family, 'gloves'));
+  check('and wins', has(family, 'gloves'));
+});
+
+part('a deletion against an edit', async ({ ada, a, b, check, family, has }) => {
+  await ada.ctx.setOffline(true);
+  await remove(a, 'Pizza night');
+  await edit(b, 'Pizza night', { Title: 'Pizza night with Ola' });
+  await until(() => has(family, 'Ola'));
+  const told = says(a, /so it was kept/, 9000);
+  await ada.ctx.setOffline(false);
+  check('is explained', await told);
+  check('and the event is kept', has(family, 'Ola') && (await found(a, 'pizza')).length === 1);
+  await a.getByRole('button', { name: 'Delete anyway' }).click();
+  await until(() => !has(family, 'Ola'));
+  check('unless the person insists', !has(family, 'Pizza') && (await found(a, 'pizza')).length === 0);
+});
+
+part('undo', async ({ cloud, ada, a, check, family, has, count }) => {
+  await remove(a, 'Pizza night');
+  await until(() => !has(family, 'Pizza'));
+  check('a deletion is sent', !has(family, 'Pizza'));
+  await a.getByRole('button', { name: 'Undo' }).click();
+  await until(() => has(family, 'Pizza'));
+  check('undoing it afterwards restores the event', count(family, 'Pizza') === 1);
+  await sent(a);
+  const writes = () => cloud.seen.filter((x) => x.method === 'PUT' || x.method === 'DELETE').length;
+  await ada.ctx.setOffline(true);
+  const before = writes();
+  await remove(a, 'Pizza night');
+  await a.getByRole('button', { name: 'Undo' }).click();
+  await ada.ctx.setOffline(false);
+  await syncNow(a);
+  check('undoing one that was not sent yet sends nothing', writes() === before && has(family, 'Pizza'), `${writes() - before} extra`);
+});
+
+part('answers that get lost', async ({ cloud, a, check, family, ics, has, count }) => {
+  cloud.tricks.breakAnswer = 1;
+  await quick(a, 'Bike service in 3 days at 8 in Family');
+  await until(() => has(family, 'Bike'));
+  await syncNow(a);
+  await sent(a);
+  check('a new event is not doubled', count(family, 'Bike') === 1 && (await stored(a, 'queue')).length === 0);
+  cloud.tricks.breakAnswer = 1;
+  await edit(a, 'Bike service', { Title: 'Bike repair' });
+  await syncNow(a);
+  await sent(a);
+  check('an edit is neither lost nor doubled', count(family, 'Bike') === 1 && has(family, 'Bike repair'));
+  cloud.tricks.fail.push({ method: 'PUT', status: 503, times: 2 });
+  await edit(a, 'Bike repair', { Place: 'Shop' });
+  for (let i = 0; i < 3; i++) await syncNow(a);
+  await until(() => /LOCATION:Shop/.test(ics(family, 'Bike')), 20_000);
+  check('a busy server is tried again', /LOCATION:Shop/.test(ics(family, 'Bike')));
+}, 'ada');
+
+part('moving to another calendar', async ({ cloud, a, check, family, home, ics, has }) => {
+  await edit(a, 'Dentist', { Calendar: 'Family' });
+  await until(() => has(family, 'Dentist') && !has(home, 'Dentist'));
+  check('leaves it in the new one only', has(family, 'Dentist') && !has(home, 'Dentist') && !family.files.has('DENT-1.ics'));
+  const log = cloud.seen.filter((x) => x.method === 'PUT' || x.method === 'DELETE').map((x) => x.method).join();
+  check('copy first, then remove', log === 'PUT,DELETE', log);
+  check('everything in it is kept', /LOCATION:Harbour Street 4\\, 2nd floor/.test(ics(family, 'Dentist')));
+  await sent(a);
+  cloud.tricks.fail.push({ method: 'PUT', path: '/home/', status: 403, times: 1 });
+  const told = says(a, /could not be saved/);
+  await edit(a, 'Dentist', { Calendar: 'Home' });
+  check('a refusal is explained', await told);
+  await sleep(500);
+  check('if the copy is refused, the original stays', has(family, 'Dentist') && !has(home, 'Dentist'));
+  await menu(a);
+  const t = await a.locator('.stuck').innerText();
+  check('and the menu lists it', /Home & away does not allow it/.test(t), t);
+  if (process.env.SHOTS) await a.screenshot({ path: `${process.env.SHOTS}/stuck.png` });
+  await a.getByRole('button', { name: 'Discard my change' }).click();
+  await sleep(200);
+  await a.keyboard.press('Escape');
+  await calmPage(a);
+  const f = await found(a, 'dentist');
+  check('discarding puts it back where it was', f.length === 1 && (await stored(a, 'queue')).length === 0, f.join());
+}, 'ada');
+
+part('trying again', async ({ cloud, a, check, home, has }) => {
+  cloud.tricks.fail.push({ method: 'PUT', status: 403, times: 1 });
+  const told = says(a, /could not be saved/);
+  await edit(a, 'Dentist', { Title: 'Dentist, checkup' });
+  check('a refused edit is explained', await told);
+  check('and still on the phone', (await found(a, 'checkup')).length === 1);
+  await menu(a);
+  await a.getByRole('button', { name: 'Try again' }).click();
+  await until(() => has(home, 'checkup'));
+  check('trying again sends it', has(home, 'checkup'));
+}, 'ada');
+
+part('an id that is already used', async ({ cloud, ada, a, check, family, home, has, count }) => {
+  await ada.ctx.setOffline(true);
+  await quick(a, 'Collision in 8 days at 9 in Family');
+  const q = (await stored(a, 'queue'))[0];
+  cloud.save(home, 'elsewhere.ics', event({ uid: /UID:(.+?)\r/.exec(q.ics)[1], title: 'Somewhere else', start: `${ymd(8)}T100000`, end: `${ymd(8)}T110000` }));
+  await ada.ctx.setOffline(false);
+  await until(() => has(family, 'Collision'), 9000);
+  check('gets a new one and is saved', count(family, 'Collision') === 1);
+  await sent(a);
+  check('and is on the phone once', (await found(a, 'collision')).length === 1);
+}, 'ada');
+
+part('quick edits on a slow line', async ({ cloud, a, check, family, ics, has, count }) => {
+  cloud.tricks.wait = 400;
+  for (const t of ['one', 'two', 'three', 'four']) await edit(a, 'Pizza', { Title: `Pizza ${t}` });
+  await sent(a);
+  cloud.tricks.wait = 0;
+  check('the last version ends up on the server', has(family, 'Pizza four') && count(family, 'Pizza') === 1, ics(family, 'Pizza'));
+  check('without talk of other devices', !/another device/.test(await toast(a)));
+}, 'ada');
+
+part('a server with a short memory', async ({ cloud, a, check, family }) => {
+  cloud.drop(family, 'PIZZA.ics');
+  cloud.save(family, 'NEW.ics', event({ uid: 'NEW', title: 'Written meanwhile', start: `${ymd(7)}T100000`, end: `${ymd(7)}T110000` }));
+  family.oldest = family.rev;
+  await syncNow(a);
+  check('is compared in full', (await found(a, 'pizza')).length === 0 && (await found(a, 'written')).length === 1);
+  const n = cloud.seen.length;
+  await syncNow(a);
+  const again = cloud.seen.slice(n).filter((x) => /calendar-data/.test(x.body)).length;
+  check('and nothing is fetched twice', again === 0, `${again} downloads`);
+}, 'ada');
+
+part('a background check', async ({ cloud, a, check }) => {
+  const n = cloud.seen.length;
+  await a.evaluate(() => dispatchEvent(new Event('online')));
+  await sleep(700);
+  const log = cloud.seen.slice(n).map((x) => `${x.method} ${x.path}`);
+  check('is one small request when nothing changed', log.length === 1, log.join(', '));
+}, 'ada');
+
+part('calendars that come and go', async ({ cloud, a, check }) => {
+  const extra = cloud.add({ slug: { 1001: 'extra' }, owner: '1001', name: 'Football', color: '#FFCC00FF', order: 9 });
+  cloud.save(extra, 'M.ics', event({ uid: 'M', title: 'Match', start: `${ymd(4)}T180000`, end: `${ymd(4)}T200000` }));
+  await syncNow(a);
+  check('a new calendar appears', (await found(a, 'match')).length === 1);
+  extra.name = 'Handball';
+  extra.rev++;
+  await syncNow(a);
+  await menu(a);
+  check('a renamed one follows', /Handball/.test(await a.locator('.cals').innerText()));
+  cloud.cals.splice(cloud.cals.indexOf(extra), 1);
+  await syncNow(a);
+  check('a removed one goes, with its events', (await found(a, 'match')).length === 0 && !(await stored(a, 'resources')).some((r) => r.ics.includes('Match')));
+}, 'ada');
+
+part('opening without a connection', async ({ ada, a, check, family, has, count }) => {
+  await a.evaluate(() => navigator.serviceWorker.ready);
+  await until(() => a.evaluate(async () => (await caches.keys()).length > 0 && !!(await caches.match('/'))));
+  await ada.ctx.setOffline(true);
+  await a.reload();
+  await a.locator('.dock').waitFor();
+  check('the app opens with everything in it', (await found(a, 'cabin')).length === 1);
+  await quick(a, 'Written offline in 9 days at 9 in Family');
+  await a.reload();
+  await a.locator('.dock').waitFor();
+  check('an unsent event survives closing the app', (await found(a, 'written offline')).length === 1);
+  await ada.ctx.setOffline(false);
+  await until(() => has(family, 'Written offline'), 20_000);
+  check('and is sent later', count(family, 'Written offline') === 1);
+}, 'ada');
+
+const cached = (page) => until(() => page.evaluate(async () => !!(await caches.match('/')) && !!navigator.serviceWorker.controller).catch(() => false), 9000);
+
+part('a line that never answers', async ({ w, check, family, has }) => {
+  const f = await front(w.port + 200, w.port);
+  try {
+    const { page: a, ctx } = await w.phone('ada', { at: f.url });
+    await connect(a, ...ADA);
+    await until(async () => (await stored(a, 'resources')).length === 7);
+    await calmPage(a);
+    await cached(a);
+    f.mode = 'hang';
+    const t = Date.now();
+    await a.goto(f.url, { waitUntil: 'commit' });
+    await a.locator('.dock').waitFor();
+    const ms = Date.now() - t;
+    check('does not keep the app from opening', ms < 4000, `${ms} ms`);
+    check('with everything in it', (await found(a, 'cabin')).length === 1);
+    await quick(a, 'Written in a tunnel in 9 days at 9 in Family');
+    f.mode = 'pass';
+    // What was asked in the tunnel is given up in time; the phone says when it is out of it.
+    await ctx.setOffline(true);
+    await ctx.setOffline(false);
+    check('and what was written is sent afterwards', await until(() => has(family, 'Written in a tunnel'), 25_000));
+  } finally {
+    await f.close();
+  }
+}, 'none');
+
+part('a new version', async ({ w, check }) => {
+  const f = await front(w.port + 200, w.port);
+  try {
+    const { page: a } = await w.phone('ada', { at: f.url });
+    await a.getByRole('button', { name: 'Connect my calendar' }).waitFor();
+    await cached(a);
+    check('the first visit says nothing about versions', !/new version/.test(await toast(a)));
+    f.mode = 'next';
+    await a.reload();
+    check('the app still opens at once, from its own copy', (await a.title()) === 'Eventide');
+    check('then says there is a new one', await says(a, /There is a new version/, 9000));
+    await a.locator('.toast button').click();
+    check('which is there when asked for', await until(async () => (await a.title().catch(() => '')) === 'Eventide, next'));
+    await a.reload();
+    await sleep(1500);
+    check('and is not announced twice', !/new version/.test(await toast(a)), await toast(a));
+  } finally {
+    await f.close();
+  }
+}, 'none');
+
+part('a password that was revoked', async ({ cloud, a, check, family, has, count }) => {
+  cloud.people['ada@example.com'].pass = 'new1-new2-new3-new4';
+  await quick(a, 'After revoking in 5 days at 9 in Family');
+  await sleep(900);
+  const t = await line(a);
+  check('is asked for again', /sign in again/.test(t), t);
+  await menu(a);
+  await a.locator('.syncline button').first().click();
+  await connect(a, 'ada@example.com', 'new1-new2-new3-new4', { welcome: false });
+  await until(() => has(family, 'After revoking'));
+  check('and the edit made in between is sent', count(family, 'After revoking') === 1);
+}, 'ada');
+
+part('storage cleared by the phone', async ({ w, ada, a, check }) => {
+  await a.goto('about:blank');
+  const p = await ada.ctx.newPage();
+  await p.goto(`${w.url}/icon.svg`);
+  await p.evaluate(() => new Promise((ok) => { const r = indexedDB.deleteDatabase('eventide'); r.onsuccess = r.onerror = r.onblocked = ok; }));
+  await p.close();
+  await a.goto(w.url);
+  await until(async () => (await stored(a, 'resources').catch(() => [])).length === 7, 9000);
+  check('comes back by itself, without a password', (await found(a, 'cabin')).length === 1);
+}, 'ada');
+
+part('signing out', async ({ ada, a, check }) => {
+  await menu(a);
+  await a.locator('.syncline button').first().click();
+  await a.getByRole('button', { name: 'Sign out' }).click();
+  const told = says(a, /Signed out/);
+  await a.getByRole('button', { name: 'Yes, sign out' }).click();
+  check('is confirmed', await told);
+  await sleep(300);
+  check('leaves nothing behind', !(await stored(a, 'resources')).length && !(await stored(a, 'calendars')).length && !(await ada.ctx.cookies()).length);
+  await a.reload();
+  await sleep(500);
+  check('and stays signed out', !(await stored(a, 'calendars')).length);
+}, 'ada');
+
+const signOut = async (a) => {
+  await menu(a);
+  await a.locator('.syncline button').first().click();
+  await a.getByRole('button', { name: 'Sign out' }).click();
+  await a.getByRole('button', { name: 'Yes, sign out' }).click();
+};
+const signedIn = async (ada) => (await ada.ctx.cookies()).length > 0;
+const shows = (page, what) => page.locator('.timeline').innerText().then((t) => t.includes(what));
+
+part('signing out without a connection', async ({ ada, a, check }) => {
+  await a.evaluate(() => navigator.serviceWorker.ready);
+  let cut = true; // the browser's own "offline" now and then lets something through while a page reloads
+  await ada.ctx.route('**/api/logout', (r) => (cut ? r.abort() : r.continue()));
+  await ada.ctx.setOffline(true);
+  // The worst moment: something keeps the storage busy, and the app is closed before anything could be deleted.
+  await a.evaluate(() => new Promise((ok) => {
+    const r = indexedDB.open('eventide');
+    r.onsuccess = () => {
+      const s = r.result.transaction('meta', 'readwrite').objectStore('meta');
+      const hold = () => (s.get('account').onsuccess = hold);
+      hold();
+      ok();
+    };
+  }));
+  await signOut(a);
+  await a.reload();
+  await a.locator('.timeline [data-occ]').first().waitFor();
+  check('closed in the middle of it: nothing comes back', !(await shows(a, 'Pizza night')) && !(await stored(a, 'resources')).length && !(await stored(a, 'calendars')).length && !(await stored(a, 'meta')).length);
+  check('only the server does not know yet', await signedIn(ada));
+  cut = false;
+  await ada.ctx.setOffline(false);
+  check('it is told as soon as there is a connection', await until(async () => !(await signedIn(ada))));
+  await a.reload();
+  await sleep(700);
+  check('and stays signed out', !(await stored(a, 'calendars')).length);
+}, 'ada');
+
+part('signing out and straight in again', async ({ ada, a, check }) => {
+  // The server hears of the sign-out late: that must not undo the new sign-in.
+  let late = false;
+  await a.route('**/api/logout', async (r) => (await sleep(4000), (late = true), r.continue()));
+  const told = says(a, /Signed out/);
+  await signOut(a);
+  check('does not wait for the server', (await told) === true && !late);
+  await menu(a);
+  await a.getByRole('button', { name: 'Use my calendar' }).click();
+  await connect(a, ...ADA, { welcome: false });
+  check('the old sign-in ends before the new one begins', !late && (await until(() => late)));
+  check('brings everything back', await until(async () => (await stored(a, 'resources')).length === 7));
+  await sleep(1500);
+  check('and lasts', await signedIn(ada));
+  await a.reload();
+  await until(() => shows(a, 'Pizza night'));
+  await syncNow(a);
+  check('also after closing the app', (await signedIn(ada)) && (await shows(a, 'Pizza night')) && !(await a.locator('.layer', { hasText: /sign in again/i }).count()));
+}, 'ada');
+
+part('signing out with a second window open', async ({ w, ada, a, check }) => {
+  const second = await ada.ctx.newPage();
+  await second.goto(w.url);
+  check('both show the same', await until(() => shows(second, 'Pizza night')));
+  await signOut(a);
+  check('the other one lets go as well', await until(async () => !(await shows(second, 'Pizza night').catch(() => true))));
+  await sleep(1500);
+  check('and brings nothing back', !(await stored(a, 'resources')).length && !(await stored(a, 'calendars')).length && !(await signedIn(ada)));
+}, 'ada');
+
+part('files next to iCloud', async ({ a, check }) => {
+  const own = { name: 'Bins.ics', mimeType: 'text/calendar', buffer: Buffer.from(event({ uid: 'BIN', title: 'Bins out', start: ymd(1), end: ymd(2) })) };
+  await menu(a);
+  await a.getByRole('button', { name: 'Connect or import' }).click();
+  await a.locator('input[type=file]').setInputFiles(own);
+  await until(async () => (await stored(a, 'calendars')).length === 4);
+  await calmPage(a);
+  await syncNow(a);
+  check('a file calendar lives beside the synced ones', (await found(a, 'bins')).length === 1 && (await found(a, 'cabin')).length === 1);
+  await menu(a);
+  await a.locator('.syncline button').first().click();
+  await a.getByRole('button', { name: 'Sign out' }).click();
+  await a.getByRole('button', { name: 'Yes, sign out' }).click();
+  await until(async () => (await stored(a, 'calendars')).length === 1);
+  await calmPage(a);
+  check('and stays after signing out', (await found(a, 'bins')).length === 1 && (await found(a, 'cabin')).length === 0);
+}, 'ada');
+
+part('links to subscribe to', async ({ ada, a, check }) => {
+  const field = a.getByLabel('Link to a public calendar');
+  const ask = async (link) => {
+    await menu(a);
+    await a.getByRole('button', { name: 'Connect or import' }).click();
+    await field.fill(link);
+    await a.getByRole('button', { name: 'Subscribe', exact: true }).click();
+  };
+  const oops = () => until(async () => a.locator('.oops').innerText().catch(() => ''));
+  await ask('http://192.168.0.1/private.ics');
+  check('the server does not open private addresses', /not a link this server can open/.test(await oops()), await oops());
+
+  // Real sites are out of reach here, so the answer to the link itself is made up; everything around it is real.
+  const match = (n, day, title) => event({ uid: `M${n}`, title, start: `${ymd(day)}T180000`, end: `${ymd(day)}T200000` }).replace(/^BEGIN:VCALENDAR\r?\n|END:VCALENDAR\r?\n?$/g, '').replace(/^(VERSION|PRODID).*\r?\n/gm, '');
+  const feed = (...m) => `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//club//EN\r\nX-WR-CALNAME:Harbour FC\r\n${m.join('')}END:VCALENDAR\r\n`;
+  let now = { tag: '"1"', ics: feed(match(1, 2, 'Home match'), match(2, 9, 'Away match')) };
+  const asked = [];
+  await ada.ctx.route('**/api/feed', (r) => {
+    const q = r.request().postDataJSON();
+    asked.push(q);
+    if (q.url.includes('page')) return r.fulfill({ status: 415, contentType: 'application/json', body: JSON.stringify({ error: 'link', message: 'There is no calendar at that link.' }) });
+    if (q.etag === now.tag) return r.fulfill({ status: 304 });
+    return r.fulfill({ contentType: 'text/calendar; charset=utf-8', headers: { 'x-feed-etag': now.tag }, body: now.ics });
+  });
+  await ask('https://club.example/page');
+  check('a link without a calendar is explained', await until(async () => /no calendar at that link/.test(await oops())), await oops());
+  await ask('webcal://club.example/matches.ics');
+  check('a link becomes a calendar with its own name', await says(a, /Subscribed to Harbour FC/));
+  check('its events are there', (await found(a, 'match')).length === 2, JSON.stringify(await found(a, 'match')));
+  await a.keyboard.press('/');
+  await a.getByRole('searchbox').fill('Home match');
+  await a.locator('.found button', { hasText: 'Home match' }).first().click();
+  await a.getByRole('dialog', { name: 'Home match' }).waitFor();
+  check('and cannot be edited', (await a.getByRole('dialog', { name: 'Home match' }).getByRole('button', { name: 'Edit' }).count()) === 0);
+  await clear(a);
+  const n = asked.length;
+  await syncNow(a);
+  check('checking again sends the mark of the last answer', asked.length === n + 1 && asked.at(-1).etag === '"1"', JSON.stringify(asked.at(-1)));
+  check('nothing changed, nothing lost', (await found(a, 'match')).length === 2);
+  now = { tag: '"2"', ics: feed(match(1, 3, 'Home match, moved'), match(3, 16, 'Cup match')) };
+  await syncNow(a);
+  const after = await found(a, 'match');
+  check('changes on the other side arrive', after.length === 2 && after.some((x) => /moved/.test(x)) && after.some((x) => /Cup/.test(x)) && !after.some((x) => /Away/.test(x)), JSON.stringify(after));
+  await a.reload();
+  await a.locator('.dock').waitFor();
+  check('it survives a restart', (await found(a, 'match')).length === 2);
+  await menu(a);
+  await a.getByRole('button', { name: /Harbour FC/ }).last().click();
+  await a.getByRole('button', { name: 'Unsubscribe' }).click();
+  await a.getByRole('button', { name: /Yes, remove it/ }).click();
+  await until(async () => (await stored(a, 'calendars')).length === 3);
+  await clear(a);
+  check('unsubscribing removes it and nothing else', (await found(a, 'match')).length === 0 && (await found(a, 'cabin')).length === 1);
+}, 'ada');
+
+part('the icon\'s own menu', async ({ w, a, check }) => {
+  await a.goto(`${w.url}/?new=${encodeURIComponent('Lunch with Kim tomorrow at 12:30')}`);
+  await a.getByLabel('Describe it').waitFor();
+  check('"new event" opens with the text it was given', (await a.getByLabel('Describe it').inputValue()) === 'Lunch with Kim tomorrow at 12:30');
+  check('and the address is clean again', new URL(a.url()).search === '');
+  await a.keyboard.press('Enter');
+  await calmPage(a);
+  check('it saves like any other', (await found(a, 'Lunch with Kim')).length === 1);
+  await a.goto(`${w.url}/?new`);
+  check('without a text the field is empty', (await a.getByLabel('Describe it').inputValue()) === '');
+  await a.goto(`${w.url}/?search=swim`);
+  await a.getByRole('searchbox').waitFor();
+  check('"search" looks right away', await until(async () => (await a.locator('.found .fbody').count()) > 0));
+  const fresh = await w.phone('nobody');
+  await fresh.page.goto(`${w.url}/?new`);
+  check('before the first use it shows the welcome instead', await fresh.page.getByRole('button', { name: 'Connect my calendar' }).isVisible());
+}, 'ada');
+
+part('two windows at once', async ({ w, ada, a, check, family, has, count }) => {
+  const two = await ada.ctx.newPage();
+  w.watch(two, 'second window');
+  await two.goto(w.url);
+  await two.locator('.dock').waitFor();
+  await Promise.all([quick(a, 'From the first window in 3 days at 9 in Family'), quick(two, 'From the second window in 3 days at 11 in Family')]);
+  await until(() => has(family, 'first window') && has(family, 'second window'));
+  await syncNow(a);
+  await syncNow(two);
+  check('both send, once each', count(family, 'window') === 2);
+  check('and see each other\'s events', (await found(a, 'window')).length === 2 && (await found(two, 'window')).length === 2);
+}, 'ada');
+
+await runAll(parts, { only: process.argv.slice(2) });

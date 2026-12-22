@@ -1,0 +1,147 @@
+/** What a day shows, in order. Shared by every view so they never disagree. */
+import { fromDay, type Day } from '../core/cal.ts';
+import { holidayOn } from '../core/holidays.ts';
+import { plainTitle, todoState } from '../core/store.ts';
+import type { Occ } from '../core/types.ts';
+import { holidayCountry, names, now, store, today } from '../state.ts';
+
+export interface Row {
+  key: string;
+  kind: 'holiday' | 'birthday' | 'allday' | 'todo' | 'event';
+  text: string;
+  time: string;
+  occ?: Occ;
+  done?: boolean;
+  /** Started before today and is still open. */
+  late?: boolean;
+  /** Position inside a longer stay: [2, 4] is day two of four. */
+  part?: [number, number];
+}
+
+export const colorOf = (o: Occ): string => store.calendar(o.ev.calId)?.color ?? '#888';
+
+const isBirthday = (o: Occ) => store.calendar(o.ev.calId)?.source === 'birthdays' || (o.ev.allDay && /\b(birthday|bursdag|födelsedag|fødselsdag|geburtstag|anniversaire)\b/i.test(o.ev.title));
+
+/** Age on this occurrence, when the series began in the birth year. */
+export function ageOf(o: Occ): number | null {
+  const p = store.get(o.ev.key);
+  if (!p?.master?.rule || p.master.rule.freq !== 'YEARLY') return null;
+  const n = fromDay(o.day).y - fromDay(Math.floor(p.master.startUtc / 86_400_000)).y;
+  return n > 0 && n < 120 ? n : null;
+}
+
+/** Open to-dos from the last two weeks, carried to today. Repeating ones only briefly: they come round again. */
+export function carried(): Occ[] {
+  const t = today.value;
+  const seen = new Set<string>(store.day(t).filter((o) => todoState(o.ev.title)).map((o) => o.ev.key));
+  const out: Occ[] = [];
+  for (let d = t - 1; d >= t - 14; d--)
+    for (const o of store.day(d))
+      if (o.allDay && todoState(o.ev.title) === 'open' && o.endDay < t && !seen.has(o.ev.key) && !(o.repeats && t - o.endDay > 2)) {
+        seen.add(o.ev.key);
+        out.push(o);
+      }
+  return out;
+}
+
+export function rowsFor(d: Day, only?: string | null): Row[] {
+  const n = names.value;
+  const out: Row[] = [];
+  const hol = holidayOn(holidayCountry.value, d);
+  if (hol && !only) out.push({ key: 'h' + d, kind: 'holiday', text: hol, time: '' });
+  const allday: Row[] = [];
+  const todos: Row[] = [];
+  const timed: Row[] = [];
+  for (const o of store.day(d, only)) {
+    const state = o.allDay ? todoState(o.ev.title) : null;
+    if (state) todos.push({ key: o.id, kind: 'todo', text: plainTitle(o.ev.title), time: '', occ: o, done: state === 'done' });
+    else if (o.allDay && isBirthday(o)) {
+      const age = ageOf(o);
+      allday.unshift({ key: o.id, kind: 'birthday', text: plainTitle(o.ev.title) + (age ? `, ${age}` : ''), time: '', occ: o });
+    } else if (o.allDay) allday.push({ key: o.id, kind: 'allday', text: plainTitle(o.ev.title), time: '', occ: o, part: o.endDay > o.day ? [d - o.day + 1, o.endDay - o.day + 1] : undefined });
+    else {
+      const from = o.day < d;
+      const time = from ? (o.endDay > d ? 'All day' : `– ${n.time(o.endMin)}`) : n.time(o.startMin);
+      timed.push({ key: o.id, kind: 'event', text: plainTitle(o.ev.title), time, occ: o, part: o.endDay > o.day ? [d - o.day + 1, o.endDay - o.day + 1] : undefined });
+    }
+  }
+  if (d === today.value && !only) for (const o of carried()) todos.push({ key: o.id, kind: 'todo', text: plainTitle(o.ev.title), time: '', occ: o, late: true });
+  return [...out, ...allday, ...todos, ...timed];
+}
+
+/**
+ * One week of days, line by line. A stay of several days keeps the same line on each of them, so it
+ * reads as one bar; everything else fills the lines around it.
+ */
+export function inLines(days: Row[][]): (Row | null)[][] {
+  const spans = new Map<string, { from: number; to: number }>();
+  days.forEach((rows, i) => {
+    for (const r of rows) {
+      if (r.kind !== 'allday' || !r.part) continue;
+      const s = spans.get(r.key);
+      if (s) s.to = i;
+      else spans.set(r.key, { from: i, to: i });
+    }
+  });
+  const taken: { from: number; to: number }[][] = [];
+  const line = new Map<string, number>();
+  for (const [key, s] of [...spans].sort(([, a], [, b]) => b.to - b.from - (a.to - a.from) || a.from - b.from)) {
+    let k = 0;
+    while (taken[k]?.some((x) => x.from <= s.to && x.to >= s.from)) k++;
+    (taken[k] ??= []).push(s);
+    line.set(key, k);
+  }
+  return days.map((rows) => {
+    const out: (Row | null)[] = [];
+    const rest: Row[] = [];
+    for (const r of rows) {
+      const k = line.get(r.key);
+      if (k === undefined) rest.push(r);
+      else out[k] = r;
+    }
+    let k = 0;
+    for (const r of rest) {
+      while (out[k]) k++;
+      out[k] = r;
+    }
+    return Array.from(out, (r) => r ?? null);
+  });
+}
+
+/** The first lines of a day, and how many more there are. When not everything fits, today leaves out what is over. */
+export function firstLines(rows: Row[], max: number, isToday: boolean): { show: Row[]; more: number } {
+  const ahead = isToday && rows.length > max ? rows.filter((r) => !r.occ || r.occ.allDay || r.occ.end > now.value) : rows;
+  const show = (ahead.length ? ahead : rows).slice(0, max);
+  return { show, more: rows.length - show.length };
+}
+
+/** Drawn as a bar across the days of a week. */
+export const isBar = (r: Row | null): boolean => r?.kind === 'allday' && !!r.part;
+
+/** 0 for something special, 2 for what happens nearly every day. */
+function common(r: Row): number {
+  const rule = r.occ?.repeats ? store.get(r.occ.ev.key)?.master?.rule : null;
+  if (!rule) return r.kind === 'todo' ? 0.5 : 0;
+  return rule.freq === 'DAILY' || (rule.freq === 'WEEKLY' && rule.byday.length > 2) ? 2 : rule.freq === 'WEEKLY' ? 1 : 0;
+}
+
+/**
+ * A day of `inLines` when there is room for only so many lines. Bars keep theirs. The others go to what is
+ * special, in the usual order: a meeting held every morning says the least about a month.
+ */
+export function foremost(rows: (Row | null)[], room: number): (Row | null)[] {
+  if (rows.length <= room) return rows;
+  const show = rows.slice(0, room).map((r) => (isBar(r) ? r : null));
+  const rest = rows.filter((r): r is Row => !!r && !isBar(r));
+  const best = new Set([...rest].sort((a, b) => common(a) - common(b)).slice(0, show.filter((r) => !r).length));
+  const next = rest.filter((r) => best.has(r));
+  return show.map((r) => r ?? next.shift() ?? null);
+}
+
+export const isPast = (r: Row): boolean => (r.kind === 'event' ? r.occ!.end <= now.value : r.kind === 'todo' ? !!r.done : false);
+
+/** The next thing today, if there is one. */
+export function nextUp(): Occ | null {
+  const t = now.value;
+  return store.day(today.value).find((o) => !o.allDay && !o.ev.free && o.start > t) ?? null;
+}

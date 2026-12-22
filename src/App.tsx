@@ -1,0 +1,162 @@
+import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
+import { addMonths } from './core/cal.ts';
+import { calm, clamp, sideways, wide } from './ui/motion.ts';
+import { Add, Dock, dockAt, VIEWS } from './ui/Dock.tsx';
+import { Ghost, Menu, Toast } from './ui/Float.tsx';
+import { useFrame } from './ui/hooks.ts';
+import { focus, goTo, layers, menu, openedDay, pop, push, show, today, view, type View } from './state.ts';
+import { DayLayer } from './views/Day.tsx';
+import { Layers } from './views/Layers.tsx';
+import { MonthView } from './views/Month.tsx';
+import { Timeline } from './views/Timeline.tsx';
+import { WeekView } from './views/Week.tsx';
+import { Welcome } from './views/Welcome.tsx';
+import { YearView } from './views/Year.tsx';
+
+/** Phones: four views side by side, swiped or chosen in the dock. */
+function Slim() {
+  const ref = useRef<HTMLDivElement>(null);
+  const settle = useRef(0);
+  /** The view the app is scrolling to by itself; the ones it passes are not a choice. */
+  const going = useRef<View | null>(null);
+  const read = useFrame(() => {
+    const el = ref.current;
+    if (!el?.clientWidth) return;
+    const at = el.scrollLeft / el.clientWidth;
+    dockAt.value = at;
+    clearTimeout(settle.current);
+    settle.current = window.setTimeout(() => {
+      const v = VIEWS[Math.round(clamp(at, 0, VIEWS.length - 1))];
+      if (going.current && going.current !== v) return;
+      going.current = null;
+      if (v !== view.value) view.value = v;
+    }, 90);
+  });
+  // Something outside the pager changed the view.
+  const v = view.value;
+  const first = useRef(true);
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    const x = VIEWS.indexOf(v) * el.clientWidth;
+    clearTimeout(settle.current);
+    if (Math.abs(el.scrollLeft - x) > 2) {
+      going.current = first.current || calm.value ? null : v;
+      el.scrollTo({ left: x, behavior: going.current ? 'smooth' : 'auto' });
+    }
+    first.current = false;
+  }, [v]);
+  useEffect(() => {
+    const fix = () => {
+      const el = ref.current;
+      if (el) el.scrollLeft = VIEWS.indexOf(view.value) * el.clientWidth;
+    };
+    addEventListener('resize', fix);
+    return () => removeEventListener('resize', fix);
+  }, []);
+  return (
+    <>
+      <div class="pager" ref={ref} onScroll={read} onPointerDown={() => (going.current = null)}>
+        {/* Only the view on screen takes the keyboard and the screen reader. */}
+        <div class="pane" inert={v !== 'year'}><YearView /></div>
+        <div class="pane" inert={v !== 'month'}><MonthView /></div>
+        <div class="pane" inert={v !== 'timeline'}><Timeline /></div>
+        <div class="pane" inert={v !== 'week'}><WeekView /></div>
+      </div>
+      <DayLayer />
+      <Dock go={(x: View) => (view.value = x)} />
+    </>
+  );
+}
+
+/** A phone on its side: the week, as wide as the screen. Upright again, the view from before is back. */
+function Side() {
+  return (
+    <div class="side">
+      <WeekView />
+      <DayLayer />
+      <Add />
+    </div>
+  );
+}
+
+/** Tablets and computers: the days always on the left, one larger view beside them. */
+function Broad() {
+  const v = view.value === 'timeline' ? 'month' : view.value;
+  useLayoutEffect(() => {
+    if (view.peek() === 'timeline') view.value = 'month';
+  }, [view.value]);
+  // Choosing a day anywhere brings it up on the left.
+  const day = focus.value;
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) first.current = false;
+    else goTo(focus.peek(), true);
+  }, [day]);
+  return (
+    <div class="broad">
+      <div class="left"><Timeline /></div>
+      <div class="right">
+        <div class="pane" key={v}>{v === 'year' ? <YearView /> : v === 'week' ? <WeekView /> : <MonthView bare />}</div>
+        <DayLayer />
+        <Dock go={show} />
+      </div>
+    </div>
+  );
+}
+
+const typing = (e: KeyboardEvent) => (e.target as Element | null)?.matches?.('input, textarea, select, [contenteditable]');
+
+function keys(e: KeyboardEvent): void {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === 'Escape') {
+    if (menu.value) menu.value = null;
+    else if (layers.value.some((l) => !l.leaving)) {
+      const top = layers.value.filter((l) => !l.leaving).pop()!;
+      if (top.kind === 'scope') top.pick(null);
+      pop();
+    } else openedDay.value = null;
+    return;
+  }
+  if (typing(e) || layers.value.some((l) => !l.leaving) || menu.value) return;
+  const go = (n: number) => {
+    const d = openedDay.value ? focus.value + n : view.value === 'week' || sideways.value ? focus.value + n * 7 : view.value === 'month' ? addMonths(focus.value, n) : view.value === 'year' ? addMonths(focus.value, n * 12) : focus.value + n;
+    if (openedDay.value) openedDay.value = { day: d, from: null, num: null };
+    goTo(d);
+  };
+  const act: Record<string, () => void> = {
+    n: () => push({ kind: 'quick', day: openedDay.value?.day }),
+    '/': () => push({ kind: 'search' }),
+    t: () => {
+      if (openedDay.value) openedDay.value = { day: today.value, from: null, num: null };
+      goTo(today.value);
+    },
+    d: () => (openedDay.value = { day: focus.value, from: null, num: null }),
+    w: () => ((openedDay.value = null), show('week')),
+    m: () => ((openedDay.value = null), show('month')),
+    y: () => ((openedDay.value = null), show('year')),
+    ArrowLeft: () => go(-1),
+    ArrowRight: () => go(1),
+  };
+  const f = act[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+  if (!f) return;
+  e.preventDefault();
+  f();
+}
+
+export function App() {
+  useEffect(() => {
+    addEventListener('keydown', keys);
+    return () => removeEventListener('keydown', keys);
+  }, []);
+  const covered = layers.value.some((l) => !l.leaving);
+  return (
+    <>
+      <main class="stage" inert={covered}>{sideways.value ? <Side /> : wide.value ? <Broad /> : <Slim />}</main>
+      <Layers />
+      <Welcome />
+      <Menu />
+      <Ghost />
+      <Toast />
+    </>
+  );
+}

@@ -1,0 +1,101 @@
+.dayroom { position: absolute; inset: 0; z-index: 20; background: var(--bg); overflow: clip; will-change: clip-path, transform; }
+.dscroll { --stick: calc(var(--st) + 66px); position: absolute; inset: 0; overflow: hidden auto; scrollbar-width: none; overscroll-behavior-y: contain; }
+.dscroll::-webkit-scrollbar { display: none; }
+.mod { position: relative; background: var(--bg); color: var(--ink); }
+.mod .crest { animation: lap 11s ease-in-out infinite alternate; }
+.mod .inner { padding: 18px 20px 30px; }
+.mod .inner.m-schedule { padding-top: 10px; }
+.mod h2 { font-size: calc(23px * var(--head-size)); font-weight: calc(var(--head-weight) - 20); letter-spacing: -.02em; line-height: 30px; }
+.mod h2 small { font: 450 14px 'Familjen'; letter-spacing: 0; opacity: .85; margin-left: 4px; }
+.modhead { display: flex; align-items: center; gap: 6px; min-height: 36px; margin-bottom: 8px; }
+.modhead h2 { flex: 1; }
+.zoom { display: flex; margin: -4px 0; }
+.zoom .round { width: 40px; }
+
+.dbar { position: absolute; left: 0; right: 0; top: 0; padding: var(--st) 12px 0 6px; height: calc(var(--st) + 58px); display: flex; align-items: center; color: var(--ink); background: transparent; transition: color .25s; z-index: 5; }
+.dbar::before { content: ''; position: absolute; inset: 0 0 -1px; background: var(--bg); opacity: 0; transition: opacity .2s, background-color .25s; }
+.dbar.solid::before { opacity: 1; }
+.dbar > * { position: relative; }
+.strip7 { flex: 1; display: flex; justify-content: space-between; padding-left: 4px; }
+.strip7 button { flex: 1; height: 50px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
+.strip7 i { font-size: 11px; line-height: 12px; opacity: .85; }
+.strip7 b { position: relative; font-size: 15px; font-weight: 560; line-height: 28px; min-width: 28px; text-align: center; border-radius: 50%; font-variant-numeric: tabular-nums; transition: background-color .3s, color .3s; }
+.strip7 .on b { background: var(--ink); color: var(--bg); }
+.strip7 .now:not(.on) b { box-shadow: inset 0 0 0 2px var(--today); }
+
+.hero { display: flex; align-items: center; gap: 16px; padding: calc(var(--st) + 66px) 20px 0; position: relative; }
+.hnum { font-family: var(--head-font), 'Familjen'; font-size: calc(126px * var(--head-size)); line-height: .82; letter-spacing: -.065em; margin-left: -7px; padding-right: 7px; font-variant-numeric: tabular-nums; display: block; }
+.htext { padding-top: 6px; }
+.htext h1 { font-size: calc(29px * var(--head-size)); white-space: nowrap; }
+.htext p { font-size: 16px; line-height: 21px; }
+.htext h1 + p { padding-top: 4px; }
+.hrel { opacity: .86; }
+.hmoon { position: absolute; right: 22px; top: calc(var(--st) + 72px); }
+.hhol { padding: 12px 20px 0; font-weight: 600; font-size: 17px; }
+.hbrief { padding: 16px 60px 0 20px; font-size: 17.500px; line-height: 1.33; font-weight: 470; text-wrap: pretty; max-width: 520px; }
+.hhol + .hbrief { padding-top: 2px; }
+.suncurve { padding: 6px 20px 0; overflow: visible; max-width: 560px; }
+.suncurve text { font: 480 12.500px 'Familjen'; fill: currentColor; font-variant-numeric: tabular-nums; }
+
+.dayall { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 12px; }
+.dayall .chip { max-width: 100%; }
+.dayall em { opacity: .85; font-size: 13px; }
+.dcards { list-style: none; padding: 0; }
+.dcard { display: grid; grid-template-columns: var(--day-time) 6px minmax(0, 1fr); gap: 0 14px; width: calc(100% + 24px); margin: 0 -12px; padding: 5px 12px; border-radius: 18px; align-items: stretch; transition: background-color .2s; }
+.dcard:active { background: color-mix(in srgb, currentColor 9%, transparent); }
+.dtime { display: flex; flex-direction: column; justify-content: space-between; font-size: 14.500px; line-height: 20px; font-variant-numeric: tabular-nums; }
+.dtime time { white-space: nowrap; }
+.dtime time:first-child { font-weight: 600; }
+.dtime time + time { opacity: .82; }
+.dbarc { position: relative; border-radius: 4px; background: var(--c); box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 22%, transparent); overflow: hidden; }
+.dbarc u { position: absolute; left: 0; right: 0; top: 0; background: color-mix(in srgb, var(--ink) 55%, transparent); }
+.dbody b { display: block; font-size: 18.500px; font-weight: 610; line-height: 23px; letter-spacing: -.012em; overflow-wrap: break-word; }
+.dbody em { display: block; font-size: 15px; line-height: 20px; opacity: .88; overflow: hidden; text-overflow: ellipsis; }
+.dcard.past .dbody em { opacity: 1; }
+.dbody .clash { display: flex; align-items: center; gap: 5px; font-weight: 560; opacity: 1; }
+.soon { float: right; margin-left: 10px; font-size: 14px; font-weight: 560; line-height: 22px; padding: 0 10px; border-radius: 12px; background: var(--ink); color: var(--bg); white-space: nowrap; }
+.dcard.past { opacity: .77; }
+.dcard.past time { opacity: 1; }
+.dcard.maybe .dbarc { background: repeating-linear-gradient(var(--c) 0 4px, transparent 4px 8px); }
+.gap button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; font-size: 14.500px; opacity: .9; }
+.gapline { width: var(--day-time); height: 8px; background: currentColor; opacity: .6; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='8'%3E%3Cpath d='M0 4q4-4 8 0t8 0' fill='none' stroke='%23000' stroke-width='1.600'/%3E%3C/svg%3E") left center repeat-x; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='8'%3E%3Cpath d='M0 4q4-4 8 0t8 0' fill='none' stroke='%23000' stroke-width='1.600'/%3E%3C/svg%3E") left center repeat-x; margin-right: 12px; }
+.gap svg { opacity: .8; }
+.leave { display: flex; align-items: center; gap: 9px; font-size: 15px; font-weight: 520; padding: 8px 0 4px calc(var(--day-time) + 14px); }
+.empty { display: flex; align-items: center; gap: 10px; min-height: 56px; font-size: 16px; }
+.dhours { margin: 0 -20px; }
+.dhours .hgrid { padding-right: 16px; }
+.dhours .hcol { background: repeating-linear-gradient(color-mix(in srgb, currentColor 17%, transparent) 0 1px, transparent 1px var(--px)); }
+.dhours .hlabels span { font-size: 13px; }
+
+.todos li { display: flex; align-items: center; gap: 13px; min-height: 44px; font-size: 17px; }
+.tick.big { width: 24px; height: 24px; margin: 0; box-shadow: inset 0 0 0 2.500px var(--c), 0 0 0 1px color-mix(in srgb, currentColor 22%, transparent); }
+.tick.big::after { inset: -10px; }
+.tname { flex: 1; min-height: 44px; display: flex; align-items: center; gap: 8px; min-width: 0; font-weight: 520; }
+.tname em { font-size: 14px; opacity: .85; font-weight: 450; }
+.todos .done .tname span { text-decoration: line-through; opacity: .7; }
+.addtodo { display: flex; align-items: center; gap: 15px; min-height: 48px; padding-left: 4px; }
+.addtodo input { flex: 1; min-width: 0; background: none; border: 0; outline: none; font-size: 17px; height: 44px; }
+.addtodo input::placeholder { color: currentColor; opacity: .82; }
+.addtodo .chip { --ink: currentColor; }
+
+.wxsum { display: flex; align-items: center; gap: 12px; padding: 8px 0 2px; }
+.wxsum b { font: var(--head-weight) calc(44px * var(--head-size)) / 1 var(--head-font), 'Familjen'; letter-spacing: -.045em; font-variant-numeric: tabular-nums; }
+.wxsum span { font-size: 16.500px; font-weight: 560; line-height: 1.3; }
+.wxsum em { display: block; font-size: 14.500px; font-weight: 450; opacity: .88; }
+.wxchart { display: block; margin-top: 8px; overflow: visible; touch-action: pan-y; }
+.wxchart text { font: 480 12px 'Familjen'; fill: currentColor; opacity: .88; font-variant-numeric: tabular-nums; }
+.wxchart text.t { font-weight: 640; opacity: 1; }
+.wxfill { fill: currentColor; opacity: .11; }
+.wxline { fill: none; stroke: currentColor; stroke-width: 2.500; stroke-linecap: round; }
+.wxrain { fill: currentColor; opacity: .34; }
+.wxrain.snow { opacity: .5; }
+.wxbase { stroke: currentColor; opacity: .35; }
+.wxcur { stroke: currentColor; stroke-width: 1; opacity: .5; stroke-dasharray: 2 3; }
+.wxdot { fill: var(--ink); stroke: var(--bg); stroke-width: 2.500; }
+.wxtext { font-size: 15.500px; line-height: 1.35; padding-top: 6px; min-height: 48px; }
+.fine { font-size: 13.500px; opacity: .85; padding-top: 6px; }
+.plain button { display: flex; align-items: center; gap: 12px; min-height: 44px; width: 100%; font-size: 17px; }
+.plain b { font-weight: 600; }
+.plain span { opacity: .9; font-size: 15.500px; }
+.back button span { flex: 1; min-width: 0; padding: 6px 0; line-height: 1.3; }
+.dfoot { background: var(--bg); color: var(--ink); padding: 4px 20px calc(var(--sb) + 116px); margin-top: -1px; min-height: 200px; }

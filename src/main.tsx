@@ -1,0 +1,45 @@
+import { render } from 'preact';
+import './styles/app.css';
+import { App } from './App.tsx';
+import { boot } from './data/library.ts';
+import { PREVIEW, push, say, settings } from './state.ts';
+import { watchSafeArea } from './ui/hooks.ts';
+import { keepPlace } from './ui/hot.ts';
+import { watchViewport } from './ui/keyboard.ts';
+
+async function start() {
+  await boot();
+  watchSafeArea();
+  watchViewport();
+  render(<App />, document.getElementById('app')!);
+  shortcut();
+  if (__PREVIEW__) keepPlace();
+  if (!__PREVIEW__) void import('./data/icloud.ts').then((m) => m.start());
+  if (!PREVIEW && import.meta.env.PROD && 'serviceWorker' in navigator) stayFresh(navigator.serviceWorker);
+}
+/** The app opens from the copy on the device. A newer version arrives behind it and is there the next time, or at once if asked. */
+function stayFresh(sw: ServiceWorkerContainer) {
+  let had = !!sw.controller;
+  sw.addEventListener('controllerchange', () => {
+    if (had) say('There is a new version of Eventide', { label: 'Use it', run: () => location.reload() }, 12_000);
+    had = true;
+  });
+  let looked = Date.now();
+  void sw.register('/sw.js').then((r) =>
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible' || Date.now() - looked < 3_600_000) return;
+      looked = Date.now();
+      void r.update().catch(() => undefined);
+    }),
+  ).catch(() => undefined);
+}
+/** The icon's own menu (hold it) opens "/?new" or "/?search". `?new=Lunch tomorrow at 1` starts with that text. */
+function shortcut() {
+  const q = new URLSearchParams(location.search);
+  if (PREVIEW || !settings.peek().welcomed) return;
+  if (q.has('new')) push({ kind: 'quick', text: q.get('new')!.slice(0, 300) || undefined });
+  else if (q.has('search')) push({ kind: 'search', text: q.get('search')!.slice(0, 100) || undefined });
+  else return;
+  history.replaceState(null, '', '/');
+}
+void start();

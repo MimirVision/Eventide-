@@ -1,0 +1,12 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // This becomes part of the address: eventide.<your-name>.workers.dev
+  "name": "eventide",
+  "main": "worker.ts",
+  "compatibility_date": "2026-11-01",
+  // A missing file has to stay missing: the offline copy must never save a page in place of a script.
+  "assets": { "directory": "./dist", "not_found_handling": "none", "run_worker_first": ["/api/*"] },
+  // Optional. Only these Apple Accounts may sign in on your installation, separated by commas:
+  // "vars": { "ALLOWED_USERS": "me@example.com,you@example.com" },
+  "observability": { "enabled": false }
+}

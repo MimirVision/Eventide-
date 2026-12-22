@@ -1,0 +1,171 @@
+/** Twelve months as twelve swells, or as plain dates. */
+import { useEffect, useMemo } from 'preact/hooks';
+import { daysInMonth, dow, fromDay, monthIndex, toDay, type Day } from '../core/cal.ts';
+import { toHex } from '../core/color.ts';
+import { crestPath, seeded, smooth } from '../core/waves.ts';
+import { Seg } from '../ui/bits.tsx';
+import { away } from '../ui/Dock.tsx';
+import { HeadActions, Title, Turn } from '../ui/Head.tsx';
+import { safe } from '../ui/hooks.ts';
+import { Pager } from '../ui/Pager.tsx';
+import { focus, names, set, settings, show, store, tintChrome, today, view, weekStart } from '../state.ts';
+import { CalendarChips, dayInMonth, only } from './Month.tsx';
+import { sky, skyVars, Stars } from './Sky.tsx';
+
+export function YearView() {
+  const here = view.value === 'year';
+  const day = here ? focus.value : focus.peek();
+  const { y } = fromDay(day);
+  const thisYear = fromDay(today.value).y;
+  useEffect(() => {
+    away.year.value = Math.sign(y - thisYear);
+  }, [y, thisYear]);
+  useEffect(() => {
+    if (here) tintChrome(toHex(sky.value.top));
+  }, [here, sky.value]);
+  const go = (yy: number) => {
+    if (fromDay(focus.peek()).y === yy) return;
+    const { m } = fromDay(focus.peek());
+    focus.value = yy === thisYear ? today.value : dayInMonth(yy * 12 + m - 1, focus.peek());
+  };
+  const mode = settings.value.year;
+  return (
+    <div class="year" style={skyVars.value}>
+      <Stars h={150} />
+      <header class="head">
+        <div class="head-title">
+          <Title text={String(y)} order={y} />
+        </div>
+        <Turn what="year" by={(x) => go(y + x)} />
+        <HeadActions />
+      </header>
+      <div class="tools">
+        <CalendarChips />
+        <Seg small label="Year layout" value={mode} options={[['ridge', 'Swell'], ['dates', 'Dates']]} onChange={(v) => set({ year: v })} />
+      </div>
+      <div class="year-pages">
+        <Pager axis="y" index={y} min={thisYear - 60} max={thisYear + 60} onNear={go} onIndex={() => undefined} label="Years">
+          {(i, size) => (mode === 'ridge' ? <Ridges y={i} w={size.w} h={size.h} /> : <Dates y={i} />)}
+        </Pager>
+      </div>
+    </div>
+  );
+}
+
+function openMonth(y: number, m: number) {
+  focus.value = dayInMonth(y * 12 + m - 1, focus.peek());
+  show('month');
+}
+
+/** Loads for one month, softened so single days read as part of a swell. */
+function curve(y: number, m: number, one: string | null): number[] {
+  const first = toDay(y, m, 1);
+  const n = daysInMonth(y, m);
+  const raw = Array.from({ length: n + 4 }, (_, i) => store.load(first + i - 2, one));
+  return Array.from({ length: n }, (_, i) => raw[i] * 0.08 + raw[i + 1] * 0.24 + raw[i + 2] * 0.36 + raw[i + 3] * 0.24 + raw[i + 4] * 0.08);
+}
+
+function Ridges({ y, w, h }: { y: number; w: number; h: number }) {
+  void store.version.value;
+  void store.hidden.value;
+  const one = only.value;
+  const t = today.value;
+  const n = names.value;
+  const months = useMemo(() => Array.from({ length: 12 }, (_, i) => curve(y, i + 1, one)), [y, one, store.version.value, store.hidden.value]);
+  // Routine lifts every day equally; show what stands out from it.
+  const sorted = months.flat().sort((a, b) => a - b);
+  const lo = sorted[Math.floor(sorted.length * 0.06)];
+  const hi = Math.max(lo + 0.12, sorted[Math.floor(sorted.length * 0.97)]);
+  const foot = 162 + safe.value.bottom;
+  const head = 62;
+  const step = (h - head - foot) / 12;
+  const amp = Math.min(74, step * 1.5);
+  const now = fromDay(t);
+  const x0 = 58;
+  const shapes = months.map((c, i) => {
+    const base = head + i * step + step * 0.45;
+    const at = (d: number): [number, number] => [x0 + (d / (c.length - 1)) * (w - x0 + 2), base - 3 - Math.min(1.1, Math.max(0, (c[d] - lo) / (hi - lo))) ** 1.15 * amp];
+    const pts: [number, number][] = [[-20, base], [x0 * 0.6, base - 2], ...c.map((_, d) => at(d)), [w + 20, base - 3]];
+    const k = (i * 6) / 11;
+    const f = Math.floor(k);
+    return { base, at, k, d: `${smooth(pts, 1)}V${h}H-20Z`, fill: k === f ? `var(--d${f})` : `color-mix(in oklch, var(--d${f}), var(--d${f + 1}) ${Math.round((k - f) * 100)}%)` };
+  });
+  const note = useMemo(() => words(y, months, one), [months, names.value]);
+  return (
+    <div class="ridges">
+      <svg class="ridge-svg" width={w} height={h} aria-hidden="true">
+        {shapes.map((s, i) => {
+          const mine = now.y === y && now.m === i + 1;
+          const [sx, sy] = s.at(Math.min(now.d, months[i].length) - 1);
+          return (
+            <g key={i} class="rg" style={`--k:${i}`}>
+              {mine && <circle cx={sx} cy={sy - 6} r="12" style="fill:var(--today)" />}
+              <path d={s.d} style={`fill:${s.fill}`} />
+            </g>
+          );
+        })}
+      </svg>
+      {shapes.map((s, i) => {
+        const first = toDay(y, i + 1, 1);
+        const count = store.range(first, first + months[i].length - 1).filter((o) => !one || o.ev.calId === one).length;
+        return (
+          <button key={i} class="ridge" style={`top:${s.base - step * 0.4}px;height:${step}px;padding-top:${step * 0.4 + 5}px;color:var(--i${Math.round(s.k)})`} aria-label={`${n.month(first)} ${y}, ${count} planned`} onClick={() => openMonth(y, i + 1)}>
+            <span>{n.month(first, 'short')}</span>
+            <em>{count || ''}</em>
+          </button>
+        );
+      })}
+      <p class="ynote" style={`top:${head + 12 * step + 14}px`}>{note}</p>
+    </div>
+  );
+}
+
+function words(y: number, months: number[][], one: string | null): string {
+  const sum = months.map((c) => c.reduce((a, b) => a + b, 0) / c.length);
+  const all = store.range(toDay(y, 1, 1), toDay(y, 12, 31)).filter((o) => !one || o.ev.calId === one).length;
+  if (!all) return 'Still water. Nothing planned this year yet.';
+  const n = names.value;
+  const name = (i: number) => n.month(toDay(y, i + 1, 1));
+  const top = sum.indexOf(Math.max(...sum));
+  const low = sum.indexOf(Math.min(...sum));
+  let free = 0;
+  for (let d = toDay(y, 1, 1) + ((5 - dow(toDay(y, 1, 1)) + 7) % 7); fromDay(d).y === y; d += 7) if (![d, d + 1].some((x) => store.day(x, one).some((o) => !o.ev.free))) free++;
+  return `${all} things planned. ${name(top)} is the fullest month${top !== low ? `, ${name(low)} the calmest` : ''}.${free ? ` ${free} weekends ${free === 1 ? 'is' : 'are'} completely open.` : ''}`;
+}
+
+function Dates({ y }: { y: number }) {
+  void store.version.value;
+  void store.hidden.value;
+  const one = only.value;
+  const n = names.value;
+  const t = today.value;
+  return (
+    <div class="dates">
+      {Array.from({ length: 12 }, (_, i) => {
+        const first = toDay(y, i + 1, 1);
+        const lead = (dow(first) - weekStart.value + 7) % 7;
+        const k = Math.round((i * 6) / 11);
+        const cur = monthIndex(t) === monthIndex(first);
+        return (
+          <button key={i} class="mini" style={`--bg:var(--d${k});--ink:var(--i${k})`} onClick={() => openMonth(y, i + 1)} aria-label={`${n.month(first)} ${y}`}>
+            <svg class="crest" width="260" height="9" viewBox="0 0 260 9" style="top:-7px" aria-hidden="true">
+              <path d={crestPath(130, 7, i * 3 + 1 + Math.round(seeded(y, 3) * 90))} />
+            </svg>
+            <b>{n.month(first, 'short')}</b>
+            <span class="grid">
+              {Array.from({ length: daysInMonth(y, i + 1) }, (_, d) => {
+                const day: Day = first + d;
+                const load = store.load(day, one);
+                return (
+                  <i key={d} class={cur && day === t ? 'now' : undefined} style={`${d === 0 ? `grid-column-start:${lead + 1};` : ''}--l:${Math.round(load * 62)}%;font-weight:${load > 0.35 ? 700 : 450}`}>
+                    {d + 1}
+                  </i>
+                );
+              })}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}

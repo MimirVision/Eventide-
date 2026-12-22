@@ -1,0 +1,83 @@
+import { describe, expect, it } from 'vitest';
+import { joinIcs, splitIcs } from '../src/core/bundle.ts';
+import { DAY_MS, toDay } from '../src/core/cal.ts';
+import { setHomeZone } from '../src/core/event.ts';
+import { find } from '../src/core/find.ts';
+import { Store } from '../src/core/store.ts';
+import { habitFor, suggest, suggestPlaces } from '../src/core/suggest.ts';
+import { wallToUtc, zoneFor } from '../src/core/tz.ts';
+import { DEMO_CALENDARS, demoResources } from '../src/data/demo.ts';
+
+const zone = zoneFor('Europe/London')!;
+const today = toDay(2026, 12, 22);
+const now = wallToUtc(zone, today * DAY_MS + 11 * 3_600_000);
+const fresh = () => {
+  setHomeZone('Europe/London');
+  const s = new Store();
+  s.zone = zone;
+  s.reset(DEMO_CALENDARS, demoResources(today, 'Europe/London'));
+  return s;
+};
+
+describe('whole calendar files', () => {
+  it('survives a round trip through a backup with every occurrence in place', () => {
+    const s = fresh();
+    const back = splitIcs(joinIcs(s.resources(), 'Everything'), 'copy');
+    expect([back.name, back.skipped, back.resources.length]).toEqual(['Everything', 0, s.size]);
+    const t = new Store();
+    t.zone = zone;
+    t.reset([{ ...DEMO_CALENDARS[0], id: 'copy' }], back.resources);
+    const list = (x: Store) => x.range(today - 60, today + 120).map((o) => `${o.start}-${o.end} ${o.ev.title}`).sort();
+    expect(list(t)).toEqual(list(s));
+  });
+  it('groups a series with its exceptions, keeps zones, and reads name and colour', () => {
+    const ics = ['BEGIN:VCALENDAR', 'X-WR-CALNAME:Rowing', 'X-APPLE-CALENDAR-COLOR:#FF2D55', 'BEGIN:VTIMEZONE', 'TZID:Custom', 'BEGIN:STANDARD', 'DTSTART:19700101T000000', 'TZOFFSETFROM:+0300', 'TZOFFSETTO:+0300', 'END:STANDARD', 'END:VTIMEZONE',
+      'BEGIN:VEVENT', 'UID:a', 'DTSTART;TZID=Custom:20261201T100000', 'DTEND;TZID=Custom:20261201T110000', 'RRULE:FREQ=DAILY;COUNT=3', 'SUMMARY:Row', 'END:VEVENT',
+      'BEGIN:VEVENT', 'UID:a', 'RECURRENCE-ID;TZID=Custom:20261202T100000', 'DTSTART;TZID=Custom:20261202T150000', 'DTEND;TZID=Custom:20261202T160000', 'SUMMARY:Row late', 'END:VEVENT',
+      'BEGIN:VEVENT', 'UID:b', 'SUMMARY:No date', 'END:VEVENT', 'BEGIN:VTODO', 'UID:c', 'SUMMARY:Task', 'END:VTODO', 'END:VCALENDAR'].join('\n');
+    const o = splitIcs(ics, 'f', 'file');
+    expect([o.name, o.color, o.resources.length, o.skipped]).toEqual(['Rowing', '#FF2D55', 1, 1]);
+    const s = new Store();
+    s.zone = zone;
+    s.reset([], o.resources);
+    expect(s.range(toDay(2026, 12, 1), toDay(2026, 12, 5)).map((x) => `${x.startMin / 60} ${x.ev.title}`)).toEqual(['7 Row', '12 Row late', '7 Row']);
+  });
+  it('does not choke on files that are not calendars', () => {
+    for (const junk of ['', 'hello', 'BEGIN:VCALENDAR', 'BEGIN:VCALENDAR\nBEGIN:VEVENT\nEND:VCALENDAR', '\u0000\u0001', 'BEGIN:VEVENT\nDTSTART:20260101\nEND:VEVENT']) expect(splitIcs(junk, 'x').resources).toEqual([]);
+  });
+});
+
+describe('suggestions from habit', () => {
+  it('offers what usually happens, with its usual time, place and calendar', () => {
+    const s = fresh();
+    const [h] = suggest(s, 'cli', now);
+    expect(h).toMatchObject({ title: 'Climbing', place: 'Rockworks', start: 19 * 60 + 30, length: 120, calId: 'personal' });
+    expect(suggest(s, 'maya', now).every((x) => /maya/i.test(x.title))).toBe(true);
+    expect(suggest(s, 'zzz', now)).toEqual([]);
+    expect(suggest(s, 'climbing', now).some((x) => x.title === 'Climbing')).toBe(false); // nothing left to complete
+    expect(habitFor(s, 'climbing')?.place).toBe('Rockworks');
+    expect(suggestPlaces(s, 'rock')).toEqual(['Rockworks']);
+  });
+});
+
+describe('search', () => {
+  it('needs every word, ignores accents, and splits past from coming', () => {
+    const s = fresh();
+    const f = find(s, 'cafe corner', today, now);
+    expect(f.ahead[0].ev.title).toBe('Lunch with Maya');
+    expect(find(s, 'cafe nowhere', today, now).ahead).toEqual([]);
+    expect(find(s, '  ', today, now)).toEqual({ ahead: [], past: [], pattern: null });
+  });
+  it('sees the rhythm in what it finds', () => {
+    const p = find(fresh(), 'climb', today, now).pattern!;
+    expect([p.title, p.gap]).toEqual(['Climbing', 7]);
+    expect(p.year).toBeGreaterThan(48);
+    expect(p.next!.start).toBeGreaterThan(now);
+    expect(p.last!.end).toBeLessThanOrEqual(now);
+  });
+  it('leaves hidden calendars out', () => {
+    const s = fresh();
+    s.hidden.value = new Set(['personal']);
+    expect(find(s, 'climbing', today, now).ahead).toEqual([]);
+  });
+});

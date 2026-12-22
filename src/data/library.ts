@@ -1,0 +1,161 @@
+/** Calendars on this device: the sample, imported files, and the kept copy of what a server holds. */
+import { batch } from '@preact/signals';
+import { joinIcs, splitIcs } from '../core/bundle.ts';
+import type { Change } from '../core/event.ts';
+import { resKey, type Calendar, type Resource } from '../core/types.ts';
+import { local, mode, outbox, set, settings, store, today, zone } from '../state.ts';
+import { account, LEAVING, type Account } from './account.ts';
+import { db, type CalendarRow } from './db.ts';
+import { DEMO_CALENDARS, DEMO_FRIENDS, demoResources } from './demo.ts';
+
+export const COLORS = ['#ff6b5e', '#ff9234', '#ffb02e', '#e6c229', '#7bc043', '#2fb58f', '#22b8cf', '#3f9bf2', '#5b7cfa', '#9b6df2', '#d65db1', '#f2679b', '#a07855', '#8a97a6'];
+
+/** Own names and colours win over what the server says, on this device only. */
+export function dressed(c: Calendar): Calendar {
+  const l = settings.peek().looks[c.id];
+  return l ? { ...c, name: l.name || c.name, color: l.color || c.color } : c;
+}
+export function dress(id: string, look: { name?: string; color?: string }): void {
+  set({ looks: { ...settings.value.looks, [id]: { ...settings.value.looks[id], ...look } } });
+  store.calendars.value = store.calendars.value.map((c) => (c.id === id ? { ...c, ...Object.fromEntries(Object.entries(look).filter(([, v]) => v)) } : c));
+}
+
+/** What the settings remember about someone's calendars. */
+const BLANK = { hidden: [], defaultCal: null, looks: {}, friends: [] };
+
+export function showSample(): void {
+  batch(() => {
+    store.reset(DEMO_CALENDARS.map(dressed), demoResources(today.peek(), zone.peek().id));
+    mode.value = 'sample';
+    if (!settings.peek().friends.length) set({ friends: DEMO_FRIENDS });
+  });
+}
+
+/** Leaves the sample behind the first time something real arrives. */
+export function begin(): void {
+  if (mode.peek() !== 'sample') return;
+  batch(() => {
+    store.reset([], []);
+    set({ hidden: [], defaultCal: null, looks: {}, ...(settings.peek().friends.every((f) => DEMO_FRIENDS.some((d) => d.name === f.name)) ? { friends: [] } : {}) });
+    mode.value = 'local';
+  });
+}
+
+/** Extra steps for changes that also have to reach a server. */
+export const relay: { queue?: (c: Change[], before: Change[]) => void; early: [Change[], Change[]][] } = { early: [] };
+
+/** Keeps a copy of every edit on the device, then passes it on. */
+function keep(changes: Change[], before: Change[]): void {
+  if (mode.peek() === 'sample') return;
+  const gone = changes.filter((c) => c.ics === null).map((c) => resKey(c.calId, c.href));
+  const kept = changes.filter((c) => c.ics !== null).map((c) => store.resource(resKey(c.calId, c.href)) ?? { calId: c.calId, href: c.href, ics: c.ics! });
+  // The queue first: after a sudden stop it is what tells an unsent edit from an old copy.
+  if (relay.queue) relay.queue(changes, before);
+  else relay.early.push([changes, before]);
+  void db.deleteResources(gone);
+  void db.putResources(kept);
+}
+
+export async function boot(): Promise<Account | null> {
+  let cals: CalendarRow[] = [];
+  let res: Resource[] = [];
+  let acc: Account | undefined;
+  let cut = false;
+  try {
+    // Signed out, but closed before everything was gone: that comes first, so that nothing of it is shown again.
+    cut = !!local.get<boolean>(LEAVING) && (await db.leave());
+    [cals, res, acc] = await Promise.all([db.calendars(), db.resources(), db.meta<Account>('account')]);
+  } catch {
+    /* storage is blocked: start clean */
+  }
+  outbox.push = keep;
+  outbox.collection = (id) => {
+    const c = store.calendar(id);
+    return c?.source === 'icloud' && c.url ? c.url : `/${id}/`;
+  };
+  if (!cals.length && !acc) {
+    if (cut) set(BLANK);
+    showSample();
+    return null;
+  }
+  batch(() => {
+    store.reset(sortCals(cals).map(dressed), res);
+    account.value = acc ?? null;
+    mode.value = acc ? 'icloud' : 'local';
+  });
+  return acc ?? null;
+}
+
+export const sortCals = <T extends Calendar>(c: T[]): T[] => [...c].sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
+
+/** Adds or refreshes a calendar and its events. */
+export async function putCalendar(c: Calendar, resources: Resource[], extra: Partial<CalendarRow> = {}): Promise<void> {
+  begin();
+  batch(() => {
+    store.calendars.value = sortCals([...store.calendars.value.filter((x) => x.id !== c.id), dressed(c)]);
+    const want = new Set(resources.map((r) => resKey(r.calId, r.href)));
+    store.remove(store.resources().filter((r) => r.calId === c.id && !want.has(resKey(r.calId, r.href))).map((r) => resKey(r.calId, r.href)));
+    store.add(resources);
+  });
+  const old = (await db.resources()).filter((r) => r.calId === c.id).map((r) => resKey(r.calId, r.href));
+  const now = new Set(resources.map((r) => resKey(r.calId, r.href)));
+  await db.deleteResources(old.filter((k) => !now.has(k)));
+  await db.putResources(resources);
+  await db.putCalendars([{ ...c, ...extra }]);
+}
+
+export interface Imported {
+  name: string;
+  count: number;
+  skipped: number;
+}
+export async function importFiles(files: File[]): Promise<Imported[]> {
+  const out: Imported[] = [];
+  for (const f of files) {
+    const source = await f.text();
+    if (!/BEGIN:VCALENDAR/i.test(source)) throw new Error(`${f.name} is not a calendar file. Look for one that ends in .ics.`);
+    const id = `file-${Date.now().toString(36)}${out.length}`;
+    const o = splitIcs(source, id, f.name.replace(/\.(ics|ical|ifb|icalendar)$/i, ''));
+    if (!o.resources.length) throw new Error(`${f.name} has no events in it.`);
+    const used = new Set(store.calendars.value.filter((c) => mode.peek() !== 'sample' || c.id.startsWith('file-')).map((c) => c.color.toLowerCase()));
+    const color = o.color ?? COLORS.filter((_, i) => i % 3 === 1).find((c) => !used.has(c)) ?? COLORS[(out.length * 3) % COLORS.length];
+    await putCalendar({ id, name: o.name, color, source: 'local', readOnly: false, shared: false, order: 100 + store.calendars.value.length }, o.resources);
+    out.push({ name: o.name, count: o.resources.length, skipped: o.skipped });
+  }
+  return out;
+}
+
+export async function newCalendar(name: string, color: string): Promise<string> {
+  const id = `own-${Date.now().toString(36)}`;
+  await putCalendar({ id, name, color, source: 'local', readOnly: false, shared: false, order: 100 + store.calendars.value.length }, []);
+  return id;
+}
+
+export async function removeCalendar(id: string): Promise<void> {
+  const keys = store.resources().filter((r) => r.calId === id).map((r) => resKey(r.calId, r.href));
+  batch(() => {
+    store.removeCalendar(id);
+    store.calendars.value = store.calendars.value.filter((c) => c.id !== id);
+    set({ hidden: settings.value.hidden.filter((x) => x !== id), defaultCal: settings.value.defaultCal === id ? null : settings.value.defaultCal });
+  });
+  if (mode.peek() === 'sample') return;
+  await db.deleteCalendar(id, keys);
+  if (!store.calendars.value.length && !account.peek()) showSample();
+}
+
+/** Clears this device. The server is not touched. */
+export async function forgetAll(): Promise<void> {
+  batch(() => {
+    account.value = null;
+    set(BLANK);
+    showSample();
+  });
+  await db.wipe();
+}
+
+export function backup(): { name: string; text: string; count: number } {
+  const list = store.resources().filter((r) => store.calendar(r.calId)?.source !== 'feed');
+  const d = new Date();
+  const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return { name: `eventide-${day}.ics`, text: joinIcs(list, 'Eventide'), count: list.length };
+}

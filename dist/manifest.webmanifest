@@ -1,0 +1,22 @@
+{
+  "id": "/",
+  "name": "Eventide",
+  "short_name": "Eventide",
+  "description": "A calendar that moves like water.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#fff2cf",
+  "theme_color": "#fff2cf",
+  "categories": ["productivity", "lifestyle"],
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ],
+  "shortcuts": [
+    { "name": "New event", "url": "/?new", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Search", "url": "/?search", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

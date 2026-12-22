@@ -1,0 +1,144 @@
+/** On-device storage. Falls back to memory when the browser refuses IndexedDB. */
+import type { Calendar, Resource } from '../core/types.ts';
+import { resKey } from '../core/types.ts';
+
+export interface Queued {
+  key: string;
+  calId: string;
+  href: string;
+  /** null means delete. */
+  ics: string | null;
+  /** The server's version the edit was made from; undefined for something new. */
+  etag?: string;
+  /** Its content, so that two people's changes can be told apart. */
+  base?: string | null;
+  /** Counts edits, to notice when one was made during an upload. */
+  rev?: number;
+  /** Wait until this other entry has gone through. */
+  after?: string;
+  /** Attempts within one sending, to stop two devices from chasing each other. */
+  rounds?: number;
+  /** Already given a new id once. */
+  renamed?: boolean;
+  /** Kept so a failed save can be explained and retried. */
+  error?: string;
+  tries: number;
+  at: number;
+}
+type Row = { key: string; [k: string]: unknown };
+
+const NAME = 'eventide';
+const STORES = ['resources', 'calendars', 'queue', 'meta'] as const;
+type StoreName = (typeof STORES)[number];
+
+let opening: Promise<IDBDatabase | null> | null = null;
+const memory: Record<StoreName, Map<string, unknown>> = { resources: new Map(), calendars: new Map(), queue: new Map(), meta: new Map() };
+
+function open(): Promise<IDBDatabase | null> {
+  return (opening ??= new Promise((ok) => {
+    try {
+      const r = indexedDB.open(NAME, 1);
+      r.onupgradeneeded = () => {
+        for (const s of STORES) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s, { keyPath: 'key' });
+      };
+      r.onsuccess = () => {
+        r.result.onversionchange = () => r.result.close();
+        ok(r.result);
+      };
+      r.onerror = r.onblocked = () => ok(null);
+    } catch {
+      ok(null);
+    }
+  }));
+}
+
+async function all<T>(store: StoreName): Promise<T[]> {
+  const db = await open();
+  if (!db) return [...memory[store].values()] as T[];
+  return new Promise((ok, no) => {
+    const r = db.transaction(store).objectStore(store).getAll();
+    r.onsuccess = () => ok(r.result as T[]);
+    r.onerror = () => no(r.error);
+  });
+}
+
+async function write(store: StoreName, put: Row[], del: string[] = [], clear = false): Promise<void> {
+  const db = await open();
+  if (!db) {
+    if (clear) memory[store].clear();
+    for (const k of del) memory[store].delete(k);
+    for (const r of put) memory[store].set(r.key, r);
+    return;
+  }
+  return new Promise((ok, no) => {
+    const tx = db.transaction(store, 'readwrite');
+    const s = tx.objectStore(store);
+    if (clear) s.clear();
+    for (const k of del) s.delete(k);
+    for (const r of put) s.put(r);
+    tx.oncomplete = () => ok();
+    tx.onerror = tx.onabort = () => no(tx.error);
+  });
+}
+
+/** Deletes from several stores in one go: all of it goes, or nothing does. */
+async function sweep(gone: Partial<Record<StoreName, string[] | 'all'>>): Promise<void> {
+  const db = await open();
+  if (!db) {
+    for (const s of STORES) {
+      const keys = gone[s] ?? [];
+      if (keys === 'all') memory[s].clear();
+      else for (const k of keys) memory[s].delete(k);
+    }
+    return;
+  }
+  return new Promise((ok, no) => {
+    const tx = db.transaction(STORES, 'readwrite');
+    for (const s of STORES) {
+      const keys = gone[s] ?? [];
+      if (keys === 'all') tx.objectStore(s).clear();
+      else for (const k of keys) tx.objectStore(s).delete(k);
+    }
+    tx.oncomplete = () => ok();
+    tx.onerror = tx.onabort = () => no(tx.error);
+  });
+}
+
+const row = (r: Resource): Row => ({ key: resKey(r.calId, r.href), ...r });
+
+export interface CalendarRow extends Calendar {
+  key: string;
+  /** Collection version markers from the server. */
+  ctag?: string;
+  token?: string;
+  /** Everything in it has been fetched at least once. */
+  full?: boolean;
+  /** Last time the whole list was compared, ms. */
+  checked?: number;
+}
+
+export const db = {
+  resources: () => all<Resource>('resources'),
+  putResources: (r: Resource[]) => write('resources', r.map(row)),
+  deleteResources: (keys: string[]) => write('resources', [], keys),
+  replaceResources: (r: Resource[]) => write('resources', r.map(row), [], true),
+  calendars: () => all<CalendarRow>('calendars'),
+  putCalendars: (c: Omit<CalendarRow, 'key'>[], replace = false) => write('calendars', c.map((x) => ({ ...x, key: x.id })), [], replace),
+  deleteCalendar: (id: string, entries: string[]) => sweep({ calendars: [id], resources: entries }),
+  queue: () => all<Queued>('queue'),
+  putQueue: (q: Queued[]) => write('queue', q as unknown as Row[]),
+  deleteQueue: (keys: string[]) => write('queue', [], keys),
+  async meta<T>(key: string): Promise<T | undefined> {
+    return (await all<{ key: string; value: T }>('meta')).find((r) => r.key === key)?.value;
+  },
+  setMeta: (key: string, value: unknown) => write('meta', [{ key, value }]),
+  wipe: () => sweep({ resources: 'all', calendars: 'all', queue: 'all', meta: 'all' }),
+  /** Deletes everything that came from a server; calendars made from files stay. Says whether there was any. */
+  async leave(): Promise<boolean> {
+    const [cals, res] = await Promise.all([all<CalendarRow>('calendars'), all<Row & Resource>('resources')]);
+    const own = new Set(cals.filter((c) => c.source === 'local').map((c) => c.id));
+    const theirs = cals.filter((c) => !own.has(c.id));
+    await sweep({ resources: res.filter((r) => !own.has(r.calId)).map((r) => r.key), calendars: theirs.map((c) => c.key), queue: 'all', meta: 'all' });
+    return theirs.length > 0;
+  },
+};

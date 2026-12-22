@@ -1,0 +1,452 @@
+/** A month as a sea: every week is a wave, and full days ride higher. */
+import { signal } from '@preact/signals';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'preact/hooks';
+import { daysInMonth, dow, fromDay, monthIndex, monthStart, startOfWeek, weekNumber, type Day } from '../core/cal.ts';
+import { relativeDay } from '../core/locale.ts';
+import { smooth } from '../core/waves.ts';
+import { showTemp } from '../core/weather.ts';
+import { At, Chip, Seg } from '../ui/bits.tsx';
+import { Crest } from '../ui/Crest.tsx';
+import { away } from '../ui/Dock.tsx';
+import { HeadActions, Title, Turn } from '../ui/Head.tsx';
+import { oneLine } from '../ui/fit.ts';
+import { useSize } from '../ui/hooks.ts';
+import { WxIcon } from '../ui/Icon.tsx';
+import { Pager } from '../ui/Pager.tsx';
+import { clamp } from '../ui/motion.ts';
+import { onPinch } from '../ui/pinch.ts';
+import { onHold } from '../ui/press.ts';
+import { Swell } from '../ui/swell.ts';
+import { toHex } from '../core/color.ts';
+import { fahrenheit, focus, forecast, names, openDay, openedDay, push, set, settings, show, splash, store, tintChrome, today, view, weekStart } from '../state.ts';
+import { colorOf, firstLines, foremost, inLines, isBar, rowsFor, type Row } from './rows.ts';
+import { sky, skyVars, Stars } from './Sky.tsx';
+
+/** One calendar on its own, or null for all. Shared with the year view. */
+export const only = signal<string | null>(null);
+const RANGE = 100 * 12;
+
+export function dayInMonth(index: number, near: Day): Day {
+  const t = today.value;
+  if (monthIndex(t) === index) return t;
+  const first = monthStart(index);
+  const { y, m } = fromDay(first);
+  return first + Math.min(fromDay(near).d, daysInMonth(y, m)) - 1;
+}
+
+export function CalendarChips() {
+  const cals = store.calendars.value.filter((c) => !settings.value.hidden.includes(c.id));
+  return (
+    <div class="chips" role="group" aria-label="Show one calendar">
+      <Chip on={!only.value} onClick={() => (only.value = null)}>All</Chip>
+      {cals.map((c) => (
+        <Chip key={c.id} on={only.value === c.id} color={c.color} onClick={() => (only.value = only.value === c.id ? null : c.id)}>
+          {c.name}
+        </Chip>
+      ))}
+    </div>
+  );
+}
+
+export function MonthView({ bare = false }: { bare?: boolean }) {
+  const here = view.value === 'month';
+  const picked = here || bare ? focus.value : focus.peek();
+  const index = monthIndex(picked);
+  const t = today.value;
+  const base = monthIndex(t);
+  // Beside the list of days there is room for titles and no need for the panel.
+  const detail = bare || settings.value.month === 'detail';
+  const n = names.value;
+  const { y } = fromDay(picked);
+  const wrap = useRef<HTMLDivElement>(null);
+  const gut = bare && settings.value.weekNumbers ? 30 : 0;
+  const pick = (d: Day) => {
+    if (focus.peek() !== d) focus.value = d;
+  };
+  useEffect(() => {
+    away.month.value = Math.sign(index - base);
+  }, [index, base]);
+  useEffect(() => {
+    if (here) tintChrome(toHex(sky.value.top));
+  }, [here, sky.value]);
+
+  // Two fingers apart bring out the titles, together they sink again.
+  useEffect(() => {
+    let done = false;
+    return onPinch(wrap.current!, {
+      start: () => (done = bare),
+      move: (k) => {
+        const next = k > 1.3 ? 'detail' : k < 0.77 ? 'swell' : null;
+        if (done || !next) return;
+        done = true;
+        if (settings.peek().month !== next) set({ month: next });
+      },
+      end: () => undefined,
+    });
+  }, []);
+
+  // Rest a finger, then slide across the days.
+  useEffect(
+    () =>
+      onHold<Day>(wrap.current!, {
+        ms: 170,
+        mouseDrag: true,
+        pick: (el) => {
+          const c = el.closest<HTMLElement>('.page:not([inert]) [data-day]');
+          return c ? Number(c.dataset.day) : null;
+        },
+        hold: (d) => {
+          pick(d);
+          scrubbing.value = true;
+        },
+        drag: {
+          start: (d) => {
+            pick(d);
+            scrubbing.value = true;
+          },
+          move: (p) => {
+            const d = dayAt(wrap.current!, p.x, p.y);
+            if (d !== null) pick(d);
+          },
+          end: () => (scrubbing.value = false),
+          cancel: () => (scrubbing.value = false),
+        },
+      }),
+    [],
+  );
+
+  return (
+    <div class={`month${detail ? ' detail' : ''}${bare ? ' bare' : ''}`} style={`${skyVars.value};--gut:${gut}px`}>
+      <Stars h={150} />
+      <header class="head">
+        <button class="head-title" onClick={() => show('year')} aria-label={`${n.month(picked)} ${y}, open year view`}>
+          <Title text={n.month(picked)} order={index} small={y !== fromDay(t).y && String(y)} />
+        </button>
+        <Turn what="month" by={(x) => pick(dayInMonth(index + x, focus.peek()))} />
+        <HeadActions />
+      </header>
+      <div class="tools">
+        <CalendarChips />
+        {!bare && <Seg small label="Month layout" value={settings.value.month} options={[['swell', 'Swell'], ['detail', 'Titles']]} onChange={(v) => set({ month: v })} />}
+      </div>
+      <div class="wds" aria-hidden="true">
+        {Array.from({ length: 7 }, (_, i) => (
+          <span key={i}>{n.wd((i + weekStart.value) % 7, 'short')}</span>
+        ))}
+      </div>
+      <div class="month-pages" ref={wrap}>
+        <Pager axis="y" index={index} min={base - RANGE} max={base + RANGE} onNear={(i) => pick(dayInMonth(i, focus.peek()))} onIndex={() => undefined} onAt={(p) => {
+          at = p - base;
+          for (const x of wrap.current!.querySelectorAll<HTMLElement>('.tail')) x.style.setProperty('--at', at.toFixed(3));
+        }} label="Months">
+          {(i, size) => <Sea key={i} index={i} rel={i - base} w={size.w} h={size.h} gut={gut} picked={picked} detail={detail} bare={bare} />}
+        </Pager>
+      </div>
+      {!detail && <Panel d={picked} />}
+    </div>
+  );
+}
+
+const scrubbing = signal(false);
+/** Where the months are scrolled to, counted from this month. */
+let at = 0;
+
+/** The day nearest the finger. Neighbouring weeks ride at different heights, so a slide along one week stays in it until the finger clearly leaves. */
+function dayAt(root: HTMLElement, x: number, y: number): Day | null {
+  const row = startOfWeek(focus.peek(), weekStart.peek());
+  let best: Day | null = null;
+  let near = Infinity;
+  for (const c of root.querySelectorAll<HTMLElement>('.page:not([inert]) [data-day]')) {
+    const r = c.getBoundingClientRect();
+    const same = startOfWeek(Number(c.dataset.day), weekStart.peek()) === row;
+    const d = Math.abs(r.left + r.width / 2 - x) * 1.3 + Math.abs(r.top + 18 - y) - (same ? 24 : 0);
+    if (d < near) {
+      near = d;
+      best = Number(c.dataset.day);
+    }
+  }
+  return best;
+}
+
+/** Inside a day with titles: down to the first line, from one line to the next, from the left edge to the words, and their size (see .tt). */
+const SMALL = { top: 30, line: 13.5, pad: 9, text: 10.5 };
+const LARGE = { top: 44, line: 18, pad: 19, text: 13 };
+
+/** One event over several days of a week, drawn as a ribbon that follows the water. */
+interface Ribbon {
+  key: string;
+  row: number;
+  a: number;
+  b: number;
+  lane: number;
+  color: string;
+  text: string;
+  starts: boolean;
+  ends: boolean;
+}
+const filled = (rows: unknown[]) => rows.filter(Boolean).length;
+
+function Sea({ index, rel, w, h, gut, picked, detail, bare }: { index: number; rel: number; w: number; h: number; gut: number; picked: Day; detail: boolean; bare: boolean }) {
+  const root = useRef<HTMLDivElement>(null);
+  const t = today.value;
+  const one = only.value;
+  const first = monthStart(index);
+  const { y, m } = fromDay(first);
+  const count = daysInMonth(y, m);
+  const lead = (dow(first) - weekStart.value + 7) % 7;
+  const weeks = Math.ceil((lead + count) / 7);
+  const foot = detail ? 98 : 0;
+  const HEADROOM = bare ? 32 : 46;
+  const size = bare ? LARGE : SMALL;
+  const rowH = (h - HEADROOM - foot) / weeks;
+  // Low rows get lower waves, or a busy day would ride into the one above it.
+  const amp = detail ? Math.min(26, rowH * 0.22) : clamp(rowH - 40, 9, Math.min(46, rowH * 0.5));
+  const tight = !detail && rowH < 52;
+  const col = (w - gut) / 7;
+  const roomy = bare && col > 98;
+  void store.version.value;
+  void store.hidden.value;
+
+  const levels = useMemo(() => Array.from({ length: weeks * 7 }, (_, i) => (i >= lead && i < lead + count ? store.load(first + i - lead, one) : 0)), [index, one, weeks, lead, store.version.value, store.hidden.value]);
+
+  const lines = detail ? Math.max(1, Math.floor((rowH - size.top) / size.line)) : 0;
+  const all = useMemo(() => {
+    if (!detail) return [];
+    const days = Array.from({ length: weeks * 7 }, (_, i) => (i >= lead && i < lead + count ? rowsFor(first + i - lead, one) : []));
+    return Array.from({ length: weeks }, (_, r) => inLines(days.slice(r * 7, r * 7 + 7))).flat();
+  }, [detail, index, one, weeks, lead, t, store.version.value, store.hidden.value]);
+  // When there are more than fit: beside the list of days the number of the rest stands at the top, on a phone it takes the last line.
+  const cells = useMemo(
+    () =>
+      all.map((rows) => {
+        const show = foremost(rows, rows.length > lines && !bare ? lines - 1 : lines);
+        return { show, more: filled(rows) - filled(show) };
+      }),
+    [all, lines, bare],
+  );
+  const ribbons = useMemo(() => {
+    const out: Ribbon[] = [];
+    cells.forEach(({ show }, i) => {
+      const row = Math.floor(i / 7);
+      const c = i % 7;
+      show.forEach((r, lane) => {
+        if (!r?.part || !isBar(r)) return;
+        const ends = r.part[0] === r.part[1];
+        const last = out.find((x) => x.key === r.key && x.row === row && x.b === c - 1);
+        if (last) Object.assign(last, { b: c, ends });
+        else out.push({ key: r.key, row, a: c, b: c, lane, color: colorOf(r.occ!), text: r.text, starts: r.part[0] === 1, ends });
+      });
+    });
+    return out;
+  }, [cells]);
+  // Like a raft, a ribbon calms the water under it, so its name stays easy to read.
+  const water = useMemo(() => {
+    const out = [...levels];
+    for (const b of ribbons) {
+      const days = Array.from({ length: b.b - b.a + 1 }, (_, i) => b.row * 7 + b.a + i);
+      const mean = days.reduce((a, i) => a + out[i], 0) / days.length;
+      for (const i of days) out[i] = mean + (out[i] - mean) * 0.35;
+    }
+    return out;
+  }, [levels, ribbons]);
+  // Round where a ribbon begins and ends; off the edge of the screen where it goes on in another week.
+  const reach = (b: Ribbon): [number, number] => {
+    const cap = size.line / 2 + 1.5;
+    return [b.starts ? gut + b.a * col + cap : b.a ? gut + b.a * col : -20, b.ends || b.b < 6 ? gut + (b.b + 1) * col - (b.ends ? cap : 0) : w + 20];
+  };
+
+  const geo = useRef({ rowH, amp, col, gut, w, h, weeks, ribbons, reach, HEADROOM, size });
+  geo.current = { rowH, amp, col, gut, w, h, weeks, ribbons, reach, HEADROOM, size };
+  const swell = useMemo(
+    () =>
+      new Swell(weeks * 7, 7, () => {
+        const el = root.current;
+        if (!el) return;
+        const g = geo.current;
+        const x = swell.x;
+        const paths = el.querySelectorAll<SVGPathElement>('.water');
+        const at = (r: number, c: number) => g.HEADROOM + r * g.rowH - 5 - x[r * 7 + c] * g.amp;
+        for (let r = 0; r < g.weeks; r++) {
+          const pts: [number, number][] = [[-g.col * 0.6, at(r, 0) + 3]];
+          for (let c = 0; c < 7; c++) pts.push([g.gut + (c + 0.5) * g.col, at(r, c)]);
+          pts.push([g.w + g.col * 0.6, at(r, 6) + 3]);
+          paths[r]?.setAttribute('d', `${smooth(pts, 1.1)}V${g.h}H${-g.col}Z`);
+        }
+        el.querySelectorAll<SVGPathElement>('.rib, .ribline').forEach((p) => {
+          const b = g.ribbons[Number(p.dataset.k)];
+          if (!b) return;
+          // The line the words stand on lies a little below the middle.
+          const mid = p.classList.contains('rib') ? 0 : g.size.text * 0.33;
+          const y = (c: number) => at(b.row, c) + g.size.top + (b.lane + 0.5) * g.size.line - 0.5 + mid;
+          const [x0, x1] = g.reach(b);
+          const bend = g.col * 0.44;
+          let d = `M${x0.toFixed(1)} ${y(b.a).toFixed(1)}`;
+          for (let c = b.a + 1; c <= b.b; c++) {
+            const e = g.gut + c * g.col;
+            const [p0, p1] = [y(c - 1).toFixed(1), y(c).toFixed(1)];
+            d += `H${(e - bend).toFixed(1)}C${e.toFixed(1)} ${p0} ${e.toFixed(1)} ${p1} ${(e + bend).toFixed(1)} ${p1}`;
+          }
+          p.setAttribute('d', `${d}H${x1.toFixed(1)}`);
+        });
+        for (const c of el.querySelectorAll<HTMLElement>('[data-i]')) {
+          const i = Number(c.dataset.i); // week numbers ride along with the first day
+          c.style.transform = `translate3d(${(g.gut + (i % 7) * g.col).toFixed(1)}px,${at(Math.floor(i / 7), i % 7).toFixed(1)}px,0)`;
+        }
+      }),
+    [weeks],
+  );
+  const shown = useRef(false);
+  useLayoutEffect(() => {
+    // The first month is already up when the app opens; later ones rise as they arrive.
+    swell.aim(shown.current ? water : water.map(() => 0), true);
+    swell.aim(water, !shown.current && Math.abs(rel) > 0 && index !== monthIndex(picked));
+    shown.current = true;
+  }, [swell, water]);
+  useLayoutEffect(() => swell.aim(water, true), [w, h, gut, detail, weeks]);
+  useLayoutEffect(() => swell.redraw(), [ribbons]);
+  useEffect(() => () => swell.stop(), [swell]);
+
+  // Touching a day makes a small wake; adding something makes a bigger one.
+  const hit = picked - first + lead;
+  const mine = picked >= first && picked < first + count;
+  const seen = useRef(picked);
+  useEffect(() => {
+    if (mine && seen.current !== picked) swell.kick(hit, scrubbing.peek() ? 3.4 : 4.6);
+    seen.current = picked;
+  }, [picked]);
+  const sp = splash.value;
+  useEffect(() => {
+    if (sp?.n && sp.day >= first && sp.day < first + count) swell.kick(sp.day - first + lead, 9);
+  }, [sp?.n]);
+
+  const tone = (r: number) => (weeks > 1 ? Math.round((r * 6) / (weeks - 1)) : 0);
+  return (
+    <div class={`sea${tight ? ' tight' : ''}${roomy ? ' roomy' : ''}`} ref={root} style={`--i:${rel}`}>
+      <svg width={w} height={h} aria-hidden="true">
+        {Array.from({ length: weeks }, (_, r) => (
+          <path key={r} class="water" style={`fill:var(--d${tone(r)})`} />
+        ))}
+        {ribbons.map((b, k) => (
+          <path key={`${b.key}${b.row}${b.a}`} class="rib" data-k={k} stroke-width={size.line - 1} stroke-linecap={b.starts || b.ends ? 'round' : 'butt'} style={`--c:${b.color}`} />
+        ))}
+        {ribbons.map((b, k) => {
+          // Its name runs along it and over the days.
+          const [x0, x1] = reach(b);
+          const from = gut + b.a * col + size.pad;
+          const id = `rib${index}-${k}`;
+          return (
+            <g key={`${b.key}${b.row}${b.a}t`}>
+              <path class="ribline" id={id} data-k={k} />
+              <text style={`fill:var(--i${tone(b.row)})`}><textPath href={`#${id}`} startOffset={(from - x0).toFixed(1)}>{oneLine(b.text, Math.min(x1, w - 4) - from, size.text)}</textPath></text>
+            </g>
+          );
+        })}
+      </svg>
+      <span class="tail" style={`top:${h - 1}px;--at:${at.toFixed(3)}`} />
+      {settings.value.weekNumbers &&
+        Array.from({ length: weeks }, (_, r) => (
+          <span key={r} class="wkno" data-i={r * 7} style={`color:var(--i${tone(r)})`} aria-hidden="true">
+            {weekNumber(first - lead + r * 7, weekStart.value)}
+          </span>
+        ))}
+      {Array.from({ length: count }, (_, k) => {
+        const d = first + k;
+        const i = lead + k;
+        const list = store.day(d, one);
+        const r = Math.floor(i / 7);
+        const load = levels[i];
+        const cls = `cell${d === t ? ' now' : ''}${d === picked ? ' on' : ''}`;
+        return (
+          <button key={d} class={cls} data-day={d} data-i={i} style={`width:${col}px;height:${rowH}px;color:var(--i${tone(r)})`} aria-label={`${names.value.full(d)}, ${list.length ? `${list.length} planned` : 'open'}`} aria-pressed={d === picked}
+            onClick={(e) => {
+              const id = bare && (e.target as Element).closest<HTMLElement>('[data-occ]')?.dataset.occ;
+              const occ = id && store.occurrence(id, d);
+              if (occ) push({ kind: 'event', occ });
+              else if ((detail && !bare) || focus.peek() === d) openDay(d, detail ? e.currentTarget : (document.querySelector('.panel') ?? e.currentTarget));
+              else focus.value = d;
+            }}>
+            <b style={`font-weight:${Math.round(420 + load * 280)}`}>{k + 1}</b>
+            {detail && bare && cells[i].more > 0 && <em class="over">{roomy ? `${cells[i].more} more` : `+${cells[i].more}`}</em>}
+            {detail ? <Titles rows={cells[i].show} more={bare ? 0 : cells[i].more} /> : <Dots colors={list.map(colorOf)} />}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function Dots({ colors }: { colors: string[] }) {
+  return (
+    <span class="dots">
+      {colors.slice(0, 4).map((c, i) => (
+        <s key={i} class="dot" style={`--c:${c}`} />
+      ))}
+    </span>
+  );
+}
+
+function Titles({ rows, more }: { rows: (Row | null)[]; more: number }) {
+  return (
+    <span class="titles">
+      {rows.map((r, k) =>
+        r ? (
+          <i key={r.key} class={`tt ${r.kind}${isBar(r) ? ' bar' : ''}${r.done ? ' done' : ''}`} data-occ={r.occ?.id} style={r.occ ? `--c:${colorOf(r.occ)}` : undefined}>
+            {!isBar(r) && r.text}
+          </i>
+        ) : (
+          <i key={k} class="tt gap" />
+        ),
+      )}
+      {more > 0 && <i class="tt more">+{more}</i>}
+    </span>
+  );
+}
+
+function Panel({ d }: { d: Day }) {
+  const el = useRef<HTMLElement>(null);
+  const [ref, size] = useSize<HTMLElement>();
+  const n = names.value;
+  const t = today.value;
+  void store.version.value;
+  const rows = rowsFor(d, only.value);
+  const w = dow(d);
+  const wx = forecast.value?.days.find((x) => x.day === d);
+  const isToday = d === t;
+  const max = Math.max(1, Math.floor((size.h - 146) / 27));
+  const { show, more } = firstLines(rows, max, isToday);
+  return (
+    <section class="panel" ref={(x) => { el.current = x; ref.current = x; }} style={`--bg:${isToday ? 'var(--today)' : `var(--d${w})`};--ink:${isToday ? 'var(--today-ink)' : `var(--i${w})`}`} onClick={(e) => {
+      const node = (e.target as Element).closest<HTMLElement>('[data-occ]');
+      const occ = node && store.occurrence(node.dataset.occ!, d);
+      if (occ) push({ kind: 'event', occ });
+      else if (!openedDay.value) openDay(d, el.current);
+    }}>
+      <Crest h={13} seed={d % 9} width={size.w || 390} class="lap" />
+      <header>
+        <button aria-label={`Open ${n.full(d)}`}>
+          <b>{isToday ? 'Today' : n.weekday(d)}</b>
+          <span>{isToday ? n.dayMonth(d) : `${n.dayMonth(d, 'short')} · ${relativeDay(d, t).toLowerCase()}`}</span>
+        </button>
+        {wx && (
+          <em>
+            <WxIcon sky={wx.sky} size={19} />
+            {showTemp(wx.hi, fahrenheit.value)}
+          </em>
+        )}
+      </header>
+      <ul>
+        {show.map((r, i) => (
+          <li key={r.key} class={`ln ${r.kind}${r.done ? ' done' : ''}`} data-occ={r.occ?.id}>
+            <At t={r.time} />
+            {r.occ ? <s class="dot" style={`--c:${colorOf(r.occ)}`} /> : <s />}
+            <button class="name">
+              <span>{r.text}</span>
+              {more > 0 && i === show.length - 1 && <em>+{more}</em>}
+            </button>
+          </li>
+        ))}
+        {!rows.length && <li class="ln rest"><span class="none">Nothing planned</span></li>}
+      </ul>
+    </section>
+  );
+}

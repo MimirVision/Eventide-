@@ -1,0 +1,41 @@
+{
+  "name": "eventide",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "node dist-server/node.js",
+    "deploy": "node scripts/deploy.mjs",
+    "build": "vite build && vite build --mode server",
+    "build:preview": "vite build --mode preview",
+    "dev": "vite",
+    "check": "tsc -p .",
+    "test": "vitest run",
+    "test:sync": "node test/e2e/sync.mjs",
+    "test:views": "vite build --mode preview && node test/e2e/views.mjs"
+  },
+  "type": "module",
+  "description": "A calendar that moves like water. Web app with two-way iCloud sync.",
+  "dependencies": {
+    "@fontsource-variable/anybody": "^5.3.1",
+    "@fontsource-variable/familjen-grotesk": "^5.3.1",
+    "@fontsource-variable/newsreader": "^5.3.1",
+    "@preact/signals": "^2.12.0",
+    "preact": "^11.3.0"
+  },
+  "devDependencies": {
+    "@phosphor-icons/core": "^2.1.1",
+    "@preact/preset-vite": "^2.10.6",
+    "@types/node": "^26.6.12",
+    "date-holidays": "^3.40.1",
+    "ical.js": "^2.2.1",
+    "rrule": "^2.8.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vite-plugin-singlefile": "^2.3.4",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
+  },
+  "engines": {
+    "node": ">=22.19"
+  }
+}

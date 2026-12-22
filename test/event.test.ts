@@ -1,0 +1,202 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import ICAL from 'ical.js';
+import { DAY_MS, toDay, type Day } from '../src/core/cal.ts';
+import { createIcs, draftOf, occurrences, parseResource, removeOcc, saveEdit, setHomeZone, type Change, type Parsed } from '../src/core/event.ts';
+import { parseRule } from '../src/core/rrule.ts';
+import { zoneFor } from '../src/core/tz.ts';
+import type { Draft, Occ } from '../src/core/types.ts';
+
+const OSLO = zoneFor('Europe/Oslo')!;
+const NOW = Date.UTC(2026, 11, 22, 12);
+beforeAll(() => setHomeZone('Europe/Oslo'));
+
+const wall = (y: number, m: number, d: number, h = 0, mi = 0) => Date.UTC(y, m - 1, d, h, mi);
+const draft = (o: Partial<Draft>): Draft => ({
+  title: 'Swim', calId: 'cal', allDay: false, start: wall(2026, 12, 22, 18), end: wall(2026, 12, 22, 19, 30), tz: 'Europe/Oslo',
+  place: '', geo: null, notes: '', url: '', rule: null, alarms: [], travel: 0, ...o,
+});
+const make = (o: Partial<Draft>): Parsed => {
+  const { uid, ics } = createIcs(draft(o), NOW);
+  return parseResource(o.calId ?? 'cal', `/c/${uid}.ics`, ics);
+};
+const apply = (cs: Change[]): Parsed[] => cs.filter((c) => c.ics !== null).map((c) => parseResource(c.calId, c.href, c.ics!));
+const list = (ps: Parsed | Parsed[], from: Day, to: Day): Occ[] =>
+  [ps].flat().flatMap((p) => occurrences(p, from, to, OSLO)).sort((a, b) => a.start - b.start);
+const show = (os: Occ[]) => os.map((o) => `${new Date(o.day * DAY_MS).toISOString().slice(5, 10)} ${o.allDay ? 'all-day' : `${String(Math.floor(o.startMin / 60)).padStart(2, '0')}:${String(o.startMin % 60).padStart(2, '0')}`} ${o.ev.title}`);
+
+/** What Mozilla's library thinks a file means, as [start, end] instants. */
+function mozilla(ics: string, from: number, to: number): string[] {
+  const root = new ICAL.Component(ICAL.parse(ics));
+  for (const v of root.getAllSubcomponents('vtimezone')) ICAL.TimezoneService.register(new ICAL.Timezone(v) as any);
+  const evs = root.getAllSubcomponents('vevent').map((c) => new ICAL.Event(c));
+  const main = evs.find((e) => !e.isRecurrenceException());
+  const ms = (t: any) => (t.isDate ? Date.UTC(t.year, t.month - 1, t.day) : t.toUnixTime() * 1000);
+  const out: string[] = [];
+  if (!main) return out;
+  for (const e of evs) if (e !== main) main.relateException(e as any);
+  const add = (d: any) => {
+    const s = ms(d.startDate);
+    const e = ms(d.endDate);
+    if (s >= from && s <= to) out.push(`${s}-${e} ${d.item.summary}`);
+  };
+  if (!main.isRecurring()) add({ startDate: main.startDate, endDate: main.endDate, item: main });
+  else {
+    const it = main.iterator();
+    for (let t = it.next(), i = 0; t && i < 3000 && ms(t) <= to + 40 * DAY_MS; t = it.next(), i++) add(main.getOccurrenceDetails(t));
+  }
+  return out.sort();
+}
+const mine = (ps: Parsed[], from: Day, to: Day) => list(ps, from, to).map((o) => `${o.start}-${o.end} ${o.ev.title}`).sort();
+
+describe('occurrences', () => {
+  it('uses the first of two repeated hours, as the standard asks', () => {
+    const { ics } = createIcs(draft({ tz: 'America/New_York', start: wall(2026, 11, 1, 1, 15), end: wall(2026, 11, 1, 1, 45) }), NOW);
+    expect(occurrences(parseResource('c', '/a.ics', ics), toDay(2026, 10, 31), toDay(2026, 11, 2), OSLO)[0].start).toBe(Date.UTC(2026, 10, 1, 5, 15));
+  });
+  it('matches ical.js for series in different zones across clock changes', () => {
+    const zones = ['Europe/Oslo', 'America/New_York', 'Asia/Tokyo', 'Australia/Sydney', 'UTC'];
+    const rules = ['FREQ=DAILY', 'FREQ=WEEKLY;BYDAY=MO,WE,FR', 'FREQ=WEEKLY;INTERVAL=2', 'FREQ=MONTHLY;BYDAY=1FR', 'FREQ=MONTHLY;BYMONTHDAY=2,31', 'FREQ=YEARLY', 'FREQ=DAILY;UNTIL=20270401T000000Z', 'FREQ=WEEKLY;COUNT=9'];
+    for (const tz of zones)
+      for (const rule of rules)
+        for (const h of [0, 4, 9, 14, 23]) { // hours that never repeat when clocks change
+          const start = wall(2026, 10, 2, h, 15); // a Friday
+          const { ics } = createIcs(draft({ tz, start, end: start + 95 * 60_000, rule: parseRule(rule) }), NOW);
+          const p = parseResource('cal', '/x.ics', ics);
+          const from = toDay(2026, 9, 1);
+          const to = toDay(2027, 11, 30);
+          const a = mine([p], from, to).filter((s) => +s.split('-')[0] <= to * DAY_MS);
+          const b = mozilla(ics, from * DAY_MS, to * DAY_MS);
+          // Start times must agree exactly; ends may differ only inside a clock change.
+          const starts = (x: string[]) => x.map((s) => +s.split('-')[0]);
+          const [x, y] = [starts(a), starts(b)];
+          const i = x.findIndex((v, k) => v !== y[k]);
+          expect({ tz, rule, h, count: x.length, firstDifference: i < 0 ? null : [x[i], y[i]] }).toEqual({ tz, rule, h, count: y.length, firstDifference: null });
+        }
+  });
+  it('places all-day, multi-day and midnight-ending events on the right days', () => {
+    const trip = make({ title: 'Cabin', allDay: true, start: wall(2026, 12, 27), end: wall(2026, 12, 31) });
+    const o = list(trip, toDay(2026, 12, 29), toDay(2026, 12, 29))[0];
+    expect([o.day, o.endDay]).toEqual([toDay(2026, 12, 27), toDay(2026, 12, 30)]);
+    const late = make({ start: wall(2026, 12, 24, 22), end: wall(2026, 12, 25, 0) });
+    const l = list(late, toDay(2026, 12, 24), toDay(2026, 12, 25));
+    expect(l).toHaveLength(1);
+    expect([l[0].endDay, l[0].endMin]).toEqual([toDay(2026, 12, 24), 1440]);
+    expect(list(late, toDay(2026, 12, 25), toDay(2026, 12, 25))).toHaveLength(0);
+  });
+  it('shows an all-day event on its own date in every time zone', () => {
+    const p = make({ allDay: true, start: wall(2026, 12, 24), end: wall(2026, 12, 25) });
+    for (const z of ['Pacific/Auckland', 'America/Los_Angeles', 'Europe/Oslo'])
+      expect(occurrences(p, toDay(2026, 12, 20), toDay(2026, 12, 28), zoneFor(z)!).map((o) => o.day)).toEqual([toDay(2026, 12, 24)]);
+  });
+  it('reads a file the way Apple writes it', () => {
+    const ics = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Apple Inc.//iOS 26.1//EN\r\nCALSCALE:GREGORIAN\r\nBEGIN:VEVENT\r\nCREATED:20261201T101500Z\r\nDTEND;TZID=Europe/Oslo:20261222T210000\r\nDTSTAMP:20261201T101501Z\r\nDTSTART;TZID=Europe/Oslo:20261222T190000\r\nLAST-MODIFIED:20261201T101500Z\r\nLOCATION:Harbour Hall\\nQuay 4\\, Oslo\r\nSEQUENCE:0\r\nSUMMARY:Concert\r\nTRANSP:OPAQUE\r\nUID:ABC-1\r\nX-APPLE-STRUCTURED-LOCATION;VALUE=URI;X-ADDRESS="Quay 4, Oslo";X-APPLE-RAD\r\n IUS=70.5;X-TITLE=Harbour Hall:geo:59.907500,10.730000\r\nX-APPLE-TRAVEL-DURATION;VALUE=DURATION:PT25M\r\nX-APPLE-TRAVEL-ADVISORY-BEHAVIOR:AUTOMATIC\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nDESCRIPTION:Reminder\r\nTRIGGER:-PT1H\r\nUID:A1\r\nX-WR-ALARMUID:A1\r\nEND:VALARM\r\nBEGIN:VALARM\r\nACTION:NONE\r\nTRIGGER;VALUE=DATE-TIME:19760401T005545Z\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`;
+    const p = parseResource('cal', '/abc.ics', ics);
+    const [o] = list(p, toDay(2026, 12, 22), toDay(2026, 12, 22));
+    expect(o.ev).toMatchObject({ title: 'Concert', place: 'Harbour Hall\nQuay 4, Oslo', geo: [59.9075, 10.73], travel: 25 });
+    expect(o.ev.alarms).toEqual([{ min: -60, related: undefined }]);
+    // Editing only the title must leave everything Apple stored in place.
+    const [c] = saveEdit(p, o, { ...draftOf(o), title: 'Concert, moved seats' }, 'all', NOW);
+    for (const s of ['X-APPLE-TRAVEL-ADVISORY-BEHAVIOR:AUTOMATIC', 'ACTION:NONE', 'X-APPLE-RADIUS=70.5', 'X-WR-ALARMUID:A1', 'SEQUENCE:1']) expect(c.ics!.replace(/\r\n /g, '')).toContain(s);
+  });
+});
+
+describe('editing a weekly series', () => {
+  const series = () => make({ title: 'Choir', start: wall(2026, 12, 1, 18), end: wall(2026, 12, 1, 20), rule: parseRule('FREQ=WEEKLY;BYDAY=TU') });
+  const from = toDay(2026, 12, 1);
+  const to = toDay(2026, 12, 31);
+  const agree = (ps: Parsed[], cs: Change[]) =>
+    expect(mine(ps, from, to + 60)).toEqual(cs.filter((c) => c.ics).flatMap((c) => mozilla(c.ics!, from * DAY_MS, (to + 61) * DAY_MS - 1)).sort());
+
+  it('changes only this one', () => {
+    const p = series();
+    const o = list(p, from, to)[2];
+    const cs = saveEdit(p, o, { ...draftOf(o), start: wall(2026, 12, 16, 17), end: wall(2026, 12, 16, 19), title: 'Choir, extra' }, 'this', NOW);
+    const ps = apply(cs);
+    expect(show(list(ps, from, to))).toEqual(['12-01 18:00 Choir', '12-08 18:00 Choir', '12-16 17:00 Choir, extra', '12-22 18:00 Choir', '12-29 18:00 Choir']);
+    agree(ps, cs);
+    // Edit that exception again: still one exception, not two.
+    const again = list(ps, from, to)[2];
+    const cs2 = saveEdit(ps[0], again, { ...draftOf(again), title: 'Choir, final' }, 'this', NOW);
+    expect(show(list(apply(cs2), from, to))[2]).toBe('12-16 17:00 Choir, final');
+    expect(cs2[0].ics!.match(/RECURRENCE-ID/g)).toHaveLength(1);
+  });
+  it('changes this and all later ones', () => {
+    const p = series();
+    const o = list(p, from, to)[2];
+    const cs = saveEdit(p, o, { ...draftOf(o), start: wall(2026, 12, 17, 19), end: wall(2026, 12, 17, 21) }, 'future', NOW, 'NEW-UID');
+    const ps = apply(cs);
+    expect(cs).toHaveLength(2);
+    expect(show(list(ps, from, to))).toEqual(['12-01 18:00 Choir', '12-08 18:00 Choir', '12-17 19:00 Choir', '12-24 19:00 Choir', '12-31 19:00 Choir']);
+    agree(ps, cs);
+  });
+  it('changes the whole series, moving exceptions and skipped dates along', () => {
+    let p = series();
+    p = apply(removeOcc(p, list(p, from, to)[1], 'this', NOW))[0];
+    const third = list(p, from, to)[1];
+    p = apply(saveEdit(p, third, { ...draftOf(third), title: 'Choir, guests' }, 'this', NOW))[0];
+    expect(show(list(p, from, to))).toEqual(['12-01 18:00 Choir', '12-15 18:00 Choir, guests', '12-22 18:00 Choir', '12-29 18:00 Choir']);
+    const o = list(p, from, to)[2];
+    const cs = saveEdit(p, o, { ...draftOf(o), start: wall(2026, 12, 23, 17, 30), end: wall(2026, 12, 23, 19, 30), title: 'Choir practice' }, 'all', NOW);
+    const ps = apply(cs);
+    // The skipped week stays skipped; the exception keeps its own title.
+    expect(show(list(ps, from, to))).toEqual(['12-02 17:30 Choir practice', '12-15 18:00 Choir, guests', '12-23 17:30 Choir practice', '12-30 17:30 Choir practice']);
+    agree(ps, cs);
+  });
+  it('deletes one, the rest, or everything', () => {
+    const p = series();
+    const os = list(p, from, to);
+    expect(show(list(apply(removeOcc(p, os[1], 'this', NOW)), from, to))).toHaveLength(4);
+    expect(show(list(apply(removeOcc(p, os[2], 'future', NOW)), from, to + 60))).toEqual(['12-01 18:00 Choir', '12-08 18:00 Choir']);
+    expect(removeOcc(p, os[2], 'all', NOW)[0].ics).toBeNull();
+    expect(removeOcc(p, os[0], 'future', NOW)[0].ics).toBeNull();
+  });
+  it('keeps the total when a counted series is split', () => {
+    const p = make({ start: wall(2026, 12, 1, 18), end: wall(2026, 12, 1, 19), rule: parseRule('FREQ=WEEKLY;COUNT=6') });
+    const o = list(p, from, to)[2];
+    const ps = apply(saveEdit(p, o, { ...draftOf(o), title: 'Late swim' }, 'future', NOW));
+    expect(show(list(ps, from, to + 200)).map((s) => s.slice(12))).toEqual(['Swim', 'Swim', 'Late swim', 'Late swim', 'Late swim', 'Late swim']);
+  });
+  it('moves an event to another calendar', () => {
+    const p = make({});
+    const o = list(p, from, to)[0];
+    const cs = saveEdit(p, o, { ...draftOf(o), calId: 'family' }, 'all', NOW);
+    // The copy comes first, under an id of its own, so nothing is lost if only half of it goes through.
+    expect(cs.map((c) => [c.calId, c.ics === null])).toEqual([['family', false], ['cal', true]]);
+    expect(apply(cs)[0].master!.uid).not.toBe(p.master!.uid);
+    expect(cs[0].href).toContain(apply(cs)[0].master!.uid);
+    const s = series();
+    const so = list(s, from, to)[1];
+    const cs2 = saveEdit(s, so, { ...draftOf(so), calId: 'family' }, 'this', NOW);
+    expect(show(list(apply(cs2), from, to))).toHaveLength(5);
+    expect(apply(cs2).find((x) => x.calId === 'family')!.master!.rule).toBeNull();
+  });
+  it('moves a whole series with its exceptions', () => {
+    const s = series();
+    const o = list(s, from, to)[1];
+    const [edited] = apply(saveEdit(s, o, { ...draftOf(o), title: 'Choir, early' }, 'this', NOW));
+    const cs = saveEdit(edited, list(edited, from, to)[0], { ...draftOf(list(edited, from, to)[0]), calId: 'family' }, 'all', NOW);
+    const [there] = apply(cs);
+    expect(show(list(there, from, to))).toEqual(show(list(edited, from, to)));
+    expect(new Set([there.master!.uid, ...there.overrides.map((x) => x.uid)]).size).toBe(1);
+  });
+  it('gives an end to events that came without one, since Apple refuses them otherwise', () => {
+    const bare = (when: string) => parseResource('cal', '/c/x.ics', `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:x\r\nDTSTAMP:20261201T000000Z\r\n${when}\r\nRRULE:FREQ=WEEKLY\r\nSUMMARY:Bare\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`);
+    const day = bare('DTSTART;VALUE=DATE:20261224');
+    expect(removeOcc(day, list(day, from, to + 30)[1], 'this', NOW)[0].ics).toContain('DTEND;VALUE=DATE:20261225');
+    const timed = bare('DTSTART:20261224T100000Z');
+    expect(removeOcc(timed, list(timed, from, to + 30)[1], 'this', NOW)[0].ics).toContain('DTEND:20261224T100000Z');
+  });
+  it('switches between timed and all-day', () => {
+    const p = series();
+    const o = list(p, from, to)[1];
+    const cs = saveEdit(p, o, { ...draftOf(o), allDay: true, start: wall(2026, 12, 8), end: wall(2026, 12, 9) }, 'all', NOW);
+    expect(show(list(apply(cs), from, toDay(2026, 12, 16)))).toEqual(['12-01 all-day Choir', '12-08 all-day Choir', '12-15 all-day Choir']);
+    agree(apply(cs), cs);
+  });
+  it('keeps an evening series at the same clock time through summer', () => {
+    const p = make({ start: wall(2027, 3, 21, 19), end: wall(2027, 3, 21, 20), rule: parseRule('FREQ=WEEKLY') });
+    const os = list(p, toDay(2027, 3, 20), toDay(2027, 4, 6));
+    expect(os.map((o) => o.startMin)).toEqual([1140, 1140, 1140]);
+    expect(os[1].start - os[0].start).toBe(7 * DAY_MS - 3600_000);
+  });
+});

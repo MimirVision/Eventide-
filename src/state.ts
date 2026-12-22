@@ -1,0 +1,446 @@
+/** App-wide state. Views read signals; every action lives here so all views behave alike. */
+import { batch, computed, effect, signal } from '@preact/signals';
+import { DAY_MS, toDay, type Day } from './core/cal.ts';
+import { createIcs, draftOf, removeOcc, saveEdit, setHomeZone, type Change } from './core/event.ts';
+import { detectLocale, homeAfter, Names, type Home } from './core/locale.ts';
+import { merge3 } from './core/merge.ts';
+import type { Friend } from './core/people.ts';
+import { asTodo, plainTitle, Store, todoState } from './core/store.ts';
+import { cssVars, DEFAULT_MIX, palette as makePalette, themeById, type Mix } from './core/theme.ts';
+import { toHex } from './core/color.ts';
+import { deviceZoneId, UTC, utcToWall, wallDay, wallMinutes, zoneFor, type Zone } from './core/tz.ts';
+import { resKey, type Calendar, type Draft, type Occ, type Scope } from './core/types.ts';
+import { fetchForecast, placeForZone, sampleForecast, type Forecast, type Place } from './core/weather.ts';
+import { motionPref, prefersDark, wide } from './ui/motion.ts';
+
+export const PREVIEW: boolean = typeof __PREVIEW__ !== 'undefined' && __PREVIEW__;
+
+// ---------------------------------------------------------------- settings
+
+export type ModuleId = 'schedule' | 'todos' | 'weather' | 'birthdays' | 'back';
+export interface Settings {
+  theme: string;
+  mix: Mix;
+  appearance: 'auto' | 'light' | 'dark';
+  heading: 'plain' | 'serif' | 'wide';
+  place: Place | null;
+  tz: string | null;
+  fahrenheit: boolean | null;
+  h12: boolean | null;
+  weekStart: number | null;
+  phoneWords: boolean;
+  holidays: string | null;
+  moon: boolean;
+  weekNumbers: boolean;
+  weather: boolean;
+  dayFrom: number;
+  dayTo: number;
+  fullDay: boolean;
+  hourPx: number;
+  length: number;
+  alert: number | null;
+  defaultCal: string | null;
+  hidden: string[];
+  friends: Friend[];
+  modules: ModuleId[];
+  modulesOff: ModuleId[];
+  schedule: 'cards' | 'hours';
+  week: 'hours' | 'cards';
+  month: 'swell' | 'detail';
+  year: 'ridge' | 'dates';
+  motion: 'auto' | 'full' | 'less';
+  welcomed: boolean;
+  /** Own name or colour for a calendar, kept on this device only. */
+  looks: Record<string, { name?: string; color?: string }>;
+}
+
+const DEFAULTS: Settings = {
+  theme: 'eventide', mix: DEFAULT_MIX, appearance: 'auto', heading: 'plain', place: null, tz: null, fahrenheit: null, h12: null, weekStart: null,
+  phoneWords: false, holidays: null, moon: true, weekNumbers: true, weather: true, dayFrom: 7, dayTo: 23, fullDay: false, hourPx: 52, length: 60, alert: null,
+  defaultCal: null, hidden: [], friends: [], modules: ['schedule', 'todos', 'weather', 'birthdays', 'back'], modulesOff: [], schedule: 'cards', week: 'hours', month: 'swell',
+  year: 'ridge', motion: 'auto', welcomed: false, looks: {},
+};
+
+const KEY = 'eventide.settings';
+export const local = {
+  get<T>(k: string): T | null {
+    try {
+      return JSON.parse(localStorage.getItem(k) ?? 'null') as T | null;
+    } catch {
+      return null;
+    }
+  },
+  set(k: string, v: unknown): void {
+    try {
+      localStorage.setItem(k, JSON.stringify(v));
+    } catch {
+      /* private mode or a sandboxed frame: settings last for this visit */
+    }
+  },
+  drop(k: string): void {
+    try {
+      localStorage.removeItem(k);
+    } catch {
+      /* nothing stored */
+    }
+  },
+};
+
+export const settings = signal<Settings>({ ...DEFAULTS, ...(local.get<Partial<Settings>>(KEY) ?? {}) });
+export function set(patch: Partial<Settings>): void {
+  settings.value = { ...settings.value, ...patch };
+  local.set(KEY, settings.value);
+}
+
+// ---------------------------------------------------------------- time, place, words
+
+export const now = signal(Date.now());
+if (typeof window !== 'undefined') {
+  const tick = () => {
+    if (Math.floor(Date.now() / 60_000) !== Math.floor(now.peek() / 60_000)) now.value = Date.now();
+  };
+  setInterval(tick, 5000);
+  document.addEventListener('visibilitychange', () => !document.hidden && tick());
+}
+
+export const zone = computed<Zone>(() => zoneFor(settings.value.tz ?? deviceZoneId()) ?? UTC);
+export const wallNow = computed(() => utcToWall(zone.value, now.value));
+export const today = computed<Day>(() => wallDay(wallNow.value));
+export const nowMin = computed(() => wallMinutes(wallNow.value));
+
+const HOME = 'eventide.home';
+const home = homeAfter(local.get<Home>(HOME), deviceZoneId(), Date.now());
+local.set(HOME, home);
+export const locale = computed(() => detectLocale(undefined, settings.value.tz ?? home.zone));
+export const weekStart = computed(() => settings.value.weekStart ?? locale.value.weekStart);
+export const names = computed(() => {
+  const { tag, h12, dayFirst } = locale.value;
+  // The interface is in English, so dates are too unless asked otherwise.
+  const words = settings.value.phoneWords || /^en/i.test(tag) ? tag : dayFirst ? 'en-GB' : 'en-US';
+  return new Names(/^en-US/i.test(words) && dayFirst ? 'en-GB' : words, settings.value.h12 ?? h12);
+});
+export const place = computed<Place>(() => settings.value.place ?? placeForZone(zone.value.id));
+export const fahrenheit = computed(() => settings.value.fahrenheit ?? locale.value.fahrenheit);
+export const holidayCountry = computed(() => settings.value.holidays ?? locale.value.region);
+
+// ---------------------------------------------------------------- calendar
+
+export const store = new Store();
+effect(() => {
+  setHomeZone(zone.value.id);
+  store.setZone(zone.value);
+});
+effect(() => {
+  store.hidden.value = new Set(settings.value.hidden);
+});
+effect(() => {
+  motionPref.value = settings.value.motion;
+});
+
+/** 'sample' until a real calendar is connected or imported. */
+export const mode = signal<'sample' | 'icloud' | 'local'>('sample');
+
+export const writable = computed(() => store.calendars.value.filter((c) => !c.readOnly && c.source !== 'birthdays'));
+/** Until someone chooses, new events stay out of shared calendars: a surprise gift in the wrong one cannot be taken back. */
+export const defaultCalendar = computed<Calendar | undefined>(() => writable.value.find((c) => c.id === settings.value.defaultCal) ?? writable.value.find((c) => !c.shared) ?? writable.value[0]);
+
+export function toggleCalendar(id: string): void {
+  const h = settings.value.hidden;
+  set({ hidden: h.includes(id) ? h.filter((x) => x !== id) : [...h, id] });
+}
+
+// ---------------------------------------------------------------- look
+
+/** Set when the page is shown inside a host with its own light/dark switch. */
+const hostTheme = signalFromRoot();
+function signalFromRoot() {
+  const s = signal<string | null>(null);
+  if (typeof document !== 'undefined') {
+    const read = () => (s.value = document.documentElement.getAttribute('data-theme'));
+    read();
+    new MutationObserver(read).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  }
+  return s;
+}
+
+export const isDark = signal(false);
+effect(() => {
+  const a = settings.value.appearance;
+  isDark.value = a === 'dark' || (a === 'auto' && (hostTheme.value ? hostTheme.value === 'dark' : prefersDark.value));
+});
+export const palette = computed(() => makePalette(themeById(settings.value.theme, settings.value.mix), isDark.value));
+// "12:45 pm" needs a wider column than "12:45".
+if (typeof document !== 'undefined') effect(() => void document.documentElement.toggleAttribute('data-h12', names.value.h12));
+if (typeof document !== 'undefined')
+  effect(() => {
+    const root = document.documentElement;
+    for (const [k, v] of Object.entries(cssVars(palette.value))) root.style.setProperty(k, v);
+    root.style.colorScheme = palette.value.dark ? 'dark' : 'light';
+    root.dataset.heading = settings.value.heading;
+  });
+
+const atTop = signal<string | null>(null);
+/** Tells the frame which colour is at the top of the screen, so the phone's status bar can continue it. */
+export const tintChrome = (hex: string): void => void (atTop.value = hex);
+export const dayTone = (d: Day): string => (d === today.value ? toHex(palette.value.today) : toHex(palette.value.days[(((d + 3) % 7) + 7) % 7]));
+
+// ---------------------------------------------------------------- weather
+
+export const forecast = signal<Forecast | null>(null);
+let wxAbort: AbortController | null = null;
+const WX = 'eventide.weather';
+effect(() => {
+  const p = place.value;
+  const z = zone.value;
+  const d = today.value;
+  if (!settings.value.weather) {
+    forecast.value = null;
+    return;
+  }
+  if (PREVIEW) {
+    forecast.value = sampleForecast(p, d, z.offset(now.peek()));
+    return;
+  }
+  const kept = local.get<Forecast>(WX);
+  if (kept && kept.lat === p.lat && kept.lon === p.lon) forecast.value = kept;
+  else forecast.value = null;
+  void refreshWeather();
+});
+export async function refreshWeather(force = false): Promise<void> {
+  if (PREVIEW || !settings.peek().weather) return;
+  const p = place.peek();
+  const f = forecast.peek();
+  if (!force && f && f.lat === p.lat && Date.now() - f.fetched < 30 * 60_000) return;
+  wxAbort?.abort();
+  wxAbort = new AbortController();
+  try {
+    const next = await fetchForecast(p.lat, p.lon, zone.peek().id, wxAbort.signal);
+    forecast.value = next;
+    local.set(WX, next);
+  } catch {
+    /* offline: keep the last one */
+  }
+}
+
+// ---------------------------------------------------------------- where we are
+
+export type View = 'timeline' | 'month' | 'week' | 'year';
+export const view = signal<View>(wide.peek() ? 'month' : 'timeline');
+/** The day the views agree they are looking at. */
+export const focus = signal<Day>(today.peek());
+export interface OpenDay {
+  day: Day;
+  /** Where it grew from, for the transition. */
+  from: DOMRect | null;
+  /** The date numeral it grew from. */
+  num: DOMRect | null;
+}
+export const openedDay = signal<OpenDay | null>(null);
+/** Asks a view to bring a day into place. */
+export const seek = signal<{ day: Day; smooth: boolean; n: number }>({ day: today.peek(), smooth: false, n: 0 });
+/** A splash: something was dropped on this day. */
+export const splash = signal<{ day: Day; id: string; n: number } | null>(null);
+
+let seekN = 0;
+export function goTo(day: Day, smooth = true): void {
+  batch(() => {
+    focus.value = day;
+    seek.value = { day, smooth, n: ++seekN };
+  });
+}
+export function show(v: View): void {
+  view.value = v;
+}
+export function openDay(day: Day, el?: Element | null): void {
+  batch(() => {
+    focus.value = day;
+    openedDay.value = { day, from: el?.getBoundingClientRect() ?? null, num: el?.querySelector('b')?.getBoundingClientRect() ?? null };
+  });
+}
+
+// ---------------------------------------------------------------- layers
+
+export type Layer =
+  | { kind: 'event'; occ: Occ }
+  | { kind: 'edit'; draft: Draft; occ?: Occ }
+  | { kind: 'quick'; text?: string; day?: Day; from?: number; to?: number; todo?: boolean }
+  | { kind: 'search'; text?: string }
+  | { kind: 'menu' }
+  | { kind: 'settings' }
+  | { kind: 'themes' }
+  | { kind: 'people' }
+  | { kind: 'connect' }
+  | { kind: 'calendar'; id: string }
+  | { kind: 'place' }
+  | { kind: 'arrange' }
+  | { kind: 'free'; from: Day }
+  | { kind: 'scope'; verb: string; pick: (s: Scope | null) => void };
+export type Placed = Layer & { n: number; leaving?: boolean };
+
+export const layers = signal<Placed[]>([]);
+let layerN = 0;
+export function push(l: Layer): void {
+  if (layers.value.some((x) => x.kind === l.kind && !x.leaving)) return;
+  layers.value = [...layers.value, { ...l, n: ++layerN }];
+}
+/** Starts the exit; the layer removes itself when it has finished leaving. */
+export function pop(n?: number): void {
+  const open = layers.value.filter((l) => !l.leaving);
+  const id = n ?? open[open.length - 1]?.n;
+  layers.value = layers.value.map((l) => (l.n === id ? { ...l, leaving: true } : l));
+}
+export function popAll(): void {
+  layers.value = layers.value.map((l) => ({ ...l, leaving: true }));
+}
+export const gone = (n: number) => {
+  layers.value = layers.value.filter((l) => l.n !== n);
+};
+if (typeof document !== 'undefined')
+  effect(() => {
+    if (!atTop.value) return;
+    // An open sheet darkens what is behind it (.veil), the status bar included.
+    const shaded = layers.value.some((l) => !l.leaving && l.kind !== 'themes');
+    const hex = shaded ? shade(atTop.value) : atTop.value;
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', hex);
+    for (const el of [document.documentElement, document.body, document.querySelector<HTMLElement>('.status-strip')]) if (el) el.style.backgroundColor = hex;
+  });
+function shade(hex: string): string {
+  const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  return `#${c.map((v, i) => Math.round(v * 0.64 + [4, 14, 22][i] * 0.36).toString(16).padStart(2, '0')).join('')}`;
+}
+
+export interface Toast {
+  n: number;
+  text: string;
+  action?: { label: string; run: () => void };
+}
+export const toast = signal<Toast | null>(null);
+let toastN = 0;
+let toastTimer = 0;
+export function say(text: string, action?: Toast['action'], ms = action ? 6500 : 3200): void {
+  toast.value = { n: ++toastN, text, action };
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => (toast.value = null), ms);
+}
+
+export interface MenuItem {
+  label: string;
+  icon: string;
+  danger?: boolean;
+  run: () => void;
+}
+/** Opens under `y`, or above `top` when there is no room. */
+export const menu = signal<{ x: number; y: number; top: number; title: string; sub: string; items: MenuItem[] } | null>(null);
+
+// ---------------------------------------------------------------- changing things
+
+/** Replaced by the sync engine when a real calendar is connected. */
+export const outbox: { push: (c: Change[], before: Change[]) => void; collection: (calId: string) => string } = {
+  push: () => undefined,
+  collection: (calId) => `/${calId}/`,
+};
+
+const settle = (changes: Change[], from: string): Change[] =>
+  // An event that changed calendars needs an address inside the new one.
+  changes.map((c) => (c.calId === from || c.ics === null ? c : { ...c, href: outbox.collection(c.calId) + c.href.slice(c.href.lastIndexOf('/') + 1) }));
+
+/** Applies edits, hands them to storage and sync, and returns the way back. */
+function enact(changes: Change[]): () => void {
+  const before = store.apply(changes);
+  outbox.push(changes, before);
+  const after = new Map(changes.map((c) => [resKey(c.calId, c.href), c.ics]));
+  return () => {
+    // If someone else changed it in the meantime, only our part is taken back.
+    const back = before.map((u) => {
+      const key = resKey(u.calId, u.href);
+      const cur = store.resource(key)?.ics;
+      const ours = after.get(key);
+      return u.ics && cur && ours && cur !== ours ? { ...u, ics: merge3(ours, u.ics, cur).ics } : u;
+    });
+    outbox.push(back, store.apply(back));
+    toast.value = null;
+  };
+}
+
+export function commit(changes: Change[], text: string, at?: { day: Day; title?: string }): void {
+  if (!changes.length) return;
+  const undo = enact(changes);
+  if (at) {
+    const hit = store.day(at.day).find((o) => changes.some((c) => c.ics && o.ev.key === `${c.calId}\n${c.href}`));
+    splash.value = { day: at.day, id: hit?.id ?? '', n: (splash.value?.n ?? 0) + 1 };
+  }
+  say(text, { label: 'Undo', run: undo });
+}
+
+export function blankDraft(day: Day, from?: number, to?: number): Draft {
+  const s = settings.value;
+  let start = from;
+  if (start === undefined) start = day === today.value ? Math.min(23 * 60, Math.ceil((nowMin.value + 5) / 30) * 30) : 9 * 60;
+  return {
+    title: '', calId: defaultCalendar.value?.id ?? '', allDay: false, tz: zone.value.id,
+    start: day * DAY_MS + start * 60_000, end: day * DAY_MS + (to ?? start + s.length) * 60_000,
+    place: '', geo: null, notes: '', url: '', rule: null, alarms: s.alert === null ? [] : [s.alert], travel: 0,
+  };
+}
+
+const dayOf = (d: Draft) => Math.floor(d.start / DAY_MS);
+
+export function addDraft(d: Draft, text?: string): void {
+  const { uid, ics } = createIcs(d);
+  const n = names.value;
+  const day = dayOf(d);
+  const when = day === today.value ? 'today' : day === today.value + 1 ? 'tomorrow' : n.day(day, { weekday: 'short', day: 'numeric', month: 'short' });
+  commit([{ calId: d.calId, href: `${outbox.collection(d.calId)}${uid}.ics`, ics }], text ?? `Added ${plainTitle(d.title)}, ${when}`, { day });
+}
+
+const askScope = (verb: string): Promise<Scope | null> => new Promise((pick) => push({ kind: 'scope', verb, pick }));
+
+export async function saveDraft(o: Occ, d: Draft, text = 'Saved'): Promise<boolean> {
+  const p = store.get(o.ev.key);
+  if (!p) return false;
+  const scope: Scope | null = o.repeats && p.master?.rule ? await askScope('Change') : 'all';
+  if (!scope) return false;
+  commit(settle(saveEdit(p, o, d, scope), o.ev.calId), text, { day: dayOf(d) });
+  return true;
+}
+
+/** Moves one occurrence without asking; the toast can undo it. */
+export function moveOcc(o: Occ, toDay_: Day, startMin?: number, endMin?: number): void {
+  const p = store.get(o.ev.key);
+  if (!p) return;
+  const d = draftOf(o);
+  const shift = (toDay_ - o.day) * DAY_MS + (startMin === undefined ? 0 : (startMin - o.startMin) * 60_000);
+  d.start += shift;
+  d.end = endMin === undefined ? d.end + shift : d.start + (endMin - (startMin ?? o.startMin)) * 60_000;
+  const n = names.value;
+  const where = toDay_ === o.day && startMin !== undefined ? n.time(startMin) : n.day(toDay_, { weekday: 'long', day: 'numeric', month: 'short' });
+  commit(saveEdit(p, o, d, o.repeats ? 'this' : 'all'), `${plainTitle(o.ev.title)} moved to ${where}`, { day: toDay_ });
+}
+
+export async function deleteOcc(o: Occ): Promise<boolean> {
+  const p = store.get(o.ev.key);
+  if (!p) return false;
+  const scope: Scope | null = o.repeats && p.master?.rule ? await askScope('Delete') : 'all';
+  if (!scope) return false;
+  commit(removeOcc(p, o, scope), `Deleted ${plainTitle(o.ev.title)}`);
+  return true;
+}
+
+export function duplicateOcc(o: Occ): void {
+  const d = { ...draftOf(o), rule: null };
+  if (store.calendar(d.calId)?.readOnly) d.calId = defaultCalendar.value?.id ?? d.calId;
+  push({ kind: 'edit', draft: d });
+}
+
+export function tickTodo(o: Occ): void {
+  const p = store.get(o.ev.key);
+  if (!p) return;
+  const done = todoState(o.ev.title) !== 'done';
+  const d = { ...draftOf(o), title: asTodo(o.ev.title, done) };
+  const undo = enact(saveEdit(p, o, d, o.repeats ? 'this' : 'all'));
+  if (done) say(`Done: ${plainTitle(o.ev.title)}`, { label: 'Undo', run: undo });
+}
+
+export const canEdit = (o: Occ): boolean => !store.calendar(o.ev.calId)?.readOnly;
+
+export const yearStart = (d: Day) => toDay(new Date(d * DAY_MS).getUTCFullYear(), 1, 1);

@@ -1,0 +1,163 @@
+/** Everything about one event, on the colour of its day. */
+import type { ComponentChildren } from 'preact';
+import { hoursOf } from '../core/briefing.ts';
+import { dow } from '../core/cal.ts';
+import { toHex } from '../core/color.ts';
+import { draftOf } from '../core/event.ts';
+import { relativeDay, span } from '../core/locale.ts';
+import { describeRule } from '../core/nlp.ts';
+import { plainTitle, todoState } from '../core/store.ts';
+import type { Occ } from '../core/types.ts';
+import { showTemp, SKY_NAME } from '../core/weather.ts';
+import { Icon, WxIcon, type IconName } from '../ui/Icon.tsx';
+import { Sheet } from '../ui/Sheet.tsx';
+import { canEdit, deleteOcc, duplicateOcc, fahrenheit, forecast, names, now, openDay, openedDay, palette, pop, push, store, tickTodo, today, zone } from '../state.ts';
+import { eventText, shareText, whenText } from './actions.ts';
+import { ageOf } from './rows.ts';
+
+export const toneOf = (day: number) => {
+  const p = palette.value;
+  return day === today.value ? { bg: toHex(p.today), ink: toHex(p.todayInk) } : { bg: toHex(p.days[dow(day)]), ink: toHex(p.dayInk[dow(day)]) };
+};
+
+const MEET = /https?:\/\/(?:[\w-]+\.)*(?:zoom\.us|teams\.microsoft\.com|teams\.live\.com|meet\.google\.com|meet\.example\.com|webex\.com|whereby\.com|facetime\.apple\.com|gotomeet\.me|meet\.jit\.si)\/[^\s<>")\]]+/i;
+const LINK = /(https?:\/\/[^\s<>")\]]+)/g;
+
+export function Linked({ text }: { text: string }) {
+  return (
+    <>
+      {text.split(LINK).map((part, i) =>
+        i % 2 ? (
+          <a key={i} href={part} target="_blank" rel="noopener noreferrer">
+            {part.replace(/^https?:\/\//, '').replace(/\/$/, '')}
+          </a>
+        ) : (
+          part
+        ),
+      )}
+    </>
+  );
+}
+
+const Fact = ({ icon, children, action }: { icon: IconName | ComponentChildren; children: ComponentChildren; action?: ComponentChildren }) => (
+  <li class="fact">
+    <span class="fi">{typeof icon === 'string' ? <Icon name={icon as IconName} size={19} /> : icon}</span>
+    <div>{children}</div>
+    {action}
+  </li>
+);
+
+export const alarmText = (min: number): string => (min === 0 ? 'At the start' : min < 0 ? `${span(-min)} before` : `${span(min)} after`);
+
+export function EventSheet({ n: id, leaving, occ: given }: { n: number; leaving?: boolean; occ: Occ }) {
+  void store.version.value;
+  // Keep showing the same occurrence after an edit; fall back to what was opened.
+  const o = store.occurrence(given.id, given.day) ?? given;
+  const n = names.value;
+  const ev = o.ev;
+  const cal = store.calendar(ev.calId);
+  const t = today.value;
+  const edit = canEdit(o);
+  const todo = o.allDay ? todoState(ev.title) : null;
+  const p = store.get(ev.key);
+  const rule = p?.master?.rule;
+  const link = (MEET.exec(ev.url) ?? MEET.exec(ev.place) ?? MEET.exec(ev.notes))?.[0];
+  const placeIsLink = /^https?:/.test(ev.place);
+  const wx = !o.allDay ? hoursOf(forecast.value, o.day, zone.value).reduce<ReturnType<typeof hoursOf>[number] | null>((a, h) => (h.min <= o.startMin ? h : a), null) : null;
+  const age = ageOf(o);
+  const live = !o.allDay && o.start <= now.value && o.end > now.value;
+  const mins = Math.round((o.start - now.value) / 60_000);
+  const when = live ? `Now, until ${n.time(o.endMin)}` : !o.allDay && mins > 0 && mins < 24 * 60 ? `In ${span(mins)}` : relativeDay(o.day, t);
+  const status = { accepted: 'Going', declined: 'Not going', tentative: 'Maybe', waiting: 'No answer yet' };
+  const again = !o.repeats ? echoes(o) : null;
+  return (
+    <Sheet
+      n={id}
+      leaving={leaving}
+      tone={toneOf(o.day)}
+      label={plainTitle(ev.title)}
+      class="event"
+      footer={
+        <div class="acts">
+          {edit && <button onClick={() => push({ kind: 'edit', draft: draftOf(o), occ: o })}><Icon name="pencil-simple" />Edit</button>}
+          <button onClick={() => { pop(id); duplicateOcc(o); }}><Icon name="copy" />Copy</button>
+          <button onClick={() => void shareText(eventText(o))}><Icon name="export" />Share</button>
+          {edit && <button onClick={async () => { if (await deleteOcc(o)) pop(id); }}><Icon name="trash" />Delete</button>}
+        </div>
+      }
+    >
+      <p class="ecal">
+        <s class="dot" style={`--c:${cal?.color}`} />
+        {cal?.name}
+        {cal?.shared && <em>{cal.owner ? `shared with ${cal.owner}` : 'shared'}</em>}
+        {cal?.readOnly && <em>view only</em>}
+      </p>
+      <h2 class="etitle">
+        {todo && (
+          <button class="tick big" aria-pressed={todo === 'done'} aria-label={todo === 'done' ? 'Mark as not done' : 'Mark as done'} style={`--c:${cal?.color}`} onClick={() => { tickTodo(o); pop(id); }}>
+            <Icon name="check" size={14} />
+          </button>
+        )}
+        <span class={todo === 'done' ? 'struck' : undefined}>{plainTitle(ev.title)}</span>
+      </h2>
+      <button class="ewhen" onClick={() => { pop(id); if (openedDay.value?.day !== o.day) openDay(o.day); }}>
+        {whenText(o)}
+      </button>
+      <p class="erel">
+        {when}
+        {!o.allDay && ` · ${span(Math.round((o.end - o.start) / 60_000))}`}
+        {o.allDay && o.endDay > o.day && ` · ${o.endDay - o.day + 1} days`}
+        {age !== null && ` · turns ${age}`}
+        {ev.status === 'tentative' && ' · not confirmed'}
+      </p>
+      {link && (
+        <a class="primary" href={link} target="_blank" rel="noopener noreferrer">
+          <Icon name="video-camera" size={20} />
+          Join the call
+        </a>
+      )}
+      <ul class="facts">
+        {ev.place && !placeIsLink && (
+          <Fact icon="map-pin" action={<a class="chip" target="_blank" rel="noopener noreferrer" href={`https://maps.apple.com/?${ev.geo ? `ll=${ev.geo.join(',')}&` : ''}q=${encodeURIComponent(ev.place.replace(/\n/g, ', '))}`}>Map</a>}>
+            {ev.place.split('\n').map((l, i) => (i ? <em key={i}>{l}</em> : <span key={i}>{l}</span>))}
+          </Fact>
+        )}
+        {ev.travel > 0 && <Fact icon="car">Leave at {n.time(o.startMin - ev.travel)}, {span(ev.travel)} on the way</Fact>}
+        {wx && <Fact icon={<WxIcon sky={wx.sky} size={21} night={o.startMin < 360 || o.startMin > 1260} />}>{SKY_NAME[wx.sky]}, {showTemp(wx.temp, fahrenheit.value)}{wx.rain > 0 ? `, ${wx.rain}\u00a0mm that hour` : ''}</Fact>}
+        {rule && <Fact icon="repeat">{describeRule(rule, (i, w) => n.wd(i, w))}</Fact>}
+        {ev.alarms.length > 0 && <Fact icon="bell">{ev.alarms.filter((a) => a.at === undefined).map((a) => alarmText(a.min)).join(', ') || 'At a set time'}</Fact>}
+        {ev.people.length > 0 && (
+          <Fact icon="users">
+            {ev.people.map((x) => (
+              <span key={x.email || x.name} class="person">
+                {x.name || x.email}
+                <em>{x.organizer ? 'Organiser' : status[x.status]}</em>
+              </span>
+            ))}
+          </Fact>
+        )}
+        {ev.url && ev.url !== link && <Fact icon="link-simple"><Linked text={ev.url} /></Fact>}
+        {ev.notes.trim() && <Fact icon="note-blank"><p class="notes"><Linked text={ev.notes.trim()} /></p></Fact>}
+        {again && <Fact icon="clock-counter-clockwise">{again}</Fact>}
+      </ul>
+    </Sheet>
+  );
+}
+
+/** When something with the same name last happened, and is next due. */
+function echoes(o: Occ): string | null {
+  const key = plainTitle(o.ev.title).toLowerCase();
+  let last: Occ | null = null;
+  let next: Occ | null = null;
+  for (const x of store.range(o.day - 500, o.day + 200)) {
+    if (x.id === o.id || plainTitle(x.ev.title).toLowerCase() !== key) continue;
+    if (x.start < o.start && (!last || x.start > last.start)) last = x;
+    if (x.start > o.start && (!next || x.start < next.start)) next = x;
+  }
+  const n = names.value;
+  const say = (x: Occ) => n.dayMonth(x.day, 'short', Math.abs(x.day - today.value) > 300);
+  if (last && next) return `Before that ${say(last)}, after that ${say(next)}`;
+  if (last) return `Last time was ${say(last)}`;
+  if (next) return `Again on ${say(next)}`;
+  return null;
+}
