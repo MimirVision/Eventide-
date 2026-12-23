@@ -1,6 +1,7 @@
 /** Sheets rise like a tide: a wavy edge that sloshes, then settles. */
 import type { ComponentChild, ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
+import { toHex, type LCH } from '../core/color.ts';
 import { gone, pop } from '../state.ts';
 import { Icon } from './Icon.tsx';
 import { useBack } from './keyboard.ts';
@@ -20,7 +21,7 @@ export interface SheetProps {
   /** Fills the height even with little in it. */
   tall?: boolean;
   /** Colours of a day, when the sheet belongs to one. */
-  tone?: { bg: string; ink: string };
+  tone?: { bg: LCH; ink: LCH };
   label?: string;
   class?: string;
 }
@@ -70,7 +71,7 @@ export function Sheet({ n, leaving, title, side, children, footer, tall, tone, l
     <div class={`layer${tall ? ' tall' : ''} ${cls}`}>
       <div class="veil" ref={veil} onClick={close} />
       <div class="sheet" ref={panel} role="dialog" aria-modal="true" aria-label={label ?? title} tabIndex={-1} style={tone ? surface(tone.bg, tone.ink) : undefined}>
-        <Tide bg={tone?.bg ?? 'var(--paper)'} seed={n % 7} width={820} foam />
+        <Tide bg={tone ? toHex(tone.bg) : 'var(--paper)'} seed={n % 7} width={820} foam />
         {title !== undefined && (
           <header class="sheet-head">
             <h2>{title}</h2>

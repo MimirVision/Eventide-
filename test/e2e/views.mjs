@@ -922,6 +922,23 @@ part('the keyboard alone', async ({ page, check }) => {
   check('“Show more” goes on where the list ended', await until(async () => (await row()) === 30), await row());
 }, COMPUTER);
 
+part('behind a day', async ({ page, check }) => {
+  await page.keyboard.press('d');
+  await sleep(1200);
+  const seen = new Set();
+  let around = 0;
+  for (let i = 0; i < 90 && around < 2; i++) {
+    await page.keyboard.press('Tab');
+    const is = await page.evaluate(() => {
+      const e = document.activeElement;
+      return e === document.body ? '' : e.closest('.dayroom') ? 'day' : e.closest('.dock') ? 'dock' : e.className;
+    });
+    if (is) seen.add(is);
+    else around++;
+  }
+  check('the keyboard comes to the day and to the dock, and to nothing out of sight', [...seen].sort().join() === 'day,dock', [...seen].join());
+});
+
 part('what others get to read', async ({ page, check }) => {
   await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => void (window.copied = t) }, configurable: true }));
   const copied = () => page.evaluate(() => window.copied ?? '');

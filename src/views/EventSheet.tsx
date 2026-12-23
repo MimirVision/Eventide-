@@ -1,7 +1,6 @@
 /** Everything about one event, on the colour of its day. */
 import type { ComponentChildren } from 'preact';
 import { endWords, hoursOf } from '../core/briefing.ts';
-import { toHex } from '../core/color.ts';
 import { asLink, draftOf } from '../core/event.ts';
 import { relativeDay, span } from '../core/locale.ts';
 import { plainTitle, todoState } from '../core/store.ts';
@@ -16,7 +15,7 @@ import { ageOf, MEET, onMap } from './rows.ts';
 
 export const toneOf = (day: number) => {
   const p = palette.value;
-  return day === today.value ? { bg: toHex(p.today), ink: toHex(p.todayInk) } : { bg: toHex(p.days[depthOf(day)]), ink: toHex(p.dayInk[depthOf(day)]) };
+  return day === today.value ? { bg: p.today, ink: p.todayInk } : { bg: p.days[depthOf(day)], ink: p.dayInk[depthOf(day)] };
 };
 
 /** Addresses without the full stop that ends the sentence, mail addresses, and numbers to ring that begin with their country. */

@@ -153,6 +153,19 @@ export function shade(bg: LCH, ink: LCH): number {
   return k;
 }
 
+/** How strongly a group and a field in it are shaded with the ink, in percent. Less on a colour where what is written there would get hard to read. */
+export function fills(bg: LCH, ink: LCH): [group: number, field: number] {
+  const a = toRgb(ink);
+  const over = (under: RGB, k: number) => a.map((v, i) => v * k + under[i] * (1 - k)) as RGB;
+  let k = 1;
+  const clear = () => {
+    const group = over(toRgb(bg), 0.065 * k);
+    return contrast(a, over(group, 0.085 * k)) >= 4.6 && contrast(over(group, 0.9), group) >= 4.6;
+  };
+  while (k > 0.3 && !clear()) k -= 0.1;
+  return [6.5 * k, 8.5 * k];
+}
+
 /** A step deeper than the deepest day. */
 const below = (c: LCH): LCH => readable({ ...c, l: c.l > 0.6 ? c.l - 0.045 : c.l * 0.84 });
 

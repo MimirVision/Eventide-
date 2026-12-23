@@ -50,7 +50,7 @@
 
 /* An event, on the colour of its day */
 .ecal { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 540; padding-top: 16px; }
-.ecal em { opacity: .86; font-weight: 450; }
+.ecal em { opacity: .88; font-weight: 450; }
 .etitle { display: flex; gap: 12px; align-items: flex-start; font-size: calc(34px * var(--head-size)); line-height: 1.06; padding: 8px 0 10px; overflow-wrap: anywhere; text-wrap: balance; }
 .etitle .tick { flex: none; margin-top: 7px; }
 .struck { text-decoration: line-through; opacity: .75; }
@@ -60,7 +60,7 @@
 .facts { padding: 2px 0 6px; }
 .fact { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 14px; padding: 9px 0; font-size: 16.500px; line-height: 22px; overflow-wrap: anywhere; }
 .fact .fi { height: 22px; display: grid; place-items: center; }
-.fact em { display: block; font-size: 15px; opacity: .87; line-height: 20px; }
+.fact em { display: block; font-size: 15px; opacity: .88; line-height: 20px; }
 .fact .chip { margin: -5px 0; text-decoration: none; }
 .person { display: flex; justify-content: space-between; gap: 10px; }
 .person em { flex: none; white-space: nowrap; }
@@ -86,7 +86,7 @@
 .qnote { display: flex; align-items: center; gap: 7px; font-size: 15px; font-weight: 540; padding: 4px 0; }
 .ideas { padding: 2px 0; }
 .ideas button { width: 100%; min-height: 44px; display: flex; align-items: center; gap: 11px; font-size: 16.500px; font-weight: 540; }
-.ideas em { margin-left: auto; font-weight: 450; font-size: 14.500px; opacity: .85; white-space: nowrap; }
+.ideas em { margin-left: auto; font-weight: 450; font-size: 14.500px; opacity: .88; white-space: nowrap; }
 .ideas span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .qfoot { display: flex; align-items: center; gap: 6px; padding-top: 6px; }
 .qfoot .primary { margin-left: auto; }
@@ -98,15 +98,15 @@
 input[type=date]::-webkit-calendar-picker-indicator, input[type=time]::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 
 /* Forms */
-.group { border-radius: 22px; background: color-mix(in srgb, currentColor 6.500%, transparent); padding: 3px 16px; margin-bottom: 14px; }
+.group { border-radius: 22px; background: color-mix(in srgb, currentColor var(--g, 6.5%), transparent); padding: 3px 16px; margin-bottom: 14px; }
 .settings .group { margin-bottom: 6px; }
 .line { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 50px; font-size: 16.500px; }
 .line + .line::before { content: ''; position: absolute; left: 0; right: -16px; top: 0; height: 1px; background: color-mix(in srgb, currentColor 11%, transparent); }
-.line > span:first-child em { display: block; font-size: 13.500px; opacity: .85; line-height: 17px; padding-bottom: 5px; }
-.line > em { margin-left: auto; opacity: .85; font-size: 15.500px; }
+.line > span:first-child em { display: block; font-size: 13.500px; opacity: .9; line-height: 17px; padding-bottom: 5px; }
+.line > em { margin-left: auto; opacity: .9; font-size: 15.500px; }
 .line .seg { margin-right: -6px; }
 .pair, .chosen { display: flex; gap: 6px; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
-.sheet input[type=date], .sheet input[type=time], .sheet input[type=number], .sheet select { position: relative; -webkit-appearance: none; appearance: none; height: 38px; border: 0; border-radius: 12px; padding: 0 11px; font-size: 16px; font-weight: 540; font-variant-numeric: tabular-nums; background-color: color-mix(in srgb, currentColor 8.500%, transparent); min-width: 0; }
+.sheet input[type=date], .sheet input[type=time], .sheet input[type=number], .sheet select { position: relative; -webkit-appearance: none; appearance: none; height: 38px; border: 0; border-radius: 12px; padding: 0 11px; font-size: 16px; font-weight: 540; font-variant-numeric: tabular-nums; background-color: color-mix(in srgb, currentColor var(--f, 8.5%), transparent); min-width: 0; }
 .sheet input[type=number] { width: 72px; text-align: center; }
 .sheet input::-webkit-date-and-time-value { text-align: center; min-height: 1.35em; }
 .sheet input::-webkit-datetime-edit { padding: 0; }
@@ -119,7 +119,7 @@ input[type=date]::-webkit-calendar-picker-indicator, input[type=time]::-webkit-c
 .line.text textarea { padding: 14px 0; resize: none; line-height: 1.35; field-sizing: content; max-height: 260px; }
 .line.text.notes { align-items: flex-start; white-space: normal; }
 .line.text.notes > svg { margin-top: 15px; }
-.sheet ::placeholder { color: currentColor; opacity: .62; }
+.sheet ::placeholder { color: currentColor; opacity: .76; }
 .bigtitle, .bigname { display: block; font: var(--head-weight) calc(31px * var(--head-size)) / 1.12 var(--head-font), 'Familjen'; letter-spacing: var(--head-track); padding: 16px 0 8px; resize: none; overflow: hidden; }
 .bigname { padding-top: 2px; }
 .calrow { display: flex; gap: 6px; overflow: auto hidden; scrollbar-width: none; margin: 0 -22px; padding: 6px 22px 16px; }
@@ -136,14 +136,14 @@ input[type=date]::-webkit-calendar-picker-indicator, input[type=time]::-webkit-c
 .toggle:checked::before { transform: translateX(20px); }
 .toggle::after { content: ''; position: absolute; inset: -8px; }
 .wdpick { display: flex; justify-content: space-between; padding: 4px 0 12px; }
-.wdpick button { width: 40px; height: 40px; border-radius: 50%; text-align: center; font-weight: 580; background: color-mix(in srgb, currentColor 8%, transparent); }
+.wdpick button { width: 40px; height: 40px; border-radius: 50%; text-align: center; font-weight: 580; background: color-mix(in srgb, currentColor var(--f, 8%), transparent); }
 .wdpick .on { background: var(--ink); color: var(--bg); }
 .fit { padding: 6px 0 12px; }
 .fitbar { position: relative; height: 44px; border-radius: 12px; background: color-mix(in srgb, currentColor 8%, transparent); touch-action: none; cursor: grab; overflow: hidden; }
 .fitbar s { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--c) 62%, transparent); border-left: 1px solid var(--bg); }
 .fitbar b { position: absolute; top: 3px; bottom: 3px; border-radius: 9px; background: color-mix(in srgb, var(--ink) 88%, transparent); box-shadow: 0 2px 8px rgb(0 0 0 / .2); }
 .fitbar b.clash { background: repeating-linear-gradient(-45deg, var(--ink) 0 5px, color-mix(in srgb, var(--ink) 62%, transparent) 5px 10px); }
-.fithours { position: relative; height: 18px; font-size: 12px; opacity: .85; font-variant-numeric: tabular-nums; }
+.fithours { position: relative; height: 18px; font-size: 12px; opacity: .9; font-variant-numeric: tabular-nums; }
 .fithours span { position: absolute; transform: translateX(-50%); padding-top: 3px; }
 .fithours span:first-child { transform: none; }
 .fit p { display: flex; align-items: center; gap: 6px; font-size: 15px; padding-top: 6px; }
@@ -151,7 +151,7 @@ input[type=date]::-webkit-calendar-picker-indicator, input[type=time]::-webkit-c
 /* Lists of links */
 .rows li + li, .cals li + li { position: relative; }
 .rows button { width: 100%; min-height: 52px; display: flex; align-items: center; gap: 14px; font-size: 17px; font-weight: 540; }
-.rows em { margin-left: auto; font-size: 15px; font-weight: 450; opacity: .86; text-align: right; }
+.rows em { margin-left: auto; font-size: 15px; font-weight: 450; opacity: .88; text-align: right; }
 .rows em:empty { flex: 1; }
 .ramp { display: flex; border-radius: 6px; overflow: hidden; }
 .ramp s { width: 11px; height: 20px; }
@@ -168,7 +168,7 @@ input[type=date]::-webkit-calendar-picker-indicator, input[type=time]::-webkit-c
 .box.plus { --c: color-mix(in srgb, var(--ink) 40%, transparent); color: inherit; }
 .box.plus svg { opacity: 1; transform: none; }
 .cname b { display: block; font-size: 17px; font-weight: 580; line-height: 21px; overflow: hidden; text-overflow: ellipsis; }
-.cname em { display: block; font-size: 14.500px; opacity: .85; line-height: 18px; }
+.cname em { display: block; font-size: 14.500px; opacity: .88; line-height: 18px; }
 .addcal > button { display: flex; flex: 1; gap: 14px; align-items: center; min-height: 50px; font-size: 16.500px; font-weight: 540; }
 .addcal form { display: flex; flex: 1; min-width: 0; gap: 14px; align-items: center; min-height: 50px; }
 .addcal input { flex: 1; min-width: 0; height: 48px; border: 0; background: none; outline: none; font-size: 17px; }
@@ -225,7 +225,7 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bord
 .bmain { width: 100%; min-height: 66px; display: flex; align-items: center; gap: 12px; }
 .bname { flex: 1; min-width: 0; }
 .bname b { display: block; font-size: 18px; font-weight: 610; line-height: 22px; }
-.bname em { display: block; font-size: 15px; line-height: 19px; opacity: .87; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bname em { display: block; font-size: 15px; line-height: 19px; opacity: .88; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bsea { position: relative; width: 112px; height: 34px; flex: none; }
 .bsea > span { position: absolute; top: 1px; transition: left .9s var(--glide); animation: bob 3.600s ease-in-out infinite alternate; }
 .late .bsea > span { color: var(--accent); }
@@ -274,7 +274,7 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bord
 .mods li.held { z-index: 2; border-radius: 18px; box-shadow: 0 8px 26px rgb(0 0 0 / .22); }
 .mods li > span { flex: 1; transition: opacity .2s; }
 .mods b { display: block; font-size: 17px; font-weight: 580; line-height: 21px; }
-.mods em { font-size: 14.500px; opacity: .85; }
+.mods em { font-size: 14.500px; opacity: .88; }
 .mods .off > span { opacity: .6; }
 .mods .grip { position: static; width: 44px; height: 44px; margin-left: -10px; touch-action: none; cursor: grab; }
 .mods .grip::after { display: none; }

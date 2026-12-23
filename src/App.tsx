@@ -69,7 +69,8 @@ function Slim() {
   const off = (x: View) => v !== x || covered.value;
   return (
     <>
-      <div class="pager" ref={ref} onScroll={read} onPointerDown={() => ((going.current = null), snap(true))}>
+      {/* Behind the page of a day there is nothing left in it to come to, and then a browser would offer the box itself. */}
+      <div class="pager" ref={ref} tabIndex={-1} onScroll={read} onPointerDown={() => ((going.current = null), snap(true))}>
         <div class="pane" tabIndex={-1} inert={off('year')}><YearView /></div>
         <div class="pane" tabIndex={-1} inert={off('month')}><MonthView /></div>
         <div class="pane" tabIndex={-1} inert={off('timeline')}><Timeline /></div>

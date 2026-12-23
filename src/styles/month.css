@@ -11,17 +11,17 @@
 .chips { flex: 1; min-width: 0; display: flex; gap: 6px; overflow: auto hidden; scrollbar-width: none; padding: 4px 14px 4px 18px; -webkit-mask: linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 18px), transparent); mask: linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 18px), transparent); }
 .chips .chip { max-width: 190px; }
 .chips::-webkit-scrollbar { display: none; }
-.chip { position: relative; flex: none; display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 13px; border-radius: 17px; font-size: 14.500px; font-weight: 520; background: color-mix(in srgb, currentColor 8%, transparent); transition: background-color .25s, color .25s; }
+.chip { position: relative; flex: none; display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 13px; border-radius: 17px; font-size: 14.500px; font-weight: 520; background: color-mix(in srgb, currentColor var(--f, 8%), transparent); transition: background-color .25s, color .25s; }
 .chip::after { content: ''; position: absolute; inset: -6px 0; }
 .chip.on { background: var(--ink, var(--paper-ink)); }
 .chip.on { color: var(--sky-a, var(--paper)); }
-.seg { position: relative; display: inline-flex; padding: 3px; border-radius: 20px; background: color-mix(in srgb, currentColor 9%, transparent); flex: none; }
+.seg { position: relative; display: inline-flex; padding: 3px; border-radius: 20px; background: color-mix(in srgb, currentColor var(--f, 9%), transparent); flex: none; }
 .seg button { position: relative; height: 38px; padding: 0 16px; font-size: 15px; font-weight: 540; border-radius: 17px; text-align: center; flex: 1; white-space: nowrap; }
 .seg.small button { height: 26px; padding: 0 11px; font-size: 14px; }
 .seg.small button::after { content: ''; position: absolute; inset: -9px 0; }
 .seg-mark { position: absolute; top: 3px; bottom: 3px; left: 0; border-radius: 17px; background: var(--mark, light-dark(rgb(255 255 255 / .64), rgb(255 255 255 / .2))); box-shadow: 0 1px 3px rgb(0 0 0 / .12); transition: transform .5s var(--glide), width .5s var(--glide); }
 
-.wds { padding-left: var(--gut, 0px); position: absolute; top: calc(var(--st) + 104px); left: 0; right: 0; display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-size: 13px; opacity: .86; z-index: 3; }
+.wds { padding-left: var(--gut, 0px); position: absolute; top: calc(var(--st) + 104px); left: 0; right: 0; display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-size: 13px; opacity: .88; z-index: 3; }
 /* The day under the month gives way on short screens, so six weeks always have room. */
 .month { --panel: clamp(156px, calc(100dvh - var(--st) - var(--sb) - 452px), 262px); }
 .month-pages { position: absolute; top: calc(var(--st) + 122px); left: 0; right: 0; bottom: calc(var(--sb) + var(--panel) - 2px); }
@@ -56,14 +56,14 @@
 .titles { display: block; padding-top: 2px; }
 .tt { display: block; height: 13px; line-height: 12.500px; margin: 0 1px .5px; padding: 0 2px 0 5px; font-size: 10.500px; font-weight: 540; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; position: relative; }
 .tt::before { content: ''; position: absolute; left: 1px; top: 2px; bottom: 2px; width: 2.500px; border-radius: 2px; background: var(--c); }
-.tt.holiday { padding-left: 3px; opacity: .85; }
+.tt.holiday { padding-left: 3px; opacity: .88; }
 .tt.holiday::before { display: none; }
 .tt.bar::before { display: none; }
 .sea text { font: 540 10.500px 'Familjen'; letter-spacing: -.02em; }
 .ribline { fill: none; }
 .rib { fill: none; stroke: color-mix(in srgb, var(--c) 52%, transparent); }
 .tt.gap::before { display: none; }
-.tt.more { opacity: .85; padding-left: 5px; }
+.tt.more { opacity: .88; padding-left: 5px; }
 .tt.done { text-decoration: line-through; opacity: .7; }
 
 .panel { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--sb) + var(--panel)); cursor: pointer; z-index: 4; }
@@ -73,9 +73,9 @@
 .panel header { display: flex; justify-content: space-between; align-items: center; height: 34px; }
 .panel header button { display: flex; align-items: baseline; gap: 9px; white-space: nowrap; min-width: 0; }
 .panel header b { font: var(--head-weight) calc(23px * var(--head-size)) / 1.2 var(--head-font), 'Familjen'; letter-spacing: -.02em; }
-.panel header span { font-size: 14.500px; opacity: .85; }
+.panel header span { font-size: 14.500px; opacity: .88; }
 .panel header em { display: flex; gap: 6px; align-items: center; font-size: 15px; }
 .panel ul { padding-top: 4px; }
-.panel .rest { font-size: 15px; opacity: .85; }
+.panel .rest { font-size: 15px; opacity: .88; }
 .panel .none { grid-column: 1 / -1; }
 .panel .todo .dot { background: transparent; box-shadow: inset 0 0 0 2px var(--c); }

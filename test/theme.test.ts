@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { contrast, toRgb } from '../src/core/color.ts';
-import { mixedTheme, palette, skyFor, sunFor, THEMES } from '../src/core/theme.ts';
+import { fills, mixedTheme, palette, skyFor, sunFor, THEMES } from '../src/core/theme.ts';
 import { knownPlaces, placeForZone, readForecast, sampleForecast, showers, showRain, showWind } from '../src/core/weather.ts';
 import { toDay } from '../src/core/cal.ts';
 
@@ -17,6 +17,14 @@ describe('themes', () => {
         };
         p.days.forEach((d, i) => check(`day ${i}`, p.dayInk[i], d, 5.4));
         check('today', p.todayInk, p.today, 5.4);
+        // The editor lies on the colour of a day: a field in a group there, and the quiet words beside it.
+        [...p.days.map((d, i) => [d, p.dayInk[i]]), [p.today, p.todayInk]].forEach(([d, own], i) => {
+          const ink = toRgb(own);
+          const over = (under: number[], k: number) => ink.map((v, j) => v * k + under[j] * (1 - k)) as [number, number, number];
+          const [g, f] = fills(d, own).map((v) => v / 100);
+          const group = over(toRgb(d), g);
+          for (const [what, c] of [['field', contrast(ink, over(group, f))], ['quiet words', contrast(over(group, 0.9), group)]] as const) if (c < 4.5) low.push(`${dark ? 'dark' : 'light'} ${what} on ${i} ${c.toFixed(2)}`);
+        });
         check('paper', p.paperInk, p.paper, 10);
         check('inset', p.paperInk, p.paper2, 8);
         check('accent on paper', p.accent, p.paper, 2.9);

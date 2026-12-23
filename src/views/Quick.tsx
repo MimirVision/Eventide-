@@ -2,6 +2,7 @@
 import type { ComponentChild } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { DAY_MS, type Day } from '../core/cal.ts';
+import { toHex } from '../core/color.ts';
 import { untilOn } from '../core/event.ts';
 import { distant, relativeDay, span } from '../core/locale.ts';
 import { parseQuick, type Parse } from '../core/nlp.ts';
@@ -168,7 +169,7 @@ export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: a
   const shown = useRef<ComponentChild>(null);
   if (!leaving || !shown.current) shown.current = (
     <form class="quick" ref={panel} aria-label="Add something" style={surface(tone.bg, tone.ink)} onSubmit={(e) => { e.preventDefault(); save(); }}>
-      <Tide bg={tone.bg} seed={3} width={820} down foam />
+      <Tide bg={toHex(tone.bg)} seed={3} width={820} down foam />
       <div class="qtext">
         <div class="mirror" ref={mirror} aria-hidden="true">{marks}</div>
         <textarea

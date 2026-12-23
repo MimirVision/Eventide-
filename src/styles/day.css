@@ -14,7 +14,7 @@
 .mod .inner { padding: 18px 20px 30px; }
 .mod .inner.m-schedule { padding-top: 10px; }
 .mod h2 { font-size: calc(23px * var(--head-size)); font-weight: calc(var(--head-weight) - 20); letter-spacing: -.02em; line-height: 30px; }
-.mod h2 small { font: 450 14px 'Familjen'; letter-spacing: 0; opacity: .85; margin-left: 4px; }
+.mod h2 small { font: 450 14px 'Familjen'; letter-spacing: 0; opacity: .88; margin-left: 4px; }
 .modhead { display: flex; align-items: center; gap: 6px; min-height: 36px; margin-bottom: 8px; }
 .modhead h2 { flex: 1; }
 .zoom { display: flex; margin: -4px 0; }
@@ -28,7 +28,7 @@
 .dbar > * { position: relative; }
 .strip7 { flex: 1; display: flex; justify-content: space-between; padding-left: 4px; }
 .strip7 button { flex: 1; height: 50px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
-.strip7 i { font-size: 11px; line-height: 12px; opacity: .85; }
+.strip7 i { font-size: 11px; line-height: 12px; opacity: .88; }
 .strip7 b { position: relative; font-size: 15px; font-weight: 560; line-height: 28px; min-width: 28px; text-align: center; border-radius: 50%; font-variant-numeric: tabular-nums; transition: background-color .3s, color .3s; }
 .strip7 .on b { background: var(--ink); color: var(--bg); }
 .strip7 .now:not(.on) b { box-shadow: inset 0 0 0 2px var(--today); }
@@ -40,7 +40,7 @@
 .htext h1 { font-size: calc(29px * var(--head-size)); white-space: nowrap; }
 .htext p { font-size: 16px; line-height: 21px; }
 .htext h1 + p { padding-top: 4px; }
-.hrel { opacity: .86; }
+.hrel { opacity: .88; }
 .hmoon { position: absolute; right: 22px; top: calc(var(--st) + 72px); }
 .hhol { padding: 12px 20px 0; font-weight: 600; font-size: 17px; }
 .hbrief { padding: 16px 28px 0 20px; font-size: 17.500px; line-height: 1.33; font-weight: 470; text-wrap: pretty; max-width: 520px; }
@@ -51,14 +51,14 @@
 
 .dayall { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 12px; }
 .dayall .chip { max-width: 100%; }
-.dayall em { opacity: .85; font-size: 13px; }
+.dayall em { opacity: .88; font-size: 13px; }
 .dcards { list-style: none; padding: 0; }
 .dcard { display: grid; grid-template-columns: var(--day-time) 6px minmax(0, 1fr); gap: 0 14px; width: calc(100% + 24px); margin: 0 -12px; padding: 5px 12px; border-radius: 18px; align-items: stretch; transition: background-color .2s; }
 .dcard:active { background: color-mix(in srgb, currentColor 9%, transparent); }
 .dtime { display: flex; flex-direction: column; justify-content: space-between; font-size: 14.500px; line-height: 20px; font-variant-numeric: tabular-nums; }
 .dtime time { white-space: nowrap; }
 .dtime time:first-child { font-weight: 600; }
-.dtime time + time { opacity: .82; }
+.dtime time + time { opacity: .88; }
 .dbarc { position: relative; border-radius: 4px; background: var(--c); box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 22%, transparent); overflow: hidden; }
 .dbarc u { position: absolute; left: 0; right: 0; top: 0; background: color-mix(in srgb, var(--ink) 55%, transparent); }
 .dbody b { display: block; font-size: 18.500px; font-weight: 610; line-height: 23px; letter-spacing: -.012em; overflow-wrap: break-word; }
@@ -82,11 +82,11 @@
 .tick.big { width: 24px; height: 24px; margin: 0; box-shadow: inset 0 0 0 2.500px var(--c), 0 0 0 1px color-mix(in srgb, currentColor 22%, transparent); }
 .tick.big::after { inset: -10px; }
 .tname { flex: 1; min-height: 44px; display: flex; align-items: center; gap: 8px; min-width: 0; font-weight: 520; }
-.tname em { font-size: 14px; opacity: .85; font-weight: 450; }
+.tname em { font-size: 14px; opacity: .88; font-weight: 450; }
 .todos .done .tname span { text-decoration: line-through; opacity: .7; }
 .addtodo { display: flex; align-items: center; gap: 15px; min-height: 48px; padding-left: 4px; }
 .addtodo input { flex: 1; min-width: 0; background: none; border: 0; outline: none; font-size: 17px; height: 44px; }
-.addtodo input::placeholder { color: currentColor; opacity: .82; }
+.addtodo input::placeholder { color: currentColor; opacity: .88; }
 .addtodo .chip { --ink: currentColor; }
 
 .wxsum { display: flex; align-items: center; gap: 12px; padding: 8px 0 2px; }
@@ -104,7 +104,7 @@
 .wxcur { stroke: currentColor; stroke-width: 1; opacity: .5; stroke-dasharray: 2 3; }
 .wxdot { fill: var(--ink); stroke: var(--bg); stroke-width: 2.500; }
 .wxtext { font-size: 15.500px; line-height: 1.35; padding-top: 6px; min-height: 48px; text-wrap: balance; }
-.fine { font-size: 13.500px; opacity: .85; padding-top: 6px; }
+.fine { font-size: 13.500px; opacity: .88; padding-top: 6px; }
 .plain button { display: flex; align-items: center; gap: 12px; min-height: 44px; width: 100%; font-size: 17px; }
 .plain b { font-weight: 600; }
 .plain span { opacity: .9; font-size: 15.500px; }
