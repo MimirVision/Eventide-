@@ -19,6 +19,8 @@ function Slim() {
   const ref = useRef<HTMLDivElement>(null);
   /** The view the app is scrolling to by itself; the ones it passes are not a choice. */
   const going = useRef<View | null>(null);
+  /** As in a Pager, snapping is for fingers. */
+  const snap = (on: boolean) => void (ref.current!.style.scrollSnapType = on ? '' : 'none');
   const send = (i: number) => ref.current!.scrollTo({ left: (going.current ? VIEWS.indexOf(going.current) : i) * ref.current!.clientWidth, behavior: calm.peek() ? 'auto' : 'smooth' });
   const rest = useRest(ref, {
     at: () => clamp(ref.current!.scrollLeft / ref.current!.clientWidth, 0, VIEWS.length - 1),
@@ -27,6 +29,7 @@ function Slim() {
       const v = VIEWS[i];
       if (going.current && going.current !== v) return send(i);
       going.current = null;
+      snap(true);
       if (v !== view.value) view.value = v;
     },
     send,
@@ -46,6 +49,7 @@ function Slim() {
     rest.stop();
     if (Math.abs(el.scrollLeft - x) > 2) {
       going.current = first.current || calm.value ? null : v;
+      snap(!going.current);
       el.scrollTo({ left: x, behavior: going.current ? 'smooth' : 'auto' });
     }
     first.current = false;
@@ -60,7 +64,7 @@ function Slim() {
   }, []);
   return (
     <>
-      <div class="pager" ref={ref} onScroll={read} onPointerDown={() => (going.current = null)}>
+      <div class="pager" ref={ref} onScroll={read} onPointerDown={() => ((going.current = null), snap(true))}>
         {/* Only the view on screen takes the keyboard and the screen reader. */}
         <div class="pane" inert={v !== 'year'}><YearView /></div>
         <div class="pane" inert={v !== 'month'}><MonthView /></div>

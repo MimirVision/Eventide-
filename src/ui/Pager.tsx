@@ -1,8 +1,8 @@
 /** An endless row (or column) of pages on native scrolling, with only the near ones in the page. */
 import type { ComponentChildren } from 'preact';
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useFrame, useRest, useSize } from './hooks.ts';
-import { calm } from './motion.ts';
+import { calm, clamp } from './motion.ts';
 
 interface Props {
   axis: 'x' | 'y';
@@ -23,29 +23,36 @@ interface Props {
   label?: string;
 }
 
+/** How far the stops reach to either side. They are laid out anew when it stands halfway to their end. */
+const REACH = 40;
+
 export function Pager({ axis, index, min, max, keep, onNear, onIndex, onAt, children, class: cls = '', label }: Props) {
   const [ref, size] = useSize<HTMLDivElement>();
+  /** The page the ones in the document are around, and the only one awake. */
   const [near, setNear] = useState(index);
+  /** The page nearest to where it stands. */
   const at = useRef(index);
   /** Where the app itself is scrolling to. Pages passed on such a trip are not a choice. */
   const going = useRef<number | null>(null);
+  const [trip, setTrip] = useState({ still: true, tries: 0 });
+  /** The stops are around this page. */
+  const [mid, setMid] = useState(index);
   const want = useRef(index);
   want.current = index;
   const X = axis === 'x';
   const len = X ? size.w : size.h;
   const pos = () => (X ? ref.current!.scrollLeft : ref.current!.scrollTop);
   const put = (page: number, smooth = false) => ref.current?.scrollTo({ [X ? 'left' : 'top']: (page - min) * len, behavior: smooth ? 'smooth' : 'instant' });
-  /** A page to be on at once, as soon as it is in the document. Until then a browser would stop at the nearest one that is. */
-  const jump = useRef<number | null>(null);
-  /** Sets off for a page. The middle of a long trip is skipped, or all of it where nothing should move. */
-  const travel = (page: number) => {
-    const still = calm.peek();
-    going.current = still ? null : page;
-    if (still || Math.abs(page - at.current) > 1) {
-      at.current = jump.current = still ? page : page - Math.sign(page - at.current);
-      setNear(at.current);
-    }
-    if (!still) requestAnimationFrame(() => put(page, true));
+  /** Snapping is for fingers. When something is laid out during a trip of the app's own, Safari would turn back to the stop it came from. */
+  const snap = (on: boolean) => void (ref.current!.style.scrollSnapType = on ? '' : 'none');
+  /** Sets off for a page. What comes of it is looked at when it stands still; after two tries it goes there without a movement. */
+  const travel = (page: number, tries = 0) => {
+    rest.stop();
+    snap(false);
+    going.current = page;
+    setNear(page);
+    if (Math.abs(page - mid) > REACH / 2) setMid(page);
+    setTrip({ still: calm.peek() || tries > 1, tries });
   };
 
   const rest = useRest(ref, {
@@ -53,28 +60,37 @@ export function Pager({ axis, index, min, max, keep, onNear, onIndex, onAt, chil
     len: () => len,
     arrive: (n) => {
       // Standing still where it was is not an arrival: the trip has not set off yet, or something cut it short.
-      if (going.current !== null && going.current !== n) return travel(going.current);
+      if (going.current !== null && going.current !== n && trip.tries < 5) return travel(going.current, trip.tries + 1);
       going.current = null;
+      snap(true);
+      at.current = n;
+      setNear(n);
       if (n !== want.current) onNear?.(n);
       onIndex(n);
+      // A trip to where it is, only to lay out the stops.
+      if (Math.abs(n - mid) > REACH / 2) travel(n, 2);
     },
-    send: (n) => (going.current === null ? put(n, !calm.peek()) : travel(going.current)),
+    send: (n) => (going.current === null ? travel(n) : travel(going.current, trip.tries + 1)),
   });
   const read = useFrame(() => {
     if (!len || !ref.current) return;
     const p = pos() / len + min;
     onAt?.(p);
-    const n = Math.round(p);
-    if (n !== at.current) {
-      at.current = n;
+    const n = (at.current = Math.round(p));
+    if (going.current === null && n !== near) {
       setNear(n);
-      if (going.current === null) onNear?.(n);
+      onNear?.(n);
     }
     rest.moved();
   });
   useEffect(() => {
     const el = ref.current!;
-    const taken = () => (going.current = null);
+    const taken = () => {
+      if (going.current === null) return;
+      going.current = null;
+      snap(true);
+      rest.moved();
+    };
     el.addEventListener('pointerdown', taken);
     return () => el.removeEventListener('pointerdown', taken);
   }, []);
@@ -82,7 +98,7 @@ export function Pager({ axis, index, min, max, keep, onNear, onIndex, onAt, chil
   // A wheel moves too little to reach the next page by itself, so one push of it, or one stroke on a trackpad, turns one page.
   const turn = useRef<(by: number) => void>(() => undefined);
   turn.current = (by) => {
-    const n = Math.min(max, Math.max(min, (going.current ?? at.current) + by));
+    const n = clamp((going.current ?? at.current) + by, min, max);
     if (n !== want.current) onNear?.(n);
   };
   // Something else asks for the next page, or the one before.
@@ -133,26 +149,44 @@ export function Pager({ axis, index, min, max, keep, onNear, onIndex, onAt, chil
     if (!len) return;
     at.current = going.current ?? at.current;
     going.current = null;
+    snap(true);
     setNear(at.current);
     put(at.current);
   }, [len, min]);
   useLayoutEffect(() => {
-    if (!len || index === (going.current ?? at.current)) return;
-    rest.stop();
-    travel(index);
+    const to = clamp(index, min, max);
+    if (len && to !== (going.current ?? at.current)) travel(to);
   }, [index]);
+  // The pages it goes to are in the document now.
   useLayoutEffect(() => {
-    if (jump.current !== near) return;
-    jump.current = null;
-    put(near);
-  }, [near]);
+    const to = going.current;
+    if (!len || to === null) return;
+    // The middle of a long trip is skipped, or all of it where nothing should move.
+    if (trip.still || Math.abs(to - at.current) > 1) put((at.current = trip.still ? to : to - Math.sign(to - at.current)));
+    if (trip.still) return rest.moved();
+    const id = requestAnimationFrame(() => {
+      put(to, true);
+      rest.moved(500);
+    });
+    return () => cancelAnimationFrame(id);
+  }, [trip]);
 
+  /**
+   * Where it can come to rest. These are not the pages themselves: those come and go on the way, and each time a browser would
+   * look anew for the one to rest on. In Safari that could end in pages running past without an end.
+   */
+  const stops = useMemo(() => {
+    const list: number[] = [];
+    if (len) for (let i = Math.max(min, mid - REACH); i <= Math.min(max, mid + REACH); i++) list.push(i);
+    return list.map((i) => <i key={i} class="stop" style={`${X ? 'left' : 'top'}:${(i - min) * len}px;${X ? 'width' : 'height'}:${len}px`} />);
+  }, [mid, len, min, max]);
   const pages: number[] = [];
   for (let i = Math.max(min, near - 1); i <= Math.min(max, near + 1); i++) pages.push(i);
   if (typeof keep === 'number' && !pages.includes(keep)) pages.push(keep);
   return (
     <div class={`pages ${X ? 'px' : 'py'} ${cls}`} ref={ref} onScroll={read} aria-label={label}>
       <div style={`${X ? 'width' : 'height'}:${(max - min + 1) * len}px;${X ? 'height' : 'width'}:100%;position:relative`}>
+        <div aria-hidden="true">{stops}</div>
         {len > 0 &&
           pages.map((i) => (
             <div key={i} class="page" inert={i !== near} style={`${X ? 'left' : 'top'}:${(i - min) * len}px;width:${size.w}px;height:${size.h}px`}>

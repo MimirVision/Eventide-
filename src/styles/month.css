@@ -3,7 +3,8 @@
 .pages.px { overflow: auto hidden; scroll-snap-type: x mandatory; overscroll-behavior: contain; }
 /* Sideways, a finger on a month or a year turns to the next view. */
 .pages.py { overflow: hidden auto; scroll-snap-type: y mandatory; overscroll-behavior: auto contain; }
-.page { position: absolute; scroll-snap-align: start; scroll-snap-stop: always; }
+.page { position: absolute; }
+.stop { position: absolute; top: 0; left: 0; width: 1px; height: 1px; scroll-snap-align: start; scroll-snap-stop: always; pointer-events: none; }
 
 .month, .year, .week { position: absolute; inset: 0; background: linear-gradient(var(--sky-a), var(--sky-b) 340px); color: var(--ink); overflow: clip; }
 .tools { position: absolute; top: calc(var(--st) + 60px); left: 0; right: 0; height: 36px; display: flex; align-items: center; gap: 10px; padding-right: 16px; z-index: 6; }

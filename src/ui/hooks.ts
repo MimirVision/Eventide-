@@ -41,7 +41,7 @@ export function watchSafeArea(): void {
  * rest of the way. Call what this returns whenever the scroller moves.
  * `at`: where it stands, counted in pages. `len`: the length of a page in px.
  */
-export function useRest(ref: { current: HTMLElement | null }, o: { at(): number; len(): number; arrive(page: number): void; send(page: number): void }): { moved(): void; stop(): void } {
+export function useRest(ref: { current: HTMLElement | null }, o: { at(): number; len(): number; arrive(page: number): void; send(page: number): void }): { moved(within?: number): void; stop(): void } {
   const to = useRef(o);
   to.current = o;
   const timer = useRef(0);
@@ -59,7 +59,7 @@ export function useRest(ref: { current: HTMLElement | null }, o: { at(): number;
   }, []);
   return useRef({
     stop: () => clearTimeout(timer.current),
-    moved: () => {
+    moved: (within = 80) => {
       clearTimeout(timer.current);
       let last = to.current.at();
       let still = 0;
@@ -83,7 +83,7 @@ export function useRest(ref: { current: HTMLElement | null }, o: { at(): number;
         else if (still > 12) still = 2;
         timer.current = window.setTimeout(look, 80);
       };
-      timer.current = window.setTimeout(look, 80);
+      timer.current = window.setTimeout(look, within);
     },
   }).current;
 }
