@@ -367,12 +367,17 @@ const settle = (changes: Change[], from: string): Change[] =>
   // An event that changed calendars needs an address inside the new one.
   changes.map((c) => (c.calId === from || c.ics === null ? c : { ...c, href: outbox.collection(c.calId) + c.href.slice(c.href.lastIndexOf('/') + 1) }));
 
+/** The ways back from the last changes, for the keyboard. */
+const past: { cals: string[]; undo: () => void }[] = [];
+
 /** Applies edits, hands them to storage and sync, and returns the way back. */
 function enact(changes: Change[]): () => void {
   const before = store.apply(changes);
   outbox.push(changes, before);
   const after = new Map(changes.map((c) => [resKey(c.calId, c.href), c.ics]));
-  return () => {
+  const undo = () => {
+    const i = past.findIndex((x) => x.undo === undo);
+    if (i >= 0) past.splice(i, 1);
     // If someone else changed it in the meantime, only our part is taken back.
     const back = before.map((u) => {
       const key = resKey(u.calId, u.href);
@@ -382,6 +387,19 @@ function enact(changes: Change[]): () => void {
     });
     outbox.push(back, store.apply(back));
   };
+  past.push({ cals: changes.map((c) => c.calId), undo });
+  if (past.length > 30) past.shift();
+  return undo;
+}
+
+/** Takes back the last change that is still there to take back. */
+export function undoLast(): void {
+  // What was done in calendars that have since gone, as after signing in or out, is not coming back.
+  while (past.length && !past[past.length - 1].cals.every((id) => store.calendar(id))) past.pop();
+  const last = past[past.length - 1];
+  if (!last) return say('Nothing to undo');
+  last.undo();
+  say('Undone');
 }
 
 export function commit(changes: Change[], text: string, at?: { day: Day; title?: string }): void {

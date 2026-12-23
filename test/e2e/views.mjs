@@ -257,6 +257,57 @@ part('carrying an event across a view', async ({ page, f, check }) => {
   check('a hold without moving still opens the menu', (await page.locator('.layer').count()) === 0);
 });
 
+part('carrying an event to another week', async ({ page, f, check }) => {
+  await page.keyboard.press('w');
+  await sleep(1300);
+  const week = () => page.locator('.week .head-title').innerText().then((t) => Number(/Week (\d+)/.exec(t)?.[1]));
+  const lunch = (rest = '') => page.locator(`.week .page:not([inert]) ${rest} .blk`, { hasText: 'Lunch' }).first();
+  const a = await middle(lunch('[data-day="20809"]'));
+  // Resting where it was picked up turns nothing, however long.
+  await f.drag(a, [a[0] + 20, a[1]], { hold: 480, ms: 100, rest: 900, lift: false });
+  check('it stays in its week while it is only moved about', (await week()) === 52);
+  const go = async (x, y, steps = 12) => {
+    for (let i = 1; i <= steps; i++) {
+      await f.send('touchMove', [[a[0] + 20 + ((x - a[0] - 20) * i) / steps, a[1] + ((y - a[1]) * i) / steps]]);
+      await sleep(14);
+    }
+  };
+  await go(388, a[1]);
+  check('held at the side, the next week comes', await until(async () => (await week()) === 53, 2500), String(await week()));
+  check('and the one after it', await until(async () => (await week()) === 1, 2500), String(await week()));
+  // Longer than any page stays by itself: the finger still has to be heard.
+  check('and one more', await until(async () => (await week()) === 2, 2500), String(await week()));
+  await f.send('touchMove', [[300, a[1]]]);
+  await sleep(1000);
+  check('away from the side it stops', (await week()) <= 3, String(await week()));
+  const cols = page.locator('.week .page:not([inert]) .hcol');
+  const [x] = await middle(cols.nth(2));
+  await f.send('touchMove', [[x, a[1]]]);
+  await sleep(120);
+  const day = Number(await cols.nth(2).getAttribute('data-day'));
+  await f.send('touchEnd', []);
+  check('it lands on the day of that week', (await until(async () => (await lunch(`[data-day="${day}"]`).count()) === 1)) && /Lunch with Maya moved to Wednesday/.test(await says(page)), `${day - 20809} ${await says(page)}`);
+  check('nothing is left of the way there', (await page.locator('.ghost, .blk.hover, .drop, .lifted').count()) === 0 && (await page.locator('.week .page').count()) === 3, String(await page.locator('.week .page').count()));
+  await page.locator('.toast button').click();
+  await page.keyboard.press('t');
+  await sleep(1300);
+  check('undo puts it back', await until(async () => (await lunch('[data-day="20809"]').count()) === 1));
+
+  await page.keyboard.press('m');
+  await sleep(1300);
+  const row = await middle(page.locator('.panel [data-occ]', { hasText: 'Lunch' }).first());
+  await f.drag(row, [389, 420], { hold: 480, ms: 220, steps: 14, lift: false });
+  const month = () => page.locator('.month .head-title').innerText();
+  check('the month turns the same way', await until(async () => /January/.test(await month()), 2500), await month());
+  const cell = page.locator('.month .page:not([inert]) [data-day="20839"]');
+  await f.send('touchMove', [await middle(cell)]);
+  await sleep(700);
+  await f.send('touchMove', [await middle(cell)]);
+  await sleep(100);
+  await f.send('touchEnd', []);
+  check('and takes the event', await until(async () => /Lunch with Maya moved to Thursday 21 Jan/.test(await says(page))), await says(page));
+});
+
 part('holding an empty day', async ({ page, f, check }) => {
   const box = await page.locator('.timeline [data-day="20811"]').boundingBox();
   await f.hold([40, box.y + 45]);
@@ -458,9 +509,17 @@ part('keys', async ({ page, check }) => {
   check('n: new', await until(async () => (await page.getByLabel('Describe it').count()) === 1));
   await page.keyboard.type('dyw');
   check('letters typed in a field are only text', (await page.getByLabel('Describe it').inputValue()) === 'dyw');
-  await page.getByLabel('Describe it').fill('Swimming in Work friday 17:00');
+  await page.getByLabel('Describe it').fill('Violin in Work friday 17:00');
   const chips = () => page.locator('.quick .qchips').innerText().then((t) => t.replace(/\s+/g, ' '));
   check('a sentence sets the calendar, the day and the time', await until(async () => /Fri 25 Dec 17:00 – 18:00 Work/.test(await chips())), await chips());
+  await page.keyboard.press('Enter');
+  await until(async () => !(await page.locator('.layer').count()));
+  const there = () => page.locator('.week .page:not([inert]) [data-occ]', { hasText: 'Violin' }).count();
+  check('it is added', await until(async () => (await there()) === 1));
+  await page.keyboard.press('Control+z');
+  check('Ctrl+Z takes it back', (await until(async () => !(await there()))) && /Undone/.test(await says(page)), await says(page));
+  await page.keyboard.press('Meta+z');
+  check('and then there is nothing left to take back', await until(async () => /Nothing to undo/.test(await says(page))), await says(page));
 });
 
 part('less motion', async ({ page, f, check }) => {

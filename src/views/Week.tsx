@@ -17,7 +17,7 @@ import { Icon, WxIcon } from '../ui/Icon.tsx';
 import { Pager } from '../ui/Pager.tsx';
 import { Swell } from '../ui/swell.ts';
 import { dayBg, dayBlock, dayInk, fahrenheit, focus, forecast, goTo, names, nowMin, openDay, push, set, settings, splash, store, tintChrome, today, view, weekStart } from '../state.ts';
-import { carried, dropDay, holdEvents } from './drop.ts';
+import { carried, carriedFrom, dropDay, holdEvents } from './drop.ts';
 import { colorOf, firstLines, rowsFor } from './rows.ts';
 import { HourGrid, hourPx, hourRange } from './HourGrid.tsx';
 import { sky, skyVars, Stars } from './Sky.tsx';
@@ -36,6 +36,7 @@ export function WeekView() {
   const base = weekOf(today.value);
   const n = names.value;
   const cards = settings.value.week === 'cards';
+  const from = carriedFrom.value;
   useEffect(() => {
     away.week.value = Math.sign(index - base);
   }, [index, base]);
@@ -63,7 +64,7 @@ export function WeekView() {
         <Seg small label="Week layout" value={settings.value.week} options={[['hours', 'Hours'], ['cards', 'Cards']]} onChange={(v) => set({ week: v })} />
       </div>
       <div class="week-pages">
-        <Pager axis="x" index={index} min={base - 1500} max={base + 1500} onNear={near} onIndex={() => undefined} label="Weeks">
+        <Pager axis="x" index={index} min={base - 1500} max={base + 1500} keep={from === null ? null : weekOf(from)} onNear={near} onIndex={() => undefined} label="Weeks">
           {(i, size) => (cards ? <Cards first={firstOf(i)} /> : <Hours first={firstOf(i)} w={size.w} h={size.h} />)}
         </Pager>
       </div>

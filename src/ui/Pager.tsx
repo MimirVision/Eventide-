@@ -10,6 +10,8 @@ interface Props {
   index: number;
   min: number;
   max: number;
+  /** A page that stays in the document however far away it is: a finger is still holding on to something from it. */
+  keep?: number | null;
   /** Fires as soon as another page is nearest. */
   onNear?: (i: number) => void;
   /** Fires once movement has stopped. */
@@ -21,7 +23,7 @@ interface Props {
   label?: string;
 }
 
-export function Pager({ axis, index, min, max, onNear, onIndex, onAt, children, class: cls = '', label }: Props) {
+export function Pager({ axis, index, min, max, keep, onNear, onIndex, onAt, children, class: cls = '', label }: Props) {
   const [ref, size] = useSize<HTMLDivElement>();
   const [near, setNear] = useState(index);
   const at = useRef(index);
@@ -71,6 +73,13 @@ export function Pager({ axis, index, min, max, onNear, onIndex, onAt, children, 
     const n = Math.min(max, Math.max(min, (going.current ?? at.current) + by));
     if (n !== want.current) onNear?.(n);
   };
+  // Something else asks for the next page, or the one before.
+  useEffect(() => {
+    const el = ref.current!;
+    const asked = (e: Event) => turn.current((e as CustomEvent<number>).detail);
+    el.addEventListener('turn', asked);
+    return () => el.removeEventListener('turn', asked);
+  }, []);
   useEffect(() => {
     const el = ref.current!;
     let sum = 0;
@@ -138,6 +147,7 @@ export function Pager({ axis, index, min, max, onNear, onIndex, onAt, children, 
 
   const pages: number[] = [];
   for (let i = Math.max(min, near - 1); i <= Math.min(max, near + 1); i++) pages.push(i);
+  if (typeof keep === 'number' && !pages.includes(keep)) pages.push(keep);
   return (
     <div class={`pages ${X ? 'px' : 'py'} ${cls}`} ref={ref} onScroll={read} aria-label={label}>
       <div style={`${X ? 'width' : 'height'}:${(max - min + 1) * len}px;${X ? 'height' : 'width'}:100%;position:relative`}>

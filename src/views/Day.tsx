@@ -21,7 +21,7 @@ import { onPull } from '../ui/pull.ts';
 import { surface } from '../ui/tone.ts';
 import { depthOf, forecast, goTo, holidayCountry, names, now, nowMin, openedDay, palette, place, push, set, settings, store, tintChrome, today, view, weekStart, zone, type ModuleId, type OpenDay } from '../state.ts';
 import { backOf, Birthdays, birthdaysNear, LookingBack, Todos, Weather } from './DayModules.tsx';
-import { carried, dropDay, holdEvents } from './drop.ts';
+import { carried, carriedFrom, dropDay, holdEvents } from './drop.ts';
 import { HOUR, HourGrid, hourPx, hourRange } from './HourGrid.tsx';
 import { colorOf, nextUp, rowsFor, whereOf } from './rows.ts';
 
@@ -122,7 +122,7 @@ function DayRoom({ open, leaving, gone }: { open: OpenDay; leaving: boolean; gon
 
   return (
     <div class="dayroom" ref={root} role="dialog" aria-label={n.full(day)} style={`--bg:${toHex(tones[tones.length - 1].bg)}`}>
-      <Pager axis="x" index={day} min={t - REACH} max={t + REACH} onNear={setDay} onIndex={change} label="Days">
+      <Pager axis="x" index={day} min={t - REACH} max={t + REACH} keep={carriedFrom.value} onNear={setDay} onIndex={change} label="Days">
         {(d) => <DayPage key={d} d={d} w={size.w} onBar={d === day ? setBar : undefined} />}
       </Pager>
       <div class={`dbar${bar.solid ? ' solid' : ''}${bar.sharp ? ' sharp' : ''}`} style={surface(tone.bg, tone.ink)}>
@@ -309,7 +309,7 @@ function Schedule({ d }: { d: Day }) {
       )}
       {hours ? (
         <div class="dhours nopull">
-          <HourGrid days={[d]} px={px} range={hourRange([d])} gutter={44} />
+          <HourGrid days={[d]} px={px} range={hourRange([d])} gutter={44} end={16} />
         </div>
       ) : (
         <Cards d={d} />

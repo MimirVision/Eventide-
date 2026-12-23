@@ -21,7 +21,7 @@ import { Swell } from '../ui/swell.ts';
 import { toHex } from '../core/color.ts';
 import { canEdit, dayBg, dayInk, fahrenheit, focus, forecast, names, openDay, openedDay, push, set, settings, show, splash, store, tintChrome, today, view, weekStart } from '../state.ts';
 import { eventMenu } from './actions.ts';
-import { carried, carry, dropDay, holdEvents, type Trip } from './drop.ts';
+import { carried, carriedFrom, carry, dropDay, holdEvents, type Trip } from './drop.ts';
 import { colorOf, firstLines, foremost, inLines, isBar, rowsFor, type Row } from './rows.ts';
 import { sky, skyVars, Stars } from './Sky.tsx';
 
@@ -73,6 +73,7 @@ export function MonthView({ bare = false }: { bare?: boolean }) {
   const detail = bare || settings.value.month === 'detail';
   const n = names.value;
   const { y } = fromDay(picked);
+  const from = carriedFrom.value;
   const wrap = useRef<HTMLDivElement>(null);
   const gut = settings.value.weekNumbers ? (bare ? 30 : 15) : 0;
   const pick = (d: Day) => {
@@ -162,14 +163,14 @@ export function MonthView({ bare = false }: { bare?: boolean }) {
         ))}
       </div>
       <div class="month-pages" ref={wrap}>
-        <Pager axis="y" index={index} min={base - RANGE} max={base + RANGE} onNear={(i) => pick(dayInMonth(i, focus.peek()))} onIndex={() => undefined} onAt={(p) => {
+        <Pager axis="y" index={index} min={base - RANGE} max={base + RANGE} keep={from === null ? null : monthIndex(from)} onNear={(i) => pick(dayInMonth(i, focus.peek()))} onIndex={() => undefined} onAt={(p) => {
           at = p - base;
           for (const x of wrap.current!.querySelectorAll<HTMLElement>('.tail')) x.style.setProperty('--at', at.toFixed(3));
         }} label="Months">
           {(i, size) => <Sea key={i} index={i} rel={i - base} w={size.w} h={size.h} gut={gut} picked={picked} detail={detail} bare={bare} />}
         </Pager>
       </div>
-      {!detail && <Panel d={picked} />}
+      {!detail && <Panel d={from ?? picked} />}
     </div>
   );
 }

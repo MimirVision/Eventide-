@@ -123,6 +123,8 @@ export function onHold<T>(el: HTMLElement, o: HoldOptions<T>): () => void {
   el.addEventListener('click', click, true);
   el.addEventListener('contextmenu', context);
   return () => {
+    // Whatever it was picked up from is going, as when the phone is turned.
+    if (dragging) o.drag!.cancel();
     reset();
     el.removeEventListener('pointerdown', down);
     el.removeEventListener('touchmove', touch);

@@ -4,7 +4,7 @@ import { calm, clamp, sideways, wide } from './ui/motion.ts';
 import { Add, Dock, dockAt, VIEWS } from './ui/Dock.tsx';
 import { Ghost, Menu, Toast } from './ui/Float.tsx';
 import { useFrame, useRest } from './ui/hooks.ts';
-import { focus, goTo, layers, menu, openedDay, pop, push, show, today, view, type View } from './state.ts';
+import { focus, goTo, layers, menu, openedDay, pop, push, show, today, undoLast, view, type View } from './state.ts';
 import { DayLayer } from './views/Day.tsx';
 import { Layers } from './views/Layers.tsx';
 import { MonthView } from './views/Month.tsx';
@@ -111,14 +111,16 @@ function Broad() {
 const typing = (e: KeyboardEvent) => (e.target as Element | null)?.matches?.('input, textarea, select, [contenteditable]');
 
 function keys(e: KeyboardEvent): void {
+  if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'z' && !typing(e) && !layers.value.some((l) => !l.leaving)) {
+    e.preventDefault();
+    menu.value = null;
+    return undoLast();
+  }
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === 'Escape') {
     if (menu.value) menu.value = null;
-    else if (layers.value.some((l) => !l.leaving)) {
-      const top = layers.value.filter((l) => !l.leaving).pop()!;
-      if (top.kind === 'scope') top.pick(null);
-      pop();
-    } else openedDay.value = null;
+    else if (layers.value.some((l) => !l.leaving)) pop();
+    else openedDay.value = null;
     return;
   }
   if (typing(e) || layers.value.some((l) => !l.leaving) || menu.value) return;

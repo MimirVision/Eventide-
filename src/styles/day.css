@@ -67,7 +67,6 @@
 .leave { display: flex; align-items: center; gap: 9px; font-size: 15px; font-weight: 520; padding: 8px 0 4px calc(var(--day-time) + 14px); }
 .empty { display: flex; align-items: center; gap: 10px; min-height: 56px; font-size: 16px; }
 .dhours { margin: 0 -20px; }
-.dhours .hgrid { padding-right: 16px; }
 .dhours .hcol { background: repeating-linear-gradient(color-mix(in srgb, currentColor 17%, transparent) 0 1px, transparent 1px var(--px)); }
 .dhours .hlabels span { font-size: 13px; }
 

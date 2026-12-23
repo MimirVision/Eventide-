@@ -27,6 +27,7 @@
 /* Only whole lines of a title, with room left for the time below it. */
 .blk b { position: sticky; top: var(--stick, 12px); flex: none; max-height: round(down, 100%, 1lh); font-weight: 600; font-size: 15px; line-height: 18px; overflow: hidden; }
 .blk b:has(+ span) { max-height: round(down, 100% - 18px, 1lh); }
+.blk em + b { max-height: max(1lh, round(down, 100% - 1.500em, 1lh)); }
 .blk b + span { position: sticky; top: calc(var(--stick, 12px) + 18px); }
 .blk span { display: block; font-size: 13.500px; opacity: .88; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .blk em { font-size: 12px; font-weight: 540; font-variant-numeric: tabular-nums; }

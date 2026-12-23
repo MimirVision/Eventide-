@@ -6,7 +6,7 @@ import { signal } from '@preact/signals';
 import type { Day } from '../core/cal.ts';
 import { plainTitle } from '../core/store.ts';
 import type { Occ } from '../core/types.ts';
-import { clamp } from '../ui/motion.ts';
+import { clamp, mouse } from '../ui/motion.ts';
 import { onHold, type Point } from '../ui/press.ts';
 import { canEdit, moveOcc, store } from '../state.ts';
 import { eventMenu } from './actions.ts';
@@ -85,9 +85,26 @@ export function carry(occ: Occ, day: Day, p: Point, home?: { grid: Element; grab
   let scroller: HTMLElement | null = null;
   let raf = 0;
   const nudge = nudger(p.y);
+  // Held at the side of a week, a month or a day, the page turns, and goes on doing so. As above, not where it was picked up.
+  let [left, right] = [p.x, p.x];
+  let side: { pages: Element; by: number } | null = null;
+  let since = 0;
+  let turning = 0;
+  const lean = (under: Element | undefined) => {
+    const pages = under?.closest('.pages');
+    const r = pages?.getBoundingClientRect();
+    left = Math.min(left, last.x);
+    right = Math.max(right, last.x);
+    const near = mouse.peek() ? 26 : 18;
+    const by = !r ? 0 : last.x < r.left + near && last.x < right - 8 ? -1 : last.x > r.right - near && last.x > left + 8 ? 1 : 0;
+    if (by !== (side?.by ?? 0)) since = performance.now();
+    side = by ? { pages: pages!, by } : null;
+  };
   const aim = () => {
+    const under = document.elementsFromPoint(last.x, last.y);
+    lean(under[0]);
     // Whatever floats above a day does not hide it.
-    let cell = document.elementsFromPoint(last.x, last.y).map((e) => e.closest<HTMLElement>('[data-day]')).find((e) => e && !e.closest('[inert]'));
+    let cell = under.map((e) => e.closest<HTMLElement>('[data-day]')).find((e) => e && !e.closest('[inert]'));
     if (home && cell?.contains(home.grid)) cell = undefined;
     const grid = cell ? cell.closest('.hgrid') : home?.grid;
     const at = len !== null && grid ? grids.get(grid)?.(last) : undefined;
@@ -106,7 +123,13 @@ export function carry(occ: Occ, day: Day, p: Point, home?: { grid: Element; grab
     scroller = (grid ?? cell)?.closest<HTMLElement>('.scroller, .vscroll, .dscroll') ?? null;
   };
   const tick = () => {
-    if (nudge(scroller, last.y)) aim();
+    const t = performance.now();
+    if (side && t - since > 650) {
+      side.pages.dispatchEvent(new CustomEvent('turn', { detail: side.by }));
+      since = t + 250;
+      turning = t + 900;
+    }
+    if (nudge(scroller, last.y) || t < turning) aim();
     raf = requestAnimationFrame(tick);
   };
   const stop = () => {
