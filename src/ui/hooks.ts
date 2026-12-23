@@ -52,17 +52,28 @@ export function outOfView(el: HTMLElement, what: Element | DOMRect, above: numbe
  * Tells where a scroller made of pages has come to rest. A browser stops them exactly, so one that stands
  * between two pages is either under a finger or was interrupted, as by the focus moving on. Those are sent the
  * rest of the way. Call what this returns whenever the scroller moves.
- * `at`: where it stands, counted in pages. `len`: the length of a page in px.
+ * `at`: where it stands, counted in pages. `len`: the length of a page in px. `offer`: leaves only the stops from one page to another.
  */
-export function useRest(ref: { current: HTMLElement | null }, o: { at(): number; len(): number; arrive(page: number): void; send(page: number): void }): { moved(within?: number): void; stop(): void } {
+export function useRest(
+  ref: { current: HTMLElement | null },
+  o: { at(): number; len(): number; offer(page: number): void; arrive(page: number): void; send(page: number): void },
+): { moved(within?: number): void; stop(): void; snap(on: boolean, page?: number): void } {
   const to = useRef(o);
   to.current = o;
   const timer = useRef(0);
   const touched = useRef(false);
   const sent = useRef(false);
+  /**
+   * One flick turns one page. The stops say so too, but Chrome lets a quick flick run on for a moment before it looks for one, and by
+   * then it may be past the next. With none beyond that to make for, it turns back. Other browsers look as soon as the finger leaves.
+   */
+  const offer = useRef((at: number) => void (/Chrome\//.test(navigator.userAgent) && to.current.offer(Math.round(at)))).current;
   useEffect(() => {
     const el = ref.current!;
-    const touch = (e: TouchEvent) => (touched.current = e.touches.length > 0);
+    const touch = (e: TouchEvent) => {
+      if (e.type === 'touchstart' && !touched.current) offer(to.current.at());
+      touched.current = e.touches.length > 0;
+    };
     const kinds = ['touchstart', 'touchend', 'touchcancel'] as const;
     for (const k of kinds) el.addEventListener(k, touch, { passive: true });
     return () => {
@@ -71,6 +82,11 @@ export function useRest(ref: { current: HTMLElement | null }, o: { at(): number;
     };
   }, []);
   return useRef({
+    /** Snapping is for fingers. When something is laid out during a trip of the app's own, Safari would turn back to the stop it came from. */
+    snap: (on: boolean, page = to.current.at()) => {
+      if (on) offer(page);
+      ref.current!.style.scrollSnapType = on ? '' : 'none';
+    },
     stop: () => clearTimeout(timer.current),
     moved: (within = 80) => {
       clearTimeout(timer.current);
@@ -84,6 +100,7 @@ export function useRest(ref: { current: HTMLElement | null }, o: { at(): number;
         // A page of a broken width never lines up to the pixel: after one attempt, close is good enough.
         if (off * to.current.len() < 1.5 || (off < 0.02 && sent.current)) {
           sent.current = false;
+          offer(page);
           return to.current.arrive(page);
         }
         still = touched.current || Math.abs(at - last) > 0.001 ? 0 : still + 1;

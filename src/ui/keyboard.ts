@@ -29,6 +29,9 @@ export function handTo(find: () => HTMLElement | null | undefined, tries = 40): 
   else if (tries) requestAnimationFrame(() => handTo(find, tries - 1));
 }
 
+/** Enter as an answer, and not the one that settles a word of Japanese or Chinese, which Safari only tells by its number. */
+export const entered = (e: KeyboardEvent): boolean => e.key === 'Enter' && !e.isComposing && e.keyCode !== 229;
+
 /** ↓ and ↑ go from the field of a sheet through the rows below it, and back. */
 export const through = (rows: string) => (e: KeyboardEvent): void => {
   const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];

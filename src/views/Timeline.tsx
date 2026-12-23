@@ -45,13 +45,14 @@ function bandHeight(d: Day): number {
 /** Fuller days make higher waves. */
 const crestOf = (d: Day) => 5 + store.load(d) * 14;
 
-/** Lane for each multi-day event, so its ribbon stays straight across days. */
+/** Lane for each multi-day event among those that are shown, so its ribbon stays straight across days. */
 const lanes = new Map<string, number>();
-let lanesAt = -1;
+let lanesOf: unknown[] = [];
 function laneOf(o: Occ): number {
-  if (lanesAt !== store.version.peek()) {
+  const as = [store.version.peek(), store.hidden.peek()];
+  if (as.some((x, i) => x !== lanesOf[i])) {
     lanes.clear();
-    lanesAt = store.version.peek();
+    lanesOf = as;
   }
   const hit = lanes.get(o.id);
   if (hit !== undefined) return hit;

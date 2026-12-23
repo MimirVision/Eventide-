@@ -30,6 +30,17 @@ async function fingers(page) {
     if (rest) await sleep(rest);
     if (lift) await send('touchEnd', []);
   };
+  /** Quick, and at its own pace however busy the page is: nothing here waits for an answer. */
+  const flick = async (from, to, ms = 56) => {
+    const start = performance.now();
+    const sent = [send('touchStart', [from])];
+    const n = Math.round(ms / 8);
+    for (let i = 1; i <= n; i++) {
+      while (performance.now() - start < i * 8) await new Promise(setImmediate);
+      sent.push(send('touchMove', [[from[0] + ((to[0] - from[0]) * i) / n, from[1] + ((to[1] - from[1]) * i) / n]]));
+    }
+    await Promise.all([...sent, send('touchEnd', [])]);
+  };
   const pinch = async ([x, y], a, b, { steps = 12, up = true } = {}) => {
     await send('touchStart', [[x, y - a / 2]]);
     await send('touchStart', [[x, y - a / 2], [x, y + a / 2]]);
@@ -45,7 +56,7 @@ async function fingers(page) {
     await sleep(ms);
     await send('touchEnd', []);
   };
-  return { send, drag, pinch, hold };
+  return { send, drag, flick, pinch, hold };
 }
 const middle = async (loc) => {
   const b = await loc.boundingBox();
@@ -107,6 +118,27 @@ part('a month and a year aside', async ({ page, f, check }) => {
   await sleep(500);
   await f.drag([330, 420], [60, 424]);
   check('and on to the days', await until(async () => (await dock(page)) === 'Days'), await dock(page));
+});
+
+part('quick flicks in a row', async ({ page, f, check }) => {
+  for (const [key, name, pages, from, to] of [
+    ['w', 'week', '.week .pages', [300, 420], [90, 424]],
+    ['m', 'month', '.month .pages', [200, 480], [200, 250]],
+    ['y', 'year', '.year .pages', [200, 480], [200, 250]],
+    ['d', 'day', '.dayroom .pages', [300, 420], [90, 424]],
+  ]) {
+    await page.keyboard.press(key);
+    await page.locator(pages).waitFor();
+    await sleep(900);
+    const at = () => page.locator(pages).evaluate((e) => Math.round(e.scrollLeft / e.clientWidth + e.scrollTop / e.clientHeight));
+    const seen = [await at()];
+    for (const way of [1, 1, 1, -1, -1, -1]) {
+      await (way > 0 ? f.flick(from, to) : f.flick(to, from));
+      await sleep(620);
+      seen.push(await at());
+    }
+    check(`each turns one ${name}`, seen.every((x, i) => !i || x - seen[i - 1] === (i < 4 ? 1 : -1)), seen.map((x) => x - seen[0]).join(' '));
+  }
 });
 
 part('the views agree on the day', async ({ page, f, check }) => {
@@ -922,6 +954,33 @@ part('the keyboard alone', async ({ page, check }) => {
   check('“Show more” goes on where the list ended', await until(async () => (await row()) === 30), await row());
 }, COMPUTER);
 
+part('two trips at the same time', async ({ page, check }) => {
+  const lanes = () =>
+    page.evaluate(() => {
+      const all = [...document.querySelectorAll('.timeline [data-day="20815"] .ribbon')].map((x) => `${getComputedStyle(x).getPropertyValue('--c')} ${Math.round(x.getBoundingClientRect().left)}`);
+      return { n: all.length, at: all.map((x) => Number(x.split(' ')[1])).sort((a, b) => a - b).join() };
+    });
+  const flip = async () => {
+    await page.locator('.timeline button[aria-label="Calendars and settings"]').click();
+    await page.getByLabel('Show Home', { exact: true }).evaluate((e) => e.click());
+    await page.keyboard.press('Escape');
+    await page.locator('.sheet').waitFor({ state: 'detached' });
+  };
+  await page.locator('.dock .add').click();
+  await page.getByLabel('Describe it').fill('Conference 27 dec – 29 dec');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.locator('.quick').waitFor({ state: 'detached' });
+  await page.evaluate(() => (document.querySelector('.timeline .scroller').scrollTop += 560));
+  await page.locator('.timeline [data-day="20815"] .ribbon').first().waitFor({ state: 'attached' });
+  const both = await lanes();
+  check('lie side by side', both.n === 2 && new Set(both.at.split(',')).size === 2, JSON.stringify(both));
+  await flip();
+  const one = await lanes();
+  check('one of them alone takes the first lane', one.n === 1 && one.at === both.at.split(',')[0], JSON.stringify(one));
+  await flip();
+  check('and moves over again for the other', (await lanes()).at === both.at, JSON.stringify(await lanes()));
+});
+
 part('behind a day', async ({ page, check }) => {
   await page.keyboard.press('d');
   await sleep(1200);
@@ -1183,9 +1242,9 @@ part('turning the phone', async ({ page, f, check }) => {
   await week.waitFor();
   await sleep(500);
   check('on its side there is the week, edge to edge', (await week.boundingBox()).width === 844 && (await page.locator('.dock').count()) === 0);
-  await f.drag([600, 250], [250, 254]);
+  await f.flick([600, 250], [250, 254], 120);
   await sleep(500); // a second swipe on top of the first would only be a longer one
-  await f.drag([600, 250], [250, 254]);
+  await f.flick([600, 250], [250, 254], 120);
   await sleep(900);
   await page.locator('.side .page:not([inert]) .wday').nth(2).click({ position: { x: 30, y: 14 } });
   await page.locator('.dayroom').waitFor();

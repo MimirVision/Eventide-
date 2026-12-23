@@ -55,12 +55,10 @@ export function Pager({ axis, index, min, max, keep, alone, onNear, onIndex, dee
     spot.current = p;
     if (deep) for (const x of ref.current?.querySelectorAll<HTMLElement>('.tail') ?? []) x.style.setProperty('--k', clamp((1 + Number(x.dataset.i) - p) * 6, 0, 1).toFixed(3));
   };
-  /** Snapping is for fingers. When something is laid out during a trip of the app's own, Safari would turn back to the stop it came from. */
-  const snap = (on: boolean) => void (ref.current!.style.scrollSnapType = on ? '' : 'none');
   /** Sets off for a page. What comes of it is looked at when it stands still; after two tries it goes there without a movement. */
   const travel = (page: number, tries = 0) => {
     rest.stop();
-    snap(false);
+    rest.snap(false);
     going.current = page;
     setNear(page);
     if (Math.abs(page - mid) > REACH / 2) setMid(page);
@@ -70,11 +68,14 @@ export function Pager({ axis, index, min, max, keep, alone, onNear, onIndex, dee
   const rest = useRest(ref, {
     at: () => pos() / len + min,
     len: () => len,
+    offer: (page) => {
+      for (const x of ref.current!.querySelectorAll<HTMLElement>('.stop')) x.style.scrollSnapAlign = Math.abs(Number(x.dataset.i) - page) > 1 ? 'none' : '';
+    },
     arrive: (n) => {
       // Standing still where it was is not an arrival: the trip has not set off yet, or something cut it short.
       if (going.current !== null && going.current !== n && trip.tries < 5) return travel(going.current, trip.tries + 1);
       going.current = null;
-      snap(true);
+      rest.snap(true);
       at.current = n;
       setNear(n);
       if (n !== want.current) onNear?.(n);
@@ -100,7 +101,7 @@ export function Pager({ axis, index, min, max, keep, alone, onNear, onIndex, dee
     const taken = () => {
       if (going.current === null) return;
       going.current = null;
-      snap(true);
+      rest.snap(true);
       rest.moved();
     };
     el.addEventListener('pointerdown', taken);
@@ -161,7 +162,7 @@ export function Pager({ axis, index, min, max, keep, alone, onNear, onIndex, dee
     if (!len) return;
     at.current = going.current ?? at.current;
     going.current = null;
-    snap(true);
+    rest.snap(true, at.current);
     setNear(at.current);
     put(at.current);
   }, [len, min]);
@@ -190,7 +191,7 @@ export function Pager({ axis, index, min, max, keep, alone, onNear, onIndex, dee
   const stops = useMemo(() => {
     const list: number[] = [];
     if (len) for (let i = Math.max(min, mid - REACH); i <= Math.min(max, mid + REACH); i++) list.push(i);
-    return list.map((i) => <i key={i} class="stop" style={`${X ? 'left' : 'top'}:${(i - min) * len}px;${X ? 'width' : 'height'}:${len}px`} />);
+    return list.map((i) => <i key={i} class="stop" data-i={i} style={`${X ? 'left' : 'top'}:${(i - min) * len}px;${X ? 'width' : 'height'}:${len}px`} />);
   }, [mid, len, min, max]);
   const pages: number[] = [];
   const side = alone ? 0 : 1;

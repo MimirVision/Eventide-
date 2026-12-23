@@ -10,6 +10,7 @@ import { zoneFor } from '../core/tz.ts';
 import type { Draft, Occ } from '../core/types.ts';
 import { Chip, Field, Toggle } from '../ui/bits.tsx';
 import { Icon } from '../ui/Icon.tsx';
+import { entered } from '../ui/keyboard.ts';
 import { clamp } from '../ui/motion.ts';
 import { Sheet } from '../ui/Sheet.tsx';
 import { addDraft, blankDraft, layers, names, pop, push, saveDraft, say, store, weekStart, writable, zone } from '../state.ts';
@@ -132,7 +133,7 @@ export function Editor({ n: id, leaving, draft, todo: ticked, occ }: { n: number
     >
       <textarea ref={title} class="bigtitle" rows={1} value={d.title} placeholder="Title" aria-label="Title" enterkeyhint="done" autocomplete="off"
         onInput={(e) => up({ title: e.currentTarget.value.replace(/\n/g, ' ') })}
-        onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), e.currentTarget.blur())} />
+        onKeyDown={(e) => entered(e) && (e.preventDefault(), e.currentTarget.blur())} />
       <div class="calrow" role="radiogroup" aria-label="Calendar">
         {writable.value.filter((c) => !theirs || c.id === d.calId).map((c) => (
           <button key={c.id} role="radio" aria-checked={c.id === d.calId} class={`chip${c.id === d.calId ? ' on' : ''}`} onClick={() => up({ calId: c.id })}>

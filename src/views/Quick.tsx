@@ -13,7 +13,7 @@ import type { Draft } from '../core/types.ts';
 import { Field } from '../ui/bits.tsx';
 import { Icon, type IconName } from '../ui/Icon.tsx';
 import { draft } from '../ui/hot.ts';
-import { useBack } from '../ui/keyboard.ts';
+import { entered, useBack } from '../ui/keyboard.ts';
 import { calm, EASE, leave, run, wide } from '../ui/motion.ts';
 import { Tide } from '../ui/Tide.tsx';
 import { surface } from '../ui/tone.ts';
@@ -183,7 +183,7 @@ export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: a
           autocapitalize="sentences"
           onInput={(e) => setText(e.currentTarget.value.replace(/\n/g, ' '))}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') {
+            if (entered(e)) {
               e.preventDefault();
               save();
             }

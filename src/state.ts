@@ -133,8 +133,10 @@ effect(() => {
   setHomeZone(zone.value.id);
   store.setZone(zone.value);
 });
+// By itself, so that no other setting has every view work out its days again.
+const hidden = computed(() => settings.value.hidden);
 effect(() => {
-  store.hidden.value = new Set(settings.value.hidden);
+  store.hidden.value = new Set(hidden.value);
 });
 effect(() => {
   motionPref.value = settings.value.motion;

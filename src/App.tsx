@@ -20,17 +20,16 @@ function Slim() {
   const ref = useRef<HTMLDivElement>(null);
   /** The view the app is scrolling to by itself; the ones it passes are not a choice. */
   const going = useRef<View | null>(null);
-  /** As in a Pager, snapping is for fingers. */
-  const snap = (on: boolean) => void (ref.current!.style.scrollSnapType = on ? '' : 'none');
   const send = (i: number) => ref.current!.scrollTo({ left: (going.current ? VIEWS.indexOf(going.current) : i) * ref.current!.clientWidth, behavior: calm.peek() ? 'auto' : 'smooth' });
   const rest = useRest(ref, {
     at: () => clamp(ref.current!.scrollLeft / ref.current!.clientWidth, 0, VIEWS.length - 1),
     len: () => ref.current!.clientWidth,
+    offer: (page) => ([...ref.current!.children] as HTMLElement[]).forEach((x, i) => (x.style.scrollSnapAlign = Math.abs(i - page) > 1 ? 'none' : '')),
     arrive: (i) => {
       const v = VIEWS[i];
       if (going.current && going.current !== v) return send(i);
       going.current = null;
-      snap(true);
+      rest.snap(true);
       if (v !== view.value) view.value = v;
     },
     send,
@@ -52,7 +51,7 @@ function Slim() {
     // Called back before it has set off, it stands where it should, and yet has to be stopped.
     if (!there || going.current) {
       going.current = there || first.current || calm.value ? null : v;
-      snap(!going.current);
+      rest.snap(!going.current, VIEWS.indexOf(v));
       el.scrollTo({ left: x, behavior: going.current ? 'smooth' : 'auto' });
     }
     first.current = false;
@@ -70,7 +69,7 @@ function Slim() {
   return (
     <>
       {/* Behind the page of a day there is nothing left in it to come to, and then a browser would offer the box itself. */}
-      <div class="pager" ref={ref} tabIndex={-1} onScroll={read} onPointerDown={() => ((going.current = null), snap(true))}>
+      <div class="pager" ref={ref} tabIndex={-1} onScroll={read} onPointerDown={() => ((going.current = null), rest.snap(true))}>
         <div class="pane" tabIndex={-1} inert={off('year')}><YearView /></div>
         <div class="pane" tabIndex={-1} inert={off('month')}><MonthView /></div>
         <div class="pane" tabIndex={-1} inert={off('timeline')}><Timeline /></div>
