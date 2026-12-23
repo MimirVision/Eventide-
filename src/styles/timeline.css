@@ -14,7 +14,7 @@
 .band-in { display: grid; grid-template-columns: 58px minmax(0, 1fr) var(--wx); padding: 15px 18px 0 20px; position: relative; }
 .date { display: block; align-self: start; min-height: 57px; }
 .date i { display: flex; gap: 6px; font-size: 13px; line-height: 16px; opacity: .92; white-space: nowrap; }
-.date u { font-size: 11px; opacity: .72; font-variant-numeric: tabular-nums; }
+.date u { font-size: 11px; opacity: .85; font-variant-numeric: tabular-nums; }
 .date u::before { content: 'w'; }
 .today .date i { gap: 4px; }
 .today .date u { letter-spacing: -.03em; }

@@ -12,6 +12,8 @@ interface Props {
   max: number;
   /** A page that stays in the document however far away it is: a finger is still holding on to something from it. */
   keep?: number | null;
+  /** Without the pages to either side, for as long as something else needs the time. */
+  alone?: boolean;
   /** Fires as soon as another page is nearest. */
   onNear?: (i: number) => void;
   /** Fires once movement has stopped. */
@@ -26,7 +28,7 @@ interface Props {
 /** How far the stops reach to either side. They are laid out anew when it stands halfway to their end. */
 const REACH = 40;
 
-export function Pager({ axis, index, min, max, keep, onNear, onIndex, onAt, children, class: cls = '', label }: Props) {
+export function Pager({ axis, index, min, max, keep, alone, onNear, onIndex, onAt, children, class: cls = '', label }: Props) {
   const [ref, size] = useSize<HTMLDivElement>();
   /** The page the ones in the document are around, and the only one awake. */
   const [near, setNear] = useState(index);
@@ -181,7 +183,8 @@ export function Pager({ axis, index, min, max, keep, onNear, onIndex, onAt, chil
     return list.map((i) => <i key={i} class="stop" style={`${X ? 'left' : 'top'}:${(i - min) * len}px;${X ? 'width' : 'height'}:${len}px`} />);
   }, [mid, len, min, max]);
   const pages: number[] = [];
-  for (let i = Math.max(min, near - 1); i <= Math.min(max, near + 1); i++) pages.push(i);
+  const side = alone ? 0 : 1;
+  for (let i = Math.max(min, near - side); i <= Math.min(max, near + side); i++) pages.push(i);
   if (typeof keep === 'number' && !pages.includes(keep)) pages.push(keep);
   return (
     <div class={`pages ${X ? 'px' : 'py'} ${cls}`} ref={ref} onScroll={read} aria-label={label}>

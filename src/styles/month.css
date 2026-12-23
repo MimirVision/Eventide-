@@ -19,7 +19,7 @@
 .seg button { position: relative; height: 38px; padding: 0 16px; font-size: 15px; font-weight: 540; border-radius: 17px; text-align: center; flex: 1; white-space: nowrap; }
 .seg.small button { height: 26px; padding: 0 11px; font-size: 14px; }
 .seg.small button::after { content: ''; position: absolute; inset: -9px 0; }
-.seg-mark { position: absolute; top: 3px; bottom: 3px; left: 0; border-radius: 17px; background: light-dark(rgb(255 255 255 / .64), rgb(255 255 255 / .2)); box-shadow: 0 1px 3px rgb(0 0 0 / .12); transition: transform .5s var(--glide), width .5s var(--glide); }
+.seg-mark { position: absolute; top: 3px; bottom: 3px; left: 0; border-radius: 17px; background: var(--mark, light-dark(rgb(255 255 255 / .64), rgb(255 255 255 / .2))); box-shadow: 0 1px 3px rgb(0 0 0 / .12); transition: transform .5s var(--glide), width .5s var(--glide); }
 
 .wds { padding-left: var(--gut, 0px); position: absolute; top: calc(var(--st) + 104px); left: 0; right: 0; display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-size: 13px; opacity: .86; z-index: 3; }
 /* The day under the month gives way on short screens, so six weeks always have room. */
@@ -45,7 +45,7 @@
 .tight .cell b::before { width: 27px; height: 27px; margin: -13.500px; }
 .tight .cell .dots { margin-top: 4px; }
 .cell .dot { width: 7px; height: 7px; box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 28%, transparent); }
-.wkno { position: absolute; left: calc(-1 * var(--gut, 0px)); top: 0; width: var(--gut, 0px); padding: 16px 0 0 2px; text-align: center; font-size: 10px; line-height: 14px; letter-spacing: -.03em; opacity: .78; font-variant-numeric: tabular-nums; pointer-events: none; }
+.wkno { position: absolute; left: calc(-1 * var(--gut, 0px)); top: 0; width: var(--gut, 0px); padding: 16px 0 0 2px; text-align: center; font-size: 10px; line-height: 14px; letter-spacing: -.03em; opacity: .9; font-variant-numeric: tabular-nums; pointer-events: none; }
 
 .detail .cell { align-items: stretch; padding: 4px 1px 0 2px; }
 .detail .wkno { padding-top: 10px; }

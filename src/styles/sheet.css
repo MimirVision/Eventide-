@@ -8,8 +8,8 @@
 .layer.tall .sheet { height: calc(100% - var(--st) - 34px); }
 .typing .layer .sheet { max-height: calc(100% - 34px); }
 .typing .layer.tall .sheet { height: calc(100% - var(--st) - 34px); }
-/* More water below, so a spring that overshoots never shows a gap. */
-.sheet::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 60px; background: var(--bg); transition: background-color .45s; }
+/* More water below, so a spring that overshoots never shows a gap. One pixel of it lies under the edge: between two pixels there would be a line of light. */
+.sheet::after { content: ''; position: absolute; left: 0; right: 0; top: calc(100% - 1px); height: 60px; background: var(--bg); transition: background-color .45s; }
 .sheet > .crest { transition: fill .45s; animation: lap 10s ease-in-out infinite alternate; }
 .crest .foam { fill: none; stroke: light-dark(transparent, rgb(255 255 255 / .3)); stroke-width: 1.300; transform-box: view-box; }
 .sheet-head { position: relative; z-index: 1; display: flex; align-items: center; gap: 4px; padding: 10px 10px 4px 22px; min-height: 58px; }
@@ -298,7 +298,7 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bord
 .wacts { position: absolute; left: 0; right: 0; bottom: calc(max(var(--sb), 14px) + 8px); padding: 0 26px; max-width: 460px; margin: 0 auto; }
 .wacts p { display: flex; align-items: center; gap: 13px; margin-bottom: 14px; padding: 12px 16px; border-radius: 22px; background: color-mix(in srgb, var(--bg) 80%, transparent); font-size: 15px; line-height: 20px; text-wrap: pretty; }
 .wacts p svg { flex: none; }
-@media (max-height: 480px) and (min-aspect-ratio: 5/4) {
+@media (max-height: 559px) and (min-aspect-ratio: 5/4) {
   .wtext { padding: calc(var(--st) + 5vh) calc(var(--sr) + 24px) 0 calc(var(--sl) + 24px); max-width: none; }
   .wtext h1 { font-size: calc(clamp(44px, 15vh, 62px) * var(--head-size)); }
   .wtext p { max-width: none; padding-top: 8px; font-size: 18px; }
@@ -311,7 +311,7 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bord
   .choice:hover, .acts button:hover { background: color-mix(in srgb, currentColor 11%, transparent); }
 }
 
-@media (min-width: 780px) and (min-height: 481px) {
+@media (min-width: 780px) and (min-height: 560px) {
   .sheet { left: 50%; right: auto; width: 468px; margin-left: -234px; bottom: auto; top: 50%; translate: 0 -50%; max-height: min(760px, calc(100% - 48px)); border-radius: 30px; box-shadow: 0 30px 90px rgb(0 0 0 / .4); overflow: hidden; }
   .layer.tall .sheet { height: min(760px, calc(100% - 48px)); }
   .sheet > .crest, .sheet::after { display: none; }

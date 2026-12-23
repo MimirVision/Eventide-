@@ -41,6 +41,8 @@ export interface Parse {
 export interface ParseContext {
   today: Day;
   now: number; // minutes since midnight
+  /** The day whose page is open: what is said without a day is meant for it. */
+  on?: Day;
   locale: string;
   /** Country, for people whose phone is set to another language than the one they speak. */
   region?: string;
@@ -1120,7 +1122,7 @@ export function parseQuick(input: string, ctx: ParseContext): Parse {
         if (!end.only) out.start = v; // "move the meeting to 3pm"
         else {
           // From now, or from the morning of another day.
-          out.day ??= ctx.now < v ? today : today + 1;
+          out.day ??= ctx.on ?? (ctx.now < v ? today : today + 1);
           out.end = v;
           out.start = out.day === today && ctx.now < v ? Math.floor(ctx.now / 5) * 5 : Math.max(0, Math.min(540, v - 60));
         }
@@ -1153,7 +1155,7 @@ export function parseQuick(input: string, ctx: ParseContext): Parse {
       const u = m[4] ? -1 : which(m, 5);
       // "Trip of three days", but not "baby of three months"
       if (n < 1 || (m[2] ? n * (u === 1 ? 7 : 1) > 21 || u > 1 : !m[1] && (out.day === null || u > 1 || !(ends(m.index + m[0].length) || rx(`^\\s+(?:${AWAY})${E}`, 'i').test(left.slice(m.index + m[0].length)))))) return false;
-      const d = out.day ?? today;
+      const d = out.day ?? ctx.on ?? today;
       const last = u < 0 ? d + n : [d + n, d + 7 * n, addMonths(d, n), addMonths(d, 12 * n)][u] - 1;
       if (out.day === null) out.more = last - d;
       else if (last > d) out.endDay = last;
@@ -1166,11 +1168,11 @@ export function parseQuick(input: string, ctx: ParseContext): Parse {
   };
   // A part of the day only counts next to a date, so "Morning coffee" keeps its name.
   find('time', `(in\\s+the\\s+|this\\s+|på\\s+|om\\s+|am\\s+|i\\s+|por\\s+la\\s+|de\\s+la\\s+)?(?:(${MORNING})|(${NOONISH})|(${EVENING})|(${NIGHT}))`, (m) => {
-    if (m[1] && !KIND.test(m[1]) ? !/^this/i.test(m[1]) && out.day === null : !after(m.index)) return false;
+    if (m[1] && !KIND.test(m[1]) ? !/^this/i.test(m[1]) && out.day === null && ctx.on === undefined : !after(m.index)) return false;
     // "Friday morning run" is a run; "Friday 18:30 evening class" and "Friday Morning run" keep the word.
     if (!m[1] && noun(m.index + m[0].length) && (out.tokens.some((t) => t.kind === 'time' && t.to <= m.index && !/[^\s,]/.test(left.slice(t.to, m.index))) || (/^\p{Lu}/u.test(input.slice(m.index)) && opens(m.index) && !talk.includes(TALK.de)))) return false;
+    out.day ??= /^this/i.test(m[1] ?? '') ? today : (ctx.on ?? today);
     out.start ??= /^night/i.test(m[4]) ? 1200 : begins(which(m, 2) as Part);
-    out.day ??= today;
   }) ||
     // Friday in the morning, vrijdag ’s avonds
     (out.day !== null && find('time', [0, 1, 2].map((i) => `(${part('ofday', i)})`).join('|'), (m) => {
@@ -1254,13 +1256,13 @@ export function parseQuick(input: string, ctx: ParseContext): Parse {
     }
     if (r.byday.length) {
       // The first day has to be one of its own days. Today is skipped when its time has already gone.
-      const late = out.day === null && out.start !== null && out.start <= ctx.now;
-      const from = (out.day ?? today) + (late ? 1 : 0);
+      const late = out.day === null && ctx.on === undefined && out.start !== null && out.start <= ctx.now;
+      const from = (out.day ?? ctx.on ?? today) + (late ? 1 : 0);
       out.day = firstOn(r, from);
     }
     if (lasts) {
       const { n, unit } = lasts as { n: number; unit: number };
-      out.day ??= today;
+      out.day ??= ctx.on ?? today;
       if (FREQ[unit] === r.freq && r.byday.length < 2) r.count = Math.max(1, Math.ceil(n / r.interval));
       else out.until = [out.day + n, out.day + 7 * n, addMonths(out.day, n), addMonths(out.day, 12 * n)][unit] - 1;
     }
@@ -1273,14 +1275,14 @@ export function parseQuick(input: string, ctx: ParseContext): Parse {
     if (out.end !== null) out.end -= 1440;
     // It is the next day by then, and "every Friday at midnight" every Saturday. The day after a first Friday cannot be written down.
     if (!r || !(r.bymonthday.length || r.byday.some((b) => b.n))) {
-      out.day = (out.day ?? today) + 1;
+      out.day = (out.day ?? ctx.on ?? today) + 1;
       if (r) r.byday = r.byday.map((b) => ({ n: 0, wd: (b.wd + 1) % 7 })).sort((a, b) => a.wd - b.wd);
       if (out.until !== null) out.until++;
     }
   }
   if (out.start !== null && out.end === null && out.length) out.end = out.start + out.length;
   // With no date, a time that has already passed today means tomorrow. (With only a length, the caller picks the time.)
-  if (out.day === null && out.start !== null) out.day = out.start <= ctx.now ? today + 1 : today;
+  if (out.day === null && out.start !== null) out.day = ctx.on ?? (out.start <= ctx.now ? today + 1 : today);
   if (out.start !== null) out.whole = false;
   else if (out.whole || out.endDay !== null || (out.day !== null && !out.length)) out.allDay = true;
   // "Remind me to buy milk" names no hour: that is something to get done.

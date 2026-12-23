@@ -1,4 +1,11 @@
-.dayroom { position: absolute; inset: 0; z-index: 20; background: var(--bg); overflow: clip; will-change: clip-path, transform; }
+.dayroom { position: absolute; inset: 0; z-index: 20; overflow: clip; will-change: transform; }
+.hold { position: absolute; inset: 0; overflow: clip; }
+.hold .hold { background: var(--bg); }
+.moving .mod:first-child::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: var(--floor); background: var(--bg); }
+/* While a day opens or closes: the wave along the edge of the water, and what was written where it came from. */
+.edge, .edge div { position: absolute; left: 0; top: 0; width: 100%; height: 0; overflow-x: clip; pointer-events: none; will-change: transform; }
+.edge { z-index: 20; }
+.echo { position: absolute; inset: 0; overflow: clip; container: days / inline-size; pointer-events: none; }
 .dscroll { --stick: calc(var(--st) + 66px); position: absolute; inset: 0; overflow: hidden auto; scrollbar-width: none; overscroll-behavior-y: contain; }
 .dscroll::-webkit-scrollbar { display: none; }
 .mod { position: relative; background: var(--bg); color: var(--ink); }
@@ -27,7 +34,7 @@
 .strip7 .drop b { box-shadow: 0 0 0 2.5px var(--ink); }
 
 .hero { display: flex; align-items: center; gap: 16px; padding: calc(var(--st) + 66px) 20px 0; position: relative; }
-.hnum { font-family: var(--head-font), 'Familjen'; font-size: calc(126px * var(--head-size)); line-height: .82; letter-spacing: -.065em; margin-left: -7px; padding-right: 7px; font-variant-numeric: tabular-nums; display: block; }
+.hnum { transform-origin: 0 0; font-family: var(--head-font), 'Familjen'; font-size: calc(126px * var(--head-size)); line-height: .82; letter-spacing: -.065em; margin-left: -7px; padding-right: 7px; font-variant-numeric: tabular-nums; display: block; }
 .htext { padding-top: 6px; }
 .htext h1 { font-size: calc(29px * var(--head-size)); white-space: nowrap; }
 .htext p { font-size: 16px; line-height: 21px; }

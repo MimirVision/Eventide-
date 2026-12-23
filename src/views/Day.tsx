@@ -13,15 +13,16 @@ import { utcToWall, wallMinutes, wallToUtc } from '../core/tz.ts';
 import type { Occ } from '../core/types.ts';
 import { Seg } from '../ui/bits.tsx';
 import { Crest } from '../ui/Crest.tsx';
-import { safe, useSize } from '../ui/hooks.ts';
+import { outOfView, safe, useSize } from '../ui/hooks.ts';
 import { Icon, Moon } from '../ui/Icon.tsx';
-import { clamp, EASE, run } from '../ui/motion.ts';
+import { calm, clamp, nodeOf, plunge } from '../ui/motion.ts';
 import { Pager } from '../ui/Pager.tsx';
 import { onPull } from '../ui/pull.ts';
 import { surface } from '../ui/tone.ts';
-import { depthOf, forecast, goTo, holidayCountry, names, now, nowMin, openedDay, palette, place, push, set, settings, store, tintChrome, today, view, weekStart, zone, type ModuleId, type OpenDay } from '../state.ts';
+import { depthOf, forecast, goTo, holidayCountry, landing, names, now, nowMin, openedDay, palette, place, push, set, settings, store, tintChrome, today, weekStart, zone, type ModuleId, type OpenDay } from '../state.ts';
 import { backOf, Birthdays, birthdaysNear, LookingBack, Todos, Weather } from './DayModules.tsx';
 import { carried, carriedFrom, dropDay, holdEvents } from './drop.ts';
+import { rise, sink } from './flood.ts';
 import { HOUR, HourGrid, hourPx, hourRange } from './HourGrid.tsx';
 import { colorOf, nextUp, rowsFor, whereOf } from './rows.ts';
 
@@ -35,15 +36,26 @@ interface Bar {
 }
 const TOP: Bar = { k: 0, solid: false, sharp: false };
 
+interface Room {
+  n: number;
+  open: OpenDay;
+  leaving: boolean;
+}
 export function DayLayer() {
   const o = openedDay.value;
-  const [held, setHeld] = useState<OpenDay | null>(o);
-  useEffect(() => {
-    if (o) setHeld(o);
-  }, [o]);
-  const show = o ?? held;
-  if (!show) return null;
-  return <DayRoom open={show} leaving={!o} gone={() => setHeld(null)} />;
+  // Each opening is a page of its own: while one still sinks, another may already be rising above it.
+  const count = useRef(0);
+  const rooms = useRef<Room[]>([]);
+  const [, again] = useState({});
+  const top = rooms.current.find((r) => !r.leaving);
+  if (o && top) top.open = o;
+  else if (o) rooms.current.push({ n: count.current++, open: o, leaving: false });
+  else if (top) top.leaving = true;
+  const gone = (r: Room) => {
+    rooms.current = rooms.current.filter((x) => x !== r);
+    again({});
+  };
+  return <>{rooms.current.map((r) => <DayRoom key={r.n} open={r.open} leaving={r.leaving} gone={() => gone(r)} />)}</>;
 }
 
 function DayRoom({ open, leaving, gone }: { open: OpenDay; leaving: boolean; gone: () => void }) {
@@ -55,39 +67,24 @@ function DayRoom({ open, leaving, gone }: { open: OpenDay; leaving: boolean; gon
   const close = () => (openedDay.value = null);
 
   // Somebody asked for another day while this one is open.
-  useEffect(() => setDay(open.day), [open]);
+  useEffect(() => {
+    if (open.day === day) return;
+    setAlone(false);
+    setDay(open.day);
+  }, [open]);
 
-  // Grow out of the band that was tapped.
+  // Opens as soon as the page is laid out. The days beside it are built once it is open, or when a finger wants them.
+  const [alone, setAlone] = useState(true);
+  const laid = size.w > 0;
   useLayoutEffect(() => {
-    const el = root.current!;
-    const box = el.getBoundingClientRect();
-    const f = open.from;
-    if (f && f.height) {
-      void run(el, [{ clipPath: `inset(${Math.max(0, f.top - box.top)}px ${Math.max(0, box.right - f.right)}px ${Math.max(0, box.bottom - f.bottom)}px ${Math.max(0, f.left - box.left)}px)` }, { clipPath: 'inset(0px 0px 0px 0px)' }], 620);
-    } else void run(el, [{ transform: 'translateY(60px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 460);
-    const num = el.querySelector('.page:not([inert]) .hnum');
-    if (num && open.num) {
-      const to = num.getBoundingClientRect();
-      const s = open.num.height / to.height;
-      void run(num, [{ transform: `translate(${open.num.left - to.left}px,${open.num.top - to.top}px) scale(${s})`, transformOrigin: '0 0' }, { transform: 'none', transformOrigin: '0 0' }], 620);
-    }
-    el.querySelectorAll('.page:not([inert]) .arrive').forEach((x, i) => void run(x, [{ opacity: 0, transform: 'translateY(26px)' }, { opacity: 1, transform: 'none' }], 620, EASE.glide, 110 + i * 48));
-    void run(el.querySelector('.dbar'), [{ opacity: 0 }, { opacity: 1 }], 400, 'linear', 160);
-  }, []);
-
+    if (laid) void rise(root.current!, open).then(() => out.current || setAlone(false));
+  }, [laid]);
+  const out = useRef(false);
   useLayoutEffect(() => {
     if (!leaving) return;
-    const el = root.current!;
-    const box = el.getBoundingClientRect();
-    const home = view.peek() === 'timeline' ? `.timeline [data-day="${day}"]` : view.peek() === 'month' ? '.panel' : null;
-    const r = home ? document.querySelector(home)?.getBoundingClientRect() : null;
-    const seen = r && r.bottom > box.top + 60 && r.top < box.bottom - 60;
-    el.style.pointerEvents = 'none';
-    el.querySelectorAll('.page:not([inert]) .arrive, .dbar').forEach((x) => void run(x, [{ opacity: 1 }, { opacity: 0 }], 160, 'linear'));
-    const out = pulled.current > 0 || !seen
-      ? run(el, [{ transform: `translateY(${pulled.current}px)`, opacity: 1 }, { transform: `translateY(${pulled.current + 160}px)`, opacity: 0 }], 260, 'ease-in')
-      : run(el, [{ clipPath: 'inset(0px 0px 0px 0px)', opacity: 1 }, { opacity: 1, offset: 0.7 }, { clipPath: `inset(${Math.max(0, r!.top - box.top)}px 0px ${Math.max(0, box.bottom - r!.bottom)}px 0px)`, opacity: 0 }], 460);
-    void out.then(gone);
+    out.current = true;
+    root.current!.style.pointerEvents = 'none';
+    void sink(root.current!, day, pulled.current).then(gone);
   }, [leaving]);
 
   useEffect(() => {
@@ -121,24 +118,28 @@ function DayRoom({ open, leaving, gone }: { open: OpenDay; leaving: boolean; gon
   }, [tone, leaving]);
 
   return (
-    <div class="dayroom" ref={root} role="dialog" aria-label={n.full(day)} style={`--bg:${toHex(tones[tones.length - 1].bg)}`}>
-      <Pager axis="x" index={day} min={t - REACH} max={t + REACH} keep={carriedFrom.value} onNear={setDay} onIndex={change} label="Days">
-        {(d) => <DayPage key={d} d={d} w={size.w} onBar={d === day ? setBar : undefined} />}
-      </Pager>
-      <div class={`dbar${bar.solid ? ' solid' : ''}${bar.sharp ? ' sharp' : ''}`} style={surface(tone.bg, tone.ink)}>
-        <button class="round" onClick={close} aria-label="Close day" aria-keyshortcuts="Escape">
-          <Icon name="caret-down" size={22} />
-        </button>
-        <div class="strip7" role="group" aria-label="This week">
-          {Array.from({ length: 7 }, (_, i) => {
-            const d = week + i;
-            return (
-              <button key={i} data-day={d} class={`${d === day ? 'on' : ''}${d === t ? ' now' : ''}${dropDay.value === d ? ' drop' : ''}`} aria-current={d === day ? 'date' : undefined} aria-label={n.full(d)} onClick={() => d !== day && (openedDay.value = { day: d, from: null, num: null }, goTo(d, false))}>
-                <i>{n.weekday(d, 'narrow')}</i>
-                <b>{fromDay(d).d}</b>
-              </button>
-            );
-          })}
+    <div class="dayroom" ref={root} onPointerDownCapture={() => setAlone(false)} role="dialog" aria-label={n.full(day)} style={`--bg:${toHex(tones[tones.length - 1].bg)}`}>
+      <div class="hold">
+        <div class="hold">
+          <Pager axis="x" index={day} min={t - REACH} max={t + REACH} alone={alone} keep={carriedFrom.value} onNear={setDay} onIndex={change} label="Days">
+            {(d) => <DayPage key={d} d={d} w={size.w} onBar={d === day ? setBar : undefined} />}
+          </Pager>
+          <div class={`dbar${bar.solid ? ' solid' : ''}${bar.sharp ? ' sharp' : ''}`} style={surface(tone.bg, tone.ink)}>
+            <button class="round" onClick={close} aria-label="Close day" aria-keyshortcuts="Escape">
+              <Icon name="caret-down" size={22} />
+            </button>
+            <div class="strip7" role="group" aria-label="This week">
+              {Array.from({ length: 7 }, (_, i) => {
+                const d = week + i;
+                return (
+                  <button key={i} data-day={d} class={`${d === day ? 'on' : ''}${d === t ? ' now' : ''}${dropDay.value === d ? ' drop' : ''}`} aria-current={d === day ? 'date' : undefined} aria-label={n.full(d)} onClick={() => d !== day && (openedDay.value = { day: d, from: null, num: null }, goTo(d, false))}>
+                    <i>{n.weekday(d, 'narrow')}</i>
+                    <b>{fromDay(d).d}</b>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -189,6 +190,18 @@ function DayPage({ d, w, onBar }: { d: Day; w: number; onBar?: (b: Bar) => void 
     if (next.k !== was.current.k || next.solid !== was.current.solid || next.sharp !== was.current.sharp) onBar((was.current = next));
   };
 
+  // Something was added here: if it lies out of sight, the page moves until it can be seen arriving.
+  const sp = landing();
+  useEffect(() => {
+    const el = scroll.current!;
+    const node = sp?.day === d && onBar ? nodeOf(el, sp.id) : null;
+    if (!node) return;
+    const by = outOfView(el, node, safe.value.top + BAR);
+    if (!node.matches('.blk')) void plunge(node);
+    // While to-dos are being written one after the other, the page belongs to the keyboard.
+    if (by && !sp?.carried && !el.contains(document.activeElement)) el.scrollBy({ top: by, behavior: calm.value ? 'instant' : 'smooth' });
+  }, [sp?.n]);
+
   // Hold an event anywhere on the page for its menu, or carry it to a day of the week above.
   useEffect(() => holdEvents(scroll.current!, { find: (id) => store.occurrence(id, d) ?? birthdaysNear(d).find((b) => b.o.id === id)?.o }), [d]);
 
@@ -197,7 +210,7 @@ function DayPage({ d, w, onBar }: { d: Day; w: number; onBar?: (b: Bar) => void 
     <div class={`dscroll${dropDay.value === d && onBar ? ' drop' : ''}`} data-day={d} ref={scroll} onScroll={onScroll} style={`background:linear-gradient(${toHex(tones[0].bg)} 50%, ${toHex(tones[Math.max(0, list.length - 1)].bg)} 50%)`}>
       <section class="mod" style={vars(0)}>
         <div class="hero">
-          <b class="hnum" style={`font-weight:${Math.round(430 + load * 270)}`}>{fromDay(d).d}</b>
+          <b class="hnum" data-num style={`font-weight:${Math.round(430 + load * 270)}`}>{fromDay(d).d}</b>
           <div class="htext arrive">
             <h1>{n.weekday(d)}</h1>
             <p>

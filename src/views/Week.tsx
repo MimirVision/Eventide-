@@ -11,12 +11,12 @@ import { Chip, Seg } from '../ui/bits.tsx';
 import { Crest } from '../ui/Crest.tsx';
 import { away } from '../ui/Dock.tsx';
 import { HeadActions, Title, Turn } from '../ui/Head.tsx';
-import { safe, useSize } from '../ui/hooks.ts';
-import { sideways, wide } from '../ui/motion.ts';
+import { outOfView, safe, useSize } from '../ui/hooks.ts';
+import { calm, low as lowly, nodeOf, plunge, sideways, wide } from '../ui/motion.ts';
 import { Icon, WxIcon } from '../ui/Icon.tsx';
 import { Pager } from '../ui/Pager.tsx';
 import { Swell } from '../ui/swell.ts';
-import { dayBg, dayBlock, dayInk, fahrenheit, focus, forecast, goTo, names, nowMin, openDay, push, set, settings, splash, store, tintChrome, today, view, weekStart } from '../state.ts';
+import { dayBg, dayBlock, dayInk, fahrenheit, focus, forecast, goTo, landing, names, nowMin, openDay, push, set, settings, store, tintChrome, today, view, weekStart } from '../state.ts';
 import { carried, carriedFrom, dropDay, holdEvents } from './drop.ts';
 import { colorOf, firstLines, rowsFor } from './rows.ts';
 import { HourGrid, hourPx, hourRange } from './HourGrid.tsx';
@@ -81,7 +81,7 @@ function Hours({ first, w, h }: { first: Day; w: number; h: number }) {
   const px = hourPx();
   const root = useRef<HTMLDivElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
-  const low = sideways.value;
+  const low = lowly.value;
   const inset = low ? safe.value.left : 0;
   const end = low ? safe.value.right : 0;
   // "10 am" needs a wider margin than "10".
@@ -111,9 +111,14 @@ function Hours({ first, w, h }: { first: Day; w: number; h: number }) {
     swell.aim(levels);
   }, [swell, levels.join()]);
   useEffect(() => () => swell.stop(), [swell]);
-  const sp = splash.value;
+  const sp = landing();
   useEffect(() => {
-    if (sp?.n && sp.day >= first && sp.day < first + 7) swell.kick(sp.day - first, 9);
+    if (!sp || sp.day < first || sp.day >= first + 7) return;
+    swell.kick(sp.day - first, 9);
+    // At an hour out of sight, it is brought into view.
+    const el = scroll.current!;
+    const node = nodeOf(el, sp.id);
+    if (node && !sp.carried && !el.closest('[inert]')) el.scrollBy({ top: outOfView(el, node, 8), behavior: calm.value ? 'instant' : 'smooth' });
   }, [sp?.n]);
 
   useLayoutEffect(() => {
@@ -155,7 +160,7 @@ function Hours({ first, w, h }: { first: Day; w: number; h: number }) {
           return (
             <button key={d} data-day={d} class="wday" style={`color:${dayInk(d)}`} onClick={(e) => openDay(d, e.currentTarget)} aria-label={`Open ${n.full(d)}`}>
               <i>{n.weekday(d, 'short')}</i>
-              <b style={`font-weight:${Math.round(420 + load * 280)}`}>{n.day(d, { day: 'numeric' }).replace(/\D/g, '')}</b>
+              <b data-num style={`font-weight:${Math.round(420 + load * 280)}`}>{n.day(d, { day: 'numeric' }).replace(/\D/g, '')}</b>
               {wx && <em><WxIcon sky={wx.sky} size={13} />{showTemp(wx.hi, fahrenheit.value)}</em>}
             </button>
           );
@@ -220,6 +225,8 @@ function Cards({ first }: { first: Day }) {
   const best = left.reduce((a, d) => (room.get(d)! > room.get(a)! ? d : a));
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => holdEvents(root.current!, { empty: (day) => push({ kind: 'quick', day }) }), []);
+  const sp = landing();
+  useEffect(() => void (sp && plunge(nodeOf(root.current!, sp.id))), [sp?.n]);
   return (
     <div class="wcards" ref={root}>
       {Array.from({ length: 7 }, (_, i) => {
@@ -238,7 +245,7 @@ function Cards({ first }: { first: Day }) {
           }}>
             <div class="clip"><Crest h={3 + load * 11} seed={d} width={210} k={i % 2 ? 1 : -1} /></div>
             <header>
-              <button aria-label={`Open ${n.full(d)}`}><b style={`font-weight:${Math.round(450 + load * 250)}`}>{n.day(d, { day: 'numeric' }).replace(/\D/g, '')}</b> {isToday ? 'Today' : n.weekday(d, 'short')}</button>
+              <button aria-label={`Open ${n.full(d)}`}><b data-num style={`font-weight:${Math.round(450 + load * 250)}`}>{n.day(d, { day: 'numeric' }).replace(/\D/g, '')}</b> {isToday ? 'Today' : n.weekday(d, 'short')}</button>
               {wx && <em><WxIcon sky={wx.sky} size={15} />{showTemp(wx.hi, fahrenheit.value)}</em>}
             </header>
             <ul ref={i ? undefined : list}>

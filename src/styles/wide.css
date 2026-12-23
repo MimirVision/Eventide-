@@ -8,7 +8,7 @@
 .broad .right .pane { position: absolute; inset: 0; width: auto; height: auto; animation: fade .35s; }
 .broad .left { z-index: 2; box-shadow: 1px 0 0 rgb(0 0 0 / .08), 10px 0 34px rgb(0 0 0 / .1); }
 
-@media (min-width: 780px) and (min-height: 481px) {
+@media (min-width: 780px) and (min-height: 560px) {
   .month .head, .year .head, .week .head { padding-left: 30px; padding-right: 22px; }
   .broad .right .head-acts { display: none; }
   .turn { display: flex; }
@@ -60,6 +60,16 @@
   .broad .ridge { padding: 0 28px 0 32px; font-size: 17px; }
   .broad .ynote { left: 32px; }
 
+  /* In low rows the dates and the titles are as small as on a phone. */
+  .broad .month .squat .cell { padding-top: 4px; }
+  .broad .month .squat .cell b { font-size: 17px; height: 22px; line-height: 22px; min-width: 26px; }
+  .broad .month .squat .cell b::before { width: 25px; height: 25px; margin: -12.5px; }
+  .broad .month .squat .cell .over { top: 4px; line-height: 22px; }
+  .broad .squat .titles { padding-top: 2px; }
+  .broad .squat .tt { height: 13px; line-height: 13px; font-size: 11.5px; }
+  .broad .squat text { font-size: 11.5px; }
+  .broad .squat .wkno { padding-top: 8px; }
+
   .broad .chips .chip { max-width: 270px; }
   /* The page of a day is one column, in the middle of whatever room there is, and everything on it ends at the same edges. */
   .broad .dayroom { --m: max(44px, calc(50% - 336px)); }
@@ -71,19 +81,38 @@
   .broad .hmoon { right: var(--m); }
 }
 
-@media (min-width: 1000px) and (min-height: 481px) {
+/* Twelve small calendars: three abreast on a tablet held upright, and smaller ones where the window is low. */
+@media (min-width: 780px) and (max-width: 999px) and (min-height: 740px) {
+  .broad .dates { grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr) calc((100% - var(--foot)) / 4 + var(--foot)); }
+}
+@media (min-width: 780px) and (min-height: 560px) and (max-height: 700px), (min-width: 780px) and (max-width: 999px) and (min-height: 560px) and (max-height: 900px) {
+  .broad .mini { padding: 10px 16px 0; }
+  .broad .mini b { font-size: 15px; line-height: 18px; }
+  .broad .mini i { font-size: 10.5px; line-height: 15px; height: 15px; }
+}
+@media (min-width: 780px) and (max-width: 999px) and (min-height: 560px) and (max-height: 739px) {
+  .broad .mini { padding-inline: 8px; }
+  .broad .mini i { font-size: 9.5px; }
+}
+
+@media (min-width: 1000px) and (min-height: 560px) {
   .broad .wcards { grid-template-columns: repeat(4, 1fr); grid-template-rows: 1fr calc((100% - var(--foot)) / 2 + var(--foot)); }
   .broad .wcard:nth-child(n + 5) ul { bottom: calc(var(--foot) + 10px); }
 }
 
-/* A phone on its side: the week from edge to edge, everything else kept clear of the notch. */
+/* A phone on its side: the week from edge to edge, everything else kept clear of the notch. And low windows, with all views but no room for more than the view itself. */
 .side { position: absolute; inset: 0; }
-@media (max-height: 480px) and (min-aspect-ratio: 5/4) {
+@media (max-height: 559px) and (min-aspect-ratio: 5/4) {
   .side .head { height: calc(var(--st) + 48px); padding-left: max(18px, calc(var(--sl) + 4px)); padding-right: max(8px, var(--sr)); }
   .side .head-title { font-size: calc(28px * var(--head-size)); height: 40px; }
   .side .tools { top: calc(var(--st) + 6px); left: auto; right: calc(max(8px, var(--sr)) + 96px); padding: 0; gap: 8px; }
-  .side .chips { flex: none; padding: 0; overflow: visible; -webkit-mask: none; mask: none; }
-  .side .week-pages { top: calc(var(--st) + 48px); }
+  .side .week .chips { flex: none; padding: 0; overflow: visible; -webkit-mask: none; mask: none; }
+  .side :is(.month, .year) .tools { left: 224px; }
+  .side :is(.week-pages, .year-pages) { top: calc(var(--st) + 48px); }
+  .side .wds { top: calc(var(--st) + 50px); }
+  .side .month-pages { top: calc(var(--st) + 68px); bottom: 0; }
+  .side .ridge { font-size: 12.5px; line-height: 14px; }
+  .side .ridge em { font-size: 12px; }
   .side .wday { flex-direction: row; justify-content: center; align-items: baseline; gap: 5px; padding-top: 6px; }
   .side .wday b { font-size: 19px; }
   .side .vfoot { height: calc(var(--sb) + 30px); }
@@ -102,7 +131,7 @@
   .side .hmoon { right: max(22px, calc(var(--sr) + 14px)); }
   .side .dfoot { padding-bottom: calc(var(--sb) + 40px); }
 
-  .toast { bottom: calc(max(16px, var(--sb)) + 4px); }
+  .stage:has(.side > .add) ~ .toast { bottom: calc(max(16px, var(--sb)) + 4px); }
   .sheet, .quick { left: max(var(--sl), calc(50% - 310px)); right: max(var(--sr), calc(50% - 310px)); }
   .sheet { max-height: calc(100% - 26px); clip-path: inset(-30px 0 -70px); }
   .quick { clip-path: inset(-70px 0 -30px); }

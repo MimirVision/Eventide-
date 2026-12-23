@@ -2,7 +2,7 @@
 .year-pages .page { overflow: clip; }
 .ridges { position: absolute; inset: 0; }
 .ridge { position: absolute; left: 0; right: 0; width: 100%; padding: 0 18px 0 20px; display: flex; justify-content: space-between; line-height: 18px; font-size: 15px; font-weight: 600; }
-.ridge em { font-size: 13px; font-weight: 450; opacity: .85; font-variant-numeric: tabular-nums; }
+.ridge em { font-size: 13px; font-weight: 500; opacity: .94; font-variant-numeric: tabular-nums; }
 .ridge-svg { position: absolute; inset: 0; overflow: visible; }
 /* Twelve steps from shallow to deep are small ones in the dark: a little light on each crest keeps them apart. */
 .ridge-svg path { stroke: light-dark(transparent, rgb(255 255 255 / .09)); }
@@ -15,5 +15,5 @@
 .mini .crest { left: 0; width: 100%; overflow: hidden; }
 .mini b { display: block; font-size: 15px; font-weight: 620; line-height: 18px; padding: 0 2px 4px; }
 .mini .grid { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 1.500px; }
-.mini i { font-size: 9.500px; line-height: 17px; height: 17px; text-align: center; letter-spacing: -.02em; font-variant-numeric: tabular-nums; border-radius: 6px; background: color-mix(in srgb, currentColor calc(var(--l) * .45), transparent); }
+.mini i { font-size: 9.500px; line-height: 17px; height: 17px; text-align: center; letter-spacing: -.02em; font-variant-numeric: tabular-nums; border-radius: 6px; background: color-mix(in srgb, currentColor var(--l), transparent); }
 .mini i.now { background: var(--today); color: var(--today-ink); }

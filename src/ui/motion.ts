@@ -12,9 +12,12 @@ const media = (q: string): Signal<boolean> => {
 };
 export const prefersReduced = media('(prefers-reduced-motion: reduce)');
 export const prefersDark = media('(prefers-color-scheme: dark)');
-export const wide = media('(min-width: 780px) and (min-height: 481px)');
-/** A phone on its side: too low for anything but the week. The stylesheets use the same two conditions. */
-export const sideways = media('(max-height: 480px) and (min-aspect-ratio: 5/4)');
+/** Room for the list of days and another view beside it. The stylesheets use the same conditions, here and below. */
+export const wide = media('(min-width: 780px) and (min-height: 560px)');
+/** Low, but not narrow: one view at a time, with the heading and the tools on one line. */
+export const low = media('(max-height: 559px) and (min-aspect-ratio: 5/4)');
+/** A phone on its side: nothing but the week. A window as low as that, or zoomed in as far, keeps all its views. */
+export const sideways = media('(max-height: 480px) and (min-aspect-ratio: 5/4) and (hover: none)');
 export const mouse = media('(hover: hover) and (pointer: fine)');
 
 /** 'auto' follows the phone's own setting. */
@@ -47,7 +50,8 @@ export const EASE = {
   bob: hasLinear ? springCss(0.45) : 'cubic-bezier(.3,1.7,.4,1)',
 };
 
-export function run(el: Element | null | undefined, frames: Keyframe[], ms: number, ease: string = EASE.glide, delay = 0): Promise<void> {
+/** `stay`: it keeps its last frame, for something that is taken away afterwards. */
+export function run(el: Element | null | undefined, frames: Keyframe[], ms: number, ease: string = EASE.glide, delay = 0, stay = false): Promise<void> {
   if (!el || !el.animate) return Promise.resolve();
   if (calm.value) {
     // Keep fades, drop travel.
@@ -61,6 +65,7 @@ export function run(el: Element | null | undefined, frames: Keyframe[], ms: numb
   const a = el.animate(frames, { duration: ms, easing: ease, delay, fill: 'both' });
   return a.finished.then(
     () => {
+      if (stay) return;
       try {
         a.cancel(); // hand control back to the stylesheet
       } catch {
@@ -69,6 +74,35 @@ export function run(el: Element | null | undefined, frames: Keyframe[], ms: numb
     },
     () => undefined,
   );
+}
+
+/** Ends what `run` is doing to it. With two movements at once it would fall out of step with whatever moves beside it. */
+export const halt = (el: Element) => el.getAnimations().forEach((a) => a.constructor === Animation && a.cancel());
+
+/** On its way out: from wherever it is at this moment, also in the middle of coming in. */
+export function leave(el: Element | null | undefined, to: Keyframe, ms: number, ease = 'linear'): Promise<void> {
+  if (!el) return Promise.resolve();
+  const s = getComputedStyle(el);
+  const from: Keyframe = {};
+  if (to.transform !== undefined) from.transform = s.transform;
+  if (to.opacity !== undefined) from.opacity = s.opacity;
+  halt(el);
+  return run(el, [from, to], ms, ease, 0, true);
+}
+
+/** Changes the whole picture in one fade: sky, water and words turn at the same moment. Where a browser cannot, each colour finds its own way. */
+export function dissolve(change: () => void): void {
+  if (calm.value || !document.startViewTransition) return change();
+  const root = document.documentElement;
+  root.toggleAttribute('data-swap', true);
+  const t = document.startViewTransition(async () => {
+    change();
+    await new Promise((drawn) => setTimeout(drawn));
+    void document.body.offsetHeight; // everything has its new colour before anything may fade by itself again
+    root.toggleAttribute('data-swap', false);
+  });
+  // Cut short by the next one, or by leaving the app.
+  for (const p of [t.ready, t.finished, t.updateCallbackDone]) p.catch(() => undefined);
 }
 
 export interface Spring {
@@ -151,3 +185,8 @@ export function spring(from: number, on: (x: number) => void, o: { k?: number; c
 
 export const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+
+/** Something new drops into its place. */
+export const plunge = (el: Element | null | undefined) => run(el, [{ transform: 'translateY(-46px) scale(1.08)', opacity: 0 }, { transform: 'none', opacity: 1 }], 900, EASE.bob);
+/** The line, card or block of an event, inside `el`. */
+export const nodeOf = (el: Element, id: string) => [...el.querySelectorAll<HTMLElement>('[data-occ]')].find((x) => x.dataset.occ === id);

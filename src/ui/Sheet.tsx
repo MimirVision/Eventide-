@@ -1,10 +1,10 @@
 /** Sheets rise like a tide: a wavy edge that sloshes, then settles. */
-import type { ComponentChildren } from 'preact';
+import type { ComponentChild, ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { gone, pop } from '../state.ts';
 import { Crest } from './Crest.tsx';
 import { Icon } from './Icon.tsx';
-import { calm, EASE, run, wide } from './motion.ts';
+import { calm, EASE, leave, run, wide } from './motion.ts';
 import { onPull } from './pull.ts';
 import { surface } from './tone.ts';
 
@@ -27,7 +27,6 @@ export interface SheetProps {
 export function Sheet({ n, leaving, title, side, children, footer, tall, tone, label, class: cls = '' }: SheetProps) {
   const panel = useRef<HTMLDivElement>(null);
   const veil = useRef<HTMLDivElement>(null);
-  const pulled = useRef(0);
   const back = useRef(typeof document === 'undefined' ? null : document.activeElement);
   const close = () => pop(n);
 
@@ -49,12 +48,12 @@ export function Sheet({ n, leaving, title, side, children, footer, tall, tone, l
     if (!leaving) return;
     const el = panel.current!;
     el.style.pointerEvents = 'none';
-    void run(veil.current, [{ opacity: 1 }, { opacity: 0 }], 240, 'linear');
+    void leave(veil.current, { opacity: 0 }, 240);
     const out = calm.value
       ? Promise.resolve()
       : wide.value
-        ? run(el, [{ transform: 'none', opacity: 1 }, { transform: 'translateY(30px)', opacity: 0 }], 200, 'ease-in')
-        : run(el, [{ transform: `translateY(${pulled.current}px)` }, { transform: 'translateY(104%)' }], 280, 'cubic-bezier(.4,0,.9,.6)');
+        ? leave(el, { transform: 'translateY(30px)', opacity: 0 }, 200, 'ease-in')
+        : leave(el, { transform: `translateY(${Math.ceil(el.offsetHeight * 1.04)}px)` }, 280, 'cubic-bezier(.4,0,.9,.6)');
     void out.then(() => gone(n));
   }, [leaving]);
 
@@ -63,15 +62,14 @@ export function Sheet({ n, leaving, title, side, children, footer, tall, tone, l
     return onPull(el, {
       panel: () => el,
       scroller: (t) => t.closest<HTMLElement>('.sheet-body') ?? null,
-      move: (y) => {
-        pulled.current = y;
-        el.style.transform = y ? `translateY(${y}px)` : '';
-      },
+      move: (y) => (el.style.transform = y ? `translateY(${y}px)` : ''),
       close,
     });
   }, []);
 
-  return (
+  // On its way out it stays as it was, whatever has just been saved or deleted in it.
+  const shown = useRef<ComponentChild>(null);
+  if (!leaving || !shown.current) shown.current = (
     <div class={`layer${tall ? ' tall' : ''} ${cls}`}>
       <div class="veil" ref={veil} onClick={close} />
       <div class="sheet" ref={panel} role="dialog" aria-modal="true" aria-label={label ?? title} tabIndex={-1} style={tone ? surface(tone.bg, tone.ink) : undefined}>
@@ -90,4 +88,5 @@ export function Sheet({ n, leaving, title, side, children, footer, tall, tone, l
       </div>
     </div>
   );
+  return <>{shown.current}</>;
 }

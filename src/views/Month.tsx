@@ -14,12 +14,12 @@ import { oneLine } from '../ui/fit.ts';
 import { useSize } from '../ui/hooks.ts';
 import { WxIcon } from '../ui/Icon.tsx';
 import { Pager } from '../ui/Pager.tsx';
-import { clamp } from '../ui/motion.ts';
+import { clamp, low } from '../ui/motion.ts';
 import { onPinch } from '../ui/pinch.ts';
 import { onHold } from '../ui/press.ts';
 import { Swell } from '../ui/swell.ts';
 import { toHex } from '../core/color.ts';
-import { canEdit, dayBg, dayInk, fahrenheit, focus, forecast, names, openDay, openedDay, push, set, settings, show, splash, store, tintChrome, today, view, weekStart } from '../state.ts';
+import { canEdit, dayBg, dayInk, fahrenheit, focus, forecast, landing, names, openDay, openedDay, push, set, settings, show, store, tintChrome, today, view, weekStart } from '../state.ts';
 import { eventMenu } from './actions.ts';
 import { carried, carriedFrom, carry, dropDay, holdEvents, type Trip } from './drop.ts';
 import { colorOf, firstLines, foremost, inLines, isBar, rowsFor, type Row } from './rows.ts';
@@ -70,7 +70,7 @@ export function MonthView({ bare = false }: { bare?: boolean }) {
   const t = today.value;
   const base = monthIndex(t);
   // Beside the list of days there is room for titles and no need for the panel.
-  const detail = bare || settings.value.month === 'detail';
+  const detail = bare || (settings.value.month === 'detail' && !low.value); // low rows have no line to spare
   const n = names.value;
   const { y } = fromDay(picked);
   const from = carriedFrom.value;
@@ -156,7 +156,7 @@ export function MonthView({ bare = false }: { bare?: boolean }) {
       </header>
       <div class="tools">
         <CalendarChips />
-        {!bare && <Seg small label="Month layout" value={settings.value.month} options={[['swell', 'Swell'], ['detail', 'Titles']]} onChange={(v) => set({ month: v })} />}
+        {!bare && !low.value && <Seg small label="Month layout" value={settings.value.month} options={[['swell', 'Swell'], ['detail', 'Titles']]} onChange={(v) => set({ month: v })} />}
       </div>
       <div class="wds" aria-hidden="true">
         {Array.from({ length: 7 }, (_, i) => (
@@ -171,7 +171,7 @@ export function MonthView({ bare = false }: { bare?: boolean }) {
           {(i, size) => <Sea key={i} index={i} rel={i - base} w={size.w} h={size.h} gut={gut} picked={picked} detail={detail} bare={bare} />}
         </Pager>
       </div>
-      {!detail && <Panel d={from ?? picked} />}
+      {!detail && !low.value && <Panel d={from ?? picked} />}
     </div>
   );
 }
@@ -201,6 +201,7 @@ function dayAt(root: HTMLElement, x: number, y: number): Day | null {
 const SMALL = { top: 30, line: 13.5, pad: 9, text: 10.5 };
 const LARGE = { top: 44, line: 18, pad: 19, text: 13 };
 const SNUG = { ...LARGE, pad: 11 };
+const SQUAT = { top: 28, line: 14, text: 11.5 };
 
 /** One event over several days of a week, drawn as a ribbon that follows the water. */
 interface Ribbon {
@@ -225,15 +226,16 @@ function Sea({ index, rel, w, h, gut, picked, detail, bare }: { index: number; r
   const count = daysInMonth(y, m);
   const lead = (dow(first) - weekStart.value + 7) % 7;
   const weeks = Math.ceil((lead + count) / 7);
-  const foot = detail ? 98 : 0;
-  const HEADROOM = bare ? 32 : 46;
+  const foot = detail || low.value ? 98 : 0;
+  const HEADROOM = bare ? 32 : low.value ? 24 : 46;
   const rowH = (h - HEADROOM - foot) / weeks;
   // Low rows get lower waves, or a busy day would ride into the one above it.
   const amp = detail ? Math.min(26, rowH * 0.22) : clamp(rowH - 40, 9, Math.min(46, rowH * 0.5));
   const tight = !detail && rowH < 52;
   const col = (w - gut) / 7;
   const roomy = bare && col > 98;
-  const size = roomy ? LARGE : bare ? SNUG : SMALL;
+  const squat = bare && rowH < 64;
+  const size = squat ? { ...SQUAT, pad: roomy ? 14 : 8 } : roomy ? LARGE : bare ? SNUG : SMALL;
 
   const levels = useMemo(() => Array.from({ length: weeks * 7 }, (_, i) => (i >= lead && i < lead + count ? store.load(first + i - lead, one) : 0)), [index, one, weeks, lead, store.version.value, store.hidden.value]);
 
@@ -342,14 +344,14 @@ function Sea({ index, rel, w, h, gut, picked, detail, bare }: { index: number; r
     if (mine && seen.current !== picked) swell.kick(hit, scrubbing.peek() ? 3.4 : 4.6);
     seen.current = picked;
   }, [picked]);
-  const sp = splash.value;
+  const sp = landing();
   useEffect(() => {
     if (sp?.n && sp.day >= first && sp.day < first + count) swell.kick(sp.day - first + lead, 9);
   }, [sp?.n]);
 
   const tone = (r: number) => (weeks > 1 ? Math.round((r * 6) / (weeks - 1)) : 0);
   return (
-    <div class={`sea${tight ? ' tight' : ''}${roomy ? ' roomy' : ''}`} ref={root} style={`--i:${rel}`}>
+    <div class={`sea${tight ? ' tight' : ''}${roomy ? ' roomy' : ''}${squat ? ' squat' : ''}`} ref={root} style={`--i:${rel}`}>
       <svg width={w} height={h} aria-hidden="true">
         {Array.from({ length: weeks }, (_, r) => (
           <path key={r} class="water" style={`fill:var(--d${tone(r)})`} />
@@ -390,12 +392,12 @@ function Sea({ index, rel, w, h, gut, picked, detail, bare }: { index: number; r
               const id = bare && (e.target as Element).closest<HTMLElement>('[data-occ]')?.dataset.occ;
               const occ = id && store.occurrence(id, d);
               if (occ) push({ kind: 'event', occ });
-              else if ((detail && !bare) || focus.peek() === d) openDay(d, detail ? e.currentTarget : (document.querySelector('.panel') ?? e.currentTarget));
+              else if ((detail && !bare) || low.value || focus.peek() === d) openDay(d, detail ? e.currentTarget : (document.querySelector('.panel') ?? e.currentTarget));
               else focus.value = d;
             }}>
-            <b style={`font-weight:${Math.round(420 + load * 280)}`}>{k + 1}</b>
+            <b data-num style={`font-weight:${Math.round(420 + load * 280)}`}>{k + 1}</b>
             {detail && bare && cells[i].more > 0 && <em class="over">{roomy ? `${cells[i].more} more` : `+${cells[i].more}`}</em>}
-            {detail ? <Titles rows={cells[i].show} more={bare ? 0 : cells[i].more} /> : <Dots colors={list.map(colorOf)} />}
+            {detail ? <Titles rows={cells[i].show} more={bare ? 0 : cells[i].more} /> : rowH > 36 && <Dots colors={list.map(colorOf)} />}
           </button>
         );
       })}

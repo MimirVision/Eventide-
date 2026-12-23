@@ -1,7 +1,7 @@
 /** The floating bar: four views, one button to add. */
 import { signal } from '@preact/signals';
 import { useLayoutEffect, useRef } from 'preact/hooks';
-import { focus, goTo, openedDay, push, today, view, type View } from '../state.ts';
+import { dayOnShow, focus, goTo, openedDay, push, today, view, type View } from '../state.ts';
 import { Glyph, Icon } from './Icon.tsx';
 import { primeKeyboard } from './keyboard.ts';
 import { clamp, wide } from './motion.ts';
@@ -69,7 +69,7 @@ export function Dock({ go }: { go: (v: View) => void }) {
 export function Add() {
   const add = () => {
     primeKeyboard();
-    push({ kind: 'quick', day: openedDay.value?.day });
+    push({ kind: 'quick', day: dayOnShow() });
   };
   return (
     <button class="add" onClick={add} aria-label="Add something" aria-keyshortcuts="N">

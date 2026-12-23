@@ -258,13 +258,36 @@ export interface OpenDay {
   /** Where it grew from, for the transition. */
   from: DOMRect | null;
   /** The date numeral it grew from. */
-  num: DOMRect | null;
+  num: Numeral | null;
+  /** The place itself: a row of the days, a cell of the month, a column or a card of the week. */
+  by?: Element | null;
+}
+export interface Numeral {
+  /** The middle of what is written, not of the room it has. */
+  x: number;
+  y: number;
+  size: number;
+}
+/** Where the numeral of a day stands inside a band, a cell or the head of a column, if it has one. */
+export function numeralIn(el: Element | null | undefined): Numeral | null {
+  const b = el?.matches('[data-num]') ? el : el?.querySelector('[data-num]');
+  if (!b) return null;
+  const line = b.getBoundingClientRect();
+  const text = document.createRange();
+  text.selectNodeContents(b);
+  const r = text.getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: line.top + line.height / 2, size: parseFloat(getComputedStyle(b).fontSize) };
 }
 export const openedDay = signal<OpenDay | null>(null);
 /** Asks a view to bring a day into place. */
 export const seek = signal<{ day: Day; smooth: boolean; n: number }>({ day: today.peek(), smooth: false, n: 0 });
 /** A splash: something was dropped on this day. */
-export const splash = signal<{ day: Day; id: string; n: number } | null>(null);
+const splash = signal<{ day: Day; id: string; n: number; at: number; carried: boolean } | null>(null);
+/** The last one, as long as it is new. What comes into view later does not play it once more. */
+export const landing = () => {
+  const s = splash.value;
+  return s && Date.now() - s.at < 2000 ? s : null;
+};
 
 // Left open overnight, whatever showed today shows the new one.
 let lately = today.peek();
@@ -289,9 +312,12 @@ export function show(v: View): void {
 export function openDay(day: Day, el?: Element | null): void {
   batch(() => {
     focus.value = day;
-    openedDay.value = { day, from: el?.getBoundingClientRect() ?? null, num: el?.querySelector('b')?.getBoundingClientRect() ?? null };
+    openedDay.value = { day, from: el?.getBoundingClientRect() ?? null, num: numeralIn(el), by: el };
   });
 }
+
+/** The day something new is for when none is named: the one whose page is open, or the one chosen in the month. */
+export const dayOnShow = (): Day | undefined => openedDay.value?.day ?? (view.value === 'month' ? focus.value : undefined);
 
 // ---------------------------------------------------------------- layers
 
@@ -417,12 +443,13 @@ export function undoLast(): void {
   say('Undone');
 }
 
-export function commit(changes: Change[], text: string, at?: { day: Day; title?: string }): void {
+/** `carried`: put there by hand, so it lies where the eyes already are, and no view needs to turn to it. */
+export function commit(changes: Change[], text: string, at?: { day: Day; carried?: boolean }): void {
   if (!changes.length) return;
   const undo = enact(changes);
   if (at) {
     const hit = store.day(at.day).find((o) => changes.some((c) => c.ics && o.ev.key === `${c.calId}\n${c.href}`));
-    splash.value = { day: at.day, id: hit?.id ?? '', n: (splash.value?.n ?? 0) + 1 };
+    splash.value = { day: at.day, id: hit?.id ?? '', n: (splash.peek()?.n ?? 0) + 1, at: Date.now(), carried: !!at.carried };
   }
   say(text, { label: 'Undo', run: undo });
 }
@@ -498,16 +525,17 @@ export function moveOcc(was: Occ, toDay_: Day, at?: [number, number]): void {
   }
   const time = (m: number) => names.value.time(m);
   const text = toDay_ !== o.day || !at ? movedTo(d.title, toDay_) : `${plainTitle(o.ev.title)} ${at[0] === o.startMin ? `now ends at ${time(at[1])}` : `moved to ${time(at[0])}`}`;
-  commit(saveEdit(store.get(o.ev.key)!, o, d, o.repeats ? 'this' : 'all'), text, { day: toDay_ });
+  commit(saveEdit(store.get(o.ev.key)!, o, d, o.repeats ? 'this' : 'all'), text, { day: toDay_, carried: true });
 }
 
-export async function deleteOcc(o: Occ): Promise<boolean> {
+/** `sure` runs once it is certain, just before it is gone: whatever shows it can close as it was. */
+export async function deleteOcc(o: Occ, sure?: () => void): Promise<void> {
   const scope = await scopeOf(o, 'Delete');
-  if (!scope) return false;
+  if (!scope) return;
+  sure?.();
   const cur = store.current(o);
   if (cur) commit(removeOcc(store.get(o.ev.key)!, cur, scope), `Deleted ${plainTitle(cur.ev.title)}`);
   else say(`${plainTitle(o.ev.title)} had already been deleted`);
-  return true;
 }
 
 export function duplicateOcc(o: Occ): void {

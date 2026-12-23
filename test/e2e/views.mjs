@@ -906,7 +906,8 @@ part('turning the phone', async ({ page, f, check }) => {
   await sleep(500);
   check('on its side there is the week, edge to edge', (await week.boundingBox()).width === 844 && (await page.locator('.dock').count()) === 0);
   await f.drag([600, 250], [250, 254]);
-  await f.drag([600, 250], [250, 254], { hold: 0 });
+  await sleep(500); // a second swipe on top of the first would only be a longer one
+  await f.drag([600, 250], [250, 254]);
   await sleep(900);
   await page.locator('.side .page:not([inert]) .wday').nth(2).click({ position: { x: 30, y: 14 } });
   await page.locator('.dayroom').waitFor();

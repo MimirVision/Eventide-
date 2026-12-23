@@ -3,13 +3,15 @@ import { useEffect, useMemo } from 'preact/hooks';
 import { daysInMonth, dow, fromDay, monthIndex, toDay, type Day } from '../core/cal.ts';
 import { toHex } from '../core/color.ts';
 import { many } from '../core/locale.ts';
+import { shade } from '../core/theme.ts';
 import { crestPath, seeded, smooth } from '../core/waves.ts';
 import { Seg } from '../ui/bits.tsx';
 import { away } from '../ui/Dock.tsx';
 import { HeadActions, Title, Turn } from '../ui/Head.tsx';
 import { safe } from '../ui/hooks.ts';
+import { low } from '../ui/motion.ts';
 import { Pager } from '../ui/Pager.tsx';
-import { focus, names, set, settings, show, store, tintChrome, today, view, weekStart } from '../state.ts';
+import { focus, names, palette, set, settings, show, store, tintChrome, today, view, weekStart } from '../state.ts';
 import { CalendarChips, dayInMonth, only } from './Month.tsx';
 import { sky, skyVars, Stars } from './Sky.tsx';
 
@@ -29,7 +31,7 @@ export function YearView() {
     const { m } = fromDay(focus.peek());
     focus.value = yy === thisYear ? today.value : dayInMonth(yy * 12 + m - 1, focus.peek());
   };
-  const mode = settings.value.year;
+  const mode = low.value ? 'ridge' : settings.value.year; // twelve small calendars need more height
   return (
     <div class="year" style={skyVars.value}>
       <Stars h={150} />
@@ -42,7 +44,7 @@ export function YearView() {
       </header>
       <div class="tools">
         <CalendarChips />
-        <Seg small label="Year layout" value={mode} options={[['ridge', 'Swell'], ['dates', 'Dates']]} onChange={(v) => set({ year: v })} />
+        {!low.value && <Seg small label="Year layout" value={mode} options={[['ridge', 'Swell'], ['dates', 'Dates']]} onChange={(v) => set({ year: v })} />}
       </div>
       <div class="year-pages">
         <Pager axis="y" index={y} min={thisYear - 60} max={thisYear + 60} onNear={go} onIndex={() => undefined} label="Years">
@@ -75,8 +77,8 @@ function Ridges({ y, w, h }: { y: number; w: number; h: number }) {
   const sorted = months.flat().sort((a, b) => a - b);
   const lo = sorted[Math.floor(sorted.length * 0.06)];
   const hi = Math.max(lo + 0.12, sorted[Math.floor(sorted.length * 0.97)]);
-  const foot = 162 + safe.value.bottom;
-  const head = 62;
+  const foot = (low.value ? 88 : 162) + safe.value.bottom;
+  const head = low.value ? 30 : 62;
   const step = (h - head - foot) / 12;
   const amp = Math.min(74, step * 1.5);
   const now = fromDay(t);
@@ -114,7 +116,7 @@ function Ridges({ y, w, h }: { y: number; w: number; h: number }) {
           </button>
         );
       })}
-      <p class="ynote" style={`top:${head + 12 * step + 14}px`}>{note}</p>
+      {!low.value && <p class="ynote" style={`top:${head + 12 * step + 14}px`}>{note}</p>}
     </div>
   );
 }
@@ -143,6 +145,7 @@ function Dates({ y }: { y: number }) {
         const lead = (dow(first) - weekStart.value + 7) % 7;
         const k = Math.round((i * 6) / 11);
         const cur = monthIndex(t) === monthIndex(first);
+        const full = shade(palette.value.days[k], palette.value.dayInk[k]) * 100;
         return (
           <button key={i} class="mini" style={`--bg:var(--d${k});--ink:var(--i${k})`} onClick={() => openMonth(y, i + 1)} aria-label={`${n.month(first)} ${y}`}>
             <svg class="crest" width="260" height="9" viewBox="0 0 260 9" style="top:-7px" aria-hidden="true">
@@ -154,7 +157,7 @@ function Dates({ y }: { y: number }) {
                 const day: Day = first + d;
                 const load = store.load(day, one);
                 return (
-                  <i key={d} class={cur && day === t ? 'now' : undefined} style={`${d === 0 ? `grid-column-start:${lead + 1};` : ''}--l:${Math.round(load * 62)}%;font-weight:${load > 0.35 ? 700 : 450}`}>
+                  <i key={d} class={cur && day === t ? 'now' : undefined} style={`${d === 0 ? `grid-column-start:${lead + 1};` : ''}--l:${(load * full).toFixed(1)}%;font-weight:${load > 0.35 ? 700 : 450}`}>
                     {d + 1}
                   </i>
                 );

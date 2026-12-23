@@ -12,7 +12,7 @@ import { fitWords } from '../ui/fit.ts';
 import { clamp, mouse, wide as broad } from '../ui/motion.ts';
 import { onPinch } from '../ui/pinch.ts';
 import { onHold, type Point } from '../ui/press.ts';
-import { canEdit, dayBg, dayBlock, dayInk, forecast, locale, moveOcc, names, now, nowMin, place, push, set, settings, splash, store, today, zone } from '../state.ts';
+import { canEdit, dayBg, dayBlock, dayInk, forecast, landing, locale, moveOcc, names, now, nowMin, place, push, set, settings, store, today, zone } from '../state.ts';
 import { eventMenu } from './actions.ts';
 import { carried, carry, dropDay, grids, hover, nudger, SNAP, snap, type Trip } from './drop.ts';
 import { colorOf, whereOf } from './rows.ts';
@@ -230,6 +230,7 @@ export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, c
   };
 
   const hv = hover.value && hover.value.grid === el.current ? hover.value : null;
+  const lately = landing();
   const H = (h1 - h0) * px;
   const least = ((small ? 13 : 21) / px) * 60;
   // Titles in the week: what is left of a column for them, and their sizes.
@@ -262,7 +263,7 @@ export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, c
               const height = Math.max(small ? 12 : 20, Math.min(H, y(x.b)) - top - 1.5);
               const o = x.occ;
               const past = o.end <= now.value;
-              const drop = splash.value?.id === o.id ? ' fresh' : '';
+              const drop = lately?.id === o.id ? ' fresh' : '';
               const left = onTop[i] ? Math.min(0.5, x.col * 0.24) : x.col / x.cols;
               const wide = onTop[i] ? 1 - left : x.wide / x.cols;
               // Its title ends where the next one covers it.

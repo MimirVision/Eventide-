@@ -1,0 +1,166 @@
+/** How a day opens: the water of the place it was tapped rises until it fills the page, and sinks back to where the day belongs. */
+import type { Day } from '../core/cal.ts';
+import { crest, PERIOD } from '../ui/Crest.tsx';
+import { EASE, halt, leave, run } from '../ui/motion.ts';
+import { dayBg, numeralIn, view, type Numeral, type OpenDay, type View } from '../state.ts';
+
+const UP = 620;
+const DOWN = 460;
+/** How high the waves are where the place has none of its own. */
+const WAVE = 12;
+const PAGE = '.page:not([inert])';
+type Point = [x: number, y: number];
+const to = ([x, y]: Point): Keyframe => ({ transform: `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)` });
+const at = (el: Element): Point => {
+  const m = new DOMMatrix(getComputedStyle(el).transform);
+  return [m.e, m.f];
+};
+/** The waves along the edges of a page, and the pages that are on their way out. */
+const waves = new WeakMap<HTMLElement, HTMLElement[]>();
+const going = new WeakSet<HTMLElement>();
+
+/**
+ * Three frames, one in the other. The first cuts off what is above and to the left, the second what is below and to the right,
+ * and the third moves the other way, so that what is written stands still. Unlike a clip that grows, this needs no painting,
+ * and everything stays in step.
+ */
+const frames = (el: Element): Element[] => [el, el.firstElementChild!, el.firstElementChild!.firstElementChild!];
+const move = (el: Element, from: Point[], goal: Point[], back: boolean) => Promise.all(frames(el).map((x, i) => run(x, [to(from[i]), to(goal[i])], back ? DOWN : UP, EASE.glide, 0, back)));
+
+/** A wave along the upper edge of the water or, upside down, along the lower one. It is the one of the place itself where that has one from side to side. */
+function wave(room: HTMLElement, day: Day, own: SVGSVGElement | null, down: boolean): HTMLElement {
+  const out = document.createElement('div');
+  const n = Math.ceil(room.clientWidth / PERIOD) + 1;
+  out.className = 'edge';
+  out.setAttribute('aria-hidden', 'true');
+  out.style.setProperty('--bg', dayBg(day));
+  out.innerHTML = `<div><div><div${down ? ' style="transform:scaleY(-1)"' : ''}></div></div></div>`;
+  const inner = out.querySelector(':scope > div > div > div')!;
+  if (own) {
+    const same = own.cloneNode(true) as SVGSVGElement;
+    same.style.transform = getComputedStyle(own).transform;
+    same.style.animation = 'none';
+    inner.append(same);
+  } else inner.innerHTML = `<svg class="crest" width="${n * PERIOD}" height="${WAVE + 2}" style="top:${-WAVE}px"><path d="${crest(WAVE, day, n)}"/></svg>`;
+  room.before(out); // below it, and so below the next day as well, should one be opened meanwhile
+  return out;
+}
+
+/** Lets the water move between a rectangle on the screen and the whole page. On the way back it starts from wherever it is. */
+function flood(room: HTMLElement, day: Day, box: DOMRect, r: DOMRect, place: Element | null | undefined, back: boolean): Promise<unknown> {
+  const across = r.left <= box.left + 1 && r.right >= box.right - 1;
+  const own = across ? (place?.querySelector<SVGSVGElement>('.crest') ?? null) : null;
+  const high = own ? own.height.baseVal.value - 2 : WAVE;
+  const left = Math.max(0, r.left - box.left);
+  const right = Math.max(0, box.right - r.right);
+  const top = Math.max(0, r.top - box.top);
+  const under = Math.max(0, box.bottom - r.bottom);
+  // The lower wave hangs below the edge, so the edge starts that much higher.
+  const bottom = under ? Math.min(under + high, box.height - top) : 0;
+  const shut: Point[] = [[left, top], [-left - right, -top - bottom], [right, bottom]];
+  const full: Point[] = [[0, 0], [0, 0], [0, 0]];
+  const [from, goal] = back ? [frames(room).map(at), shut] : [shut, full];
+  frames(room).forEach(halt);
+  waves.get(room)?.forEach((e) => e.remove());
+  const edges: HTMLElement[] = [];
+  const edge = (down: boolean) => {
+    const line = (p: Point[]): Point[] => [[p[0][0], down ? box.height - p[2][1] : p[0][1]], [p[1][0], 0], [p[2][0], 0]];
+    const e = wave(room, day, own, down);
+    edges.push(e);
+    if (!back && !down) void run(e.querySelector('path'), [{ transform: 'none' }, { transform: 'scaleY(1.9)', offset: 0.3 }, { transform: 'scaleY(1.2)' }], UP, 'ease-out');
+    if (back && down) void run(e, FADE, DOWN, 'linear', 0, true);
+    return move(e, line(from), line(goal), back);
+  };
+  if (right < box.width) {
+    if (top) void edge(false);
+    if (bottom) void edge(true);
+  }
+  waves.set(room, edges);
+  return move(room, from, goal, back).then(() => edges.forEach((e) => e.remove()));
+}
+
+/** The layers below the first one come up out of the depth after it, or go back down there. Until then it is all the water of the day itself. */
+function deeper(room: HTMLElement, box: DOMRect, back: boolean): void {
+  const first = room.querySelector<HTMLElement>(`${PAGE} .mod`);
+  const rest = [...room.querySelectorAll(`${PAGE} :is(.mod:not(:first-child), .dfoot)`)];
+  if (!first || !rest.length) return;
+  const far = at(rest[0])[1] + box.bottom + 16 - rest[0].getBoundingClientRect().top;
+  if (far <= 0) return;
+  first.style.setProperty('--floor', `${Math.ceil(box.bottom - first.getBoundingClientRect().bottom)}px`);
+  room.classList.add('moving');
+  if (back) rest.forEach((x) => void leave(x, to([0, far]), DOWN, EASE.glide));
+  else void Promise.all(rest.map((x) => run(x, [to([0, far]), to([0, 0])], UP, EASE.glide, 50))).then(() => going.has(room) || room.classList.remove('moving'));
+}
+
+/** The large date laid over a small one: the same middle, the same size. */
+function flight(num: Element, small: Numeral): Keyframe {
+  halt(num);
+  const r = num.getBoundingClientRect();
+  const own = numeralIn(num)!;
+  const s = small.size / own.size;
+  return { transform: `translate(${(small.x - r.left - (own.x - r.left) * s).toFixed(1)}px,${(small.y - r.top - (own.y - r.top) * s).toFixed(1)}px) scale(${s.toFixed(4)})` };
+}
+
+/** What was written there, fading while the water rises over it. */
+function echo(room: HTMLElement, place: Element, box: DOMRect, r: DOMRect): void {
+  const old = place.cloneNode(true) as HTMLElement;
+  old.querySelectorAll('.sways, .crest, .clip').forEach((x) => x.remove());
+  old.querySelectorAll<HTMLElement>('[data-num]').forEach((x) => (x.style.visibility = 'hidden'));
+  old.style.cssText += `;position:absolute;left:${r.left - box.left}px;top:${r.top - box.top}px;right:auto;bottom:auto;width:${r.width}px;height:${r.height}px;margin:0;background:none;transition:none`;
+  const frame = document.createElement('div');
+  frame.className = 'echo';
+  frame.inert = true;
+  frame.setAttribute('aria-hidden', 'true');
+  frame.append(old);
+  frames(room)[2].append(frame);
+  void run(frame, [{ opacity: 1 }, { opacity: 0 }], 150, 'linear').then(() => frame.remove());
+}
+
+export function rise(room: HTMLElement, { day, from, num: small, by: place }: OpenDay): Promise<unknown> {
+  const box = room.getBoundingClientRect();
+  const num = room.querySelector(`${PAGE} .hnum`);
+  if (num && small) void run(num, [flight(num, small), { transform: 'none' }], UP);
+  room.querySelectorAll(small ? `${PAGE} .arrive` : `${PAGE} :is(.hnum, .arrive)`).forEach((x, i) => void run(x, [{ opacity: 0, transform: 'translateY(26px)' }, { opacity: 1, transform: 'none' }], UP, EASE.glide, 110 + i * 48));
+  void run(room.querySelector('.dbar'), [{ opacity: 0 }, { opacity: 1 }], 400, 'linear', 160);
+  if (!from?.height) return run(room, [{ transform: 'translateY(60px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 460);
+  if (place?.matches('.band, .panel, .wcard, .wday') && from.right > box.left + 1) echo(room, place, box, from);
+  deeper(room, box, false);
+  return flood(room, day, box, from, place, false);
+}
+
+/** Where a day is to be seen in the view behind the page. */
+const HOMES: Partial<Record<View, string[]>> = { timeline: ['.timeline .band'], month: ['.panel', `.month ${PAGE} .cell`], week: [`.week ${PAGE} .wday`, `.week ${PAGE} .wcard`] };
+function home(day: Day): Element | null {
+  for (const x of HOMES[view.peek()] ?? []) {
+    const el = document.querySelector(`${x}[data-day="${day}"]`);
+    if (el) return el;
+  }
+  return null;
+}
+
+const FADE: Keyframe[] = [{ opacity: 1 }, { opacity: 1, offset: 0.55 }, { opacity: 0 }];
+
+export function sink(room: HTMLElement, day: Day, pulled: number): Promise<unknown> {
+  going.add(room);
+  const box = room.getBoundingClientRect();
+  const place = pulled > 0 ? null : home(day);
+  const r = place?.getBoundingClientRect();
+  if (!r || r.bottom < box.top + 24 || r.top > box.bottom - 24) {
+    waves.get(room)?.forEach((e) => e.remove());
+    return leave(room, { transform: `translateY(${pulled + 160}px)`, opacity: 0 }, 260, 'ease-in');
+  }
+  // The date goes back to where it came from. Everything else is gone before it lands, and what is written there comes through at the end.
+  const num = room.querySelector(`${PAGE} .hnum`);
+  const small = num && num.getBoundingClientRect().bottom > box.top + 60 ? numeralIn(place) : null;
+  if (small) {
+    const { transform } = getComputedStyle(num!);
+    void run(num, [{ transform }, flight(num!, small)], 380, EASE.glide, 0, true);
+  }
+  room.querySelectorAll(`${small ? `${PAGE} .arrive` : `${PAGE} :is(.hnum, .arrive)`}, .dbar`).forEach((x) => {
+    const { opacity, transform } = getComputedStyle(x);
+    halt(x);
+    void run(x, [{ opacity, transform }, { opacity: 0, transform, offset: 0.24 }, { opacity: 0, transform }], DOWN, 'linear', 0, true);
+  });
+  deeper(room, box, true);
+  return Promise.all([flood(room, day, box, r, place, true), run(room, FADE, DOWN, 'linear', 0, true)]);
+}

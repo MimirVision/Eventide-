@@ -4,7 +4,7 @@ import { toHex } from '../core/color.ts';
 import { Crest } from '../ui/Crest.tsx';
 import { useSize } from '../ui/hooks.ts';
 import { Icon } from '../ui/Icon.tsx';
-import { EASE, run } from '../ui/motion.ts';
+import { EASE, leave, run } from '../ui/motion.ts';
 import { mode, palette, PREVIEW, push, set, settings, tintChrome } from '../state.ts';
 import { inPhoneBrowser } from './Connect.tsx';
 import { sky } from './Sky.tsx';
@@ -12,10 +12,10 @@ import { sky } from './Sky.tsx';
 export function Welcome() {
   const [gone, setGone] = useState(false);
   if (PREVIEW || gone || settings.value.welcomed || mode.value !== 'sample') return null;
-  return <Tide leave={() => setGone(true)} />;
+  return <Tide over={() => setGone(true)} />;
 }
 
-function Tide({ leave }: { leave: () => void }) {
+function Tide({ over }: { over: () => void }) {
   const [ref, size] = useSize<HTMLDivElement>();
   const busy = useRef(false);
   const p = palette.value;
@@ -30,7 +30,7 @@ function Tide({ leave }: { leave: () => void }) {
     busy.current = true;
     set({ welcomed: true });
     if (connect) push({ kind: 'connect' });
-    void run(ref.current, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(1.04)' }], 420, 'ease-in').then(leave);
+    void leave(ref.current, { opacity: 0, transform: 'scale(1.04)' }, 420, 'ease-in').then(over);
   };
   return (
     <div class="welcome" ref={ref} role="dialog" aria-label="Welcome to Eventide" style={`background:linear-gradient(${toHex(sky.value.top)}, ${toHex(sky.value.bottom)} 60%);color:${toHex(sky.value.ink)}`}>

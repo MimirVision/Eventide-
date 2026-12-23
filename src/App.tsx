@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { addMonths } from './core/cal.ts';
-import { calm, clamp, sideways, wide } from './ui/motion.ts';
+import { calm, clamp, low, sideways, wide } from './ui/motion.ts';
 import { Add, Dock, dockAt, VIEWS } from './ui/Dock.tsx';
 import { Ghost, Menu, Toast } from './ui/Float.tsx';
 import { useFrame, useRest } from './ui/hooks.ts';
-import { focus, goTo, layers, menu, openedDay, pop, push, show, today, undoLast, view, type View } from './state.ts';
+import { dayOnShow, focus, goTo, layers, menu, openedDay, pop, push, show, today, undoLast, view, type View } from './state.ts';
 import { DayLayer } from './views/Day.tsx';
 import { Layers } from './views/Layers.tsx';
 import { MonthView } from './views/Month.tsx';
@@ -135,7 +135,7 @@ function keys(e: KeyboardEvent): void {
     goTo(d);
   };
   const act: Record<string, () => void> = {
-    n: () => push({ kind: 'quick', day: openedDay.value?.day }),
+    n: () => push({ kind: 'quick', day: dayOnShow() }),
     '/': () => push({ kind: 'search' }),
     t: () => {
       if (openedDay.value) openedDay.value = { day: today.value, from: null, num: null };
@@ -166,7 +166,7 @@ export function App() {
   const covered = layers.value.some((l) => !l.leaving);
   return (
     <>
-      <main class="stage" inert={covered}>{sideways.value ? <Side /> : wide.value ? <Broad /> : <Slim />}</main>
+      <main class="stage" inert={covered}>{sideways.value ? <Side /> : wide.value ? <Broad /> : low.value ? <div class="side"><Slim /></div> : <Slim />}</main>
       <Layers />
       <Welcome />
       <Menu />

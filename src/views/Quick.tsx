@@ -1,4 +1,5 @@
 /** Write it the way you would say it. The panel takes the colour of the day you mean. */
+import type { ComponentChild } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { DAY_MS, type Day } from '../core/cal.ts';
 import { untilOn } from '../core/event.ts';
@@ -12,7 +13,7 @@ import { Field } from '../ui/bits.tsx';
 import { Crest } from '../ui/Crest.tsx';
 import { Icon, type IconName } from '../ui/Icon.tsx';
 import { draft } from '../ui/hot.ts';
-import { EASE, run, wide } from '../ui/motion.ts';
+import { EASE, leave, run, wide } from '../ui/motion.ts';
 import { surface } from '../ui/tone.ts';
 import { addDraft, blankDraft, defaultCalendar, gone, holidayCountry, locale, names, now, nowMin, pop, push, say, store, today, writable, zone } from '../state.ts';
 import { alarmText, ruleText } from './actions.ts';
@@ -85,7 +86,7 @@ export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: a
   const mirror = useRef<HTMLDivElement>(null);
   const n = names.value;
   const { tag, region, dayFirst, h12 } = locale.value;
-  const read = (s: string) => parseQuick(s, { today: today.value, now: nowMin.value, locale: tag, region, dayFirst, h12, holidays: holidayCountry.value, calendars: writable.value.map((c) => c.name), words });
+  const read = (s: string) => parseQuick(s, { today: today.value, now: nowMin.value, on: day === today.value ? undefined : day, locale: tag, region, dayFirst, h12, holidays: holidayCountry.value, calendars: writable.value.map((c) => c.name), words });
   const p = useMemo(() => read(text), [text, words]);
   // The first readings have every word list to build. Better once the panel has come to rest than at the first key.
   useEffect(() => {
@@ -112,7 +113,8 @@ export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: a
   useLayoutEffect(() => {
     if (!leaving) return;
     input.current?.blur();
-    void run(panel.current, [{ transform: 'none' }, { transform: 'translateY(-108%)' }], 260, 'cubic-bezier(.4,0,.9,.6)').then(() => gone(id));
+    const el = panel.current!;
+    void leave(el, { transform: `translateY(${-Math.ceil(el.offsetHeight * 1.08)}px)` }, 260, 'cubic-bezier(.4,0,.9,.6)').then(() => gone(id));
   }, [leaving]);
   useLayoutEffect(() => {
     const t = input.current!;
@@ -158,79 +160,84 @@ export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: a
   }
   marks.push(text.slice(at), '\u200b');
 
+  // On its way out it stays as it was. What has just been added would otherwise be said to overlap with itself.
+  const shown = useRef<ComponentChild>(null);
+  if (!leaving || !shown.current) shown.current = (
+    <form class="quick" ref={panel} aria-label="Add something" style={surface(tone.bg, tone.ink)} onSubmit={(e) => { e.preventDefault(); save(); }}>
+      <div class="qtext">
+        <div class="mirror" ref={mirror} aria-hidden="true">{marks}</div>
+        <textarea
+          ref={input}
+          rows={1}
+          value={text}
+          placeholder={todo ? 'What needs doing?' : 'Dinner with Maya Friday at 7'}
+          aria-label="Describe it"
+          enterkeyhint="done"
+          autocomplete="off"
+          autocapitalize="sentences"
+          onInput={(e) => setText(e.currentTarget.value.replace(/\n/g, ' '))}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              save();
+            }
+          }}
+        />
+      </div>
+      <div class="qchips">
+        <label class="chip live">
+          <Icon name="calendar-blank" size={16} />
+          {on - today.value >= 0 && on - today.value < 2 ? relativeDay(on, today.value) : n.day(on, { weekday: 'short', day: 'numeric', month: 'short' })}
+          {d.allDay && last > on ? ` – ${n.day(last, { day: 'numeric', month: 'short' })}` : ''}
+          <Field type="date" value={on} label="Date" set={(v) => setMan({ ...man, day: v })} />
+        </label>
+        {!todo && (
+          <label class={`chip live${guess ? ' guess' : ''}`}>
+            <Icon name="clock" size={16} />
+            {d.allDay ? 'All day' : `${n.time(start)} – ${n.time(end)}`}
+            <Field type="time" value={d.allDay ? null : start} label="Start time" set={(m) => setMan({ ...man, start: m })} clear={() => setMan({ ...man, start: null })} />
+          </label>
+        )}
+        <label class="chip live">
+          <s class="dot" style={`--c:${cal?.color}`} />
+          <span class="ell">{cal?.name ?? 'No calendar'}</span>
+          <select value={d.calId} onChange={(e) => setMan({ ...man, calId: e.currentTarget.value })} aria-label="Calendar">
+            {writable.value.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        </label>
+        {d.rule && <Extra icon="repeat" text={ruleText(d.rule, d.tz)} off={() => drop({ rule: null })} />}
+        {d.place && <Extra icon="map-pin" text={d.place} off={() => back('place')} />}
+        {d.url && <Extra icon="link-simple" text={d.url.replace(/^https?:\/\/(?:www\.)?/i, '')} off={() => back('link')} />}
+        {d.alarms.map((a) => <Extra key={a} icon="bell" text={alarmText(a, d.allDay)} off={() => drop({ alert: null })} />)}
+      </div>
+      {clash.length > 0 && p.title && (
+        <p class="qnote"><Icon name="warning-circle" size={16} />Overlaps {clash.map((o) => `${plainTitle(o.ev.title)} (${n.time(o.startMin)})`).slice(0, 2).join(' and ')}</p>
+      )}
+      {ideas.length > 0 && (
+        <ul class="ideas" aria-label="Suggestions">
+          {ideas.map((h) => (
+            <li key={h.title}>
+              <button type="button" onClick={() => use(h)}>
+                <s class="dot" style={`--c:${store.calendar(h.calId)?.color}`} />
+                <span>{h.title}</span>
+                <em>{h.start !== null ? `${n.time(h.start)}, ${span(h.length)}` : ''}</em>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div class="qfoot">
+        <button type="button" class={`chip${todo ? ' on' : ''}`} aria-pressed={todo} onClick={() => { setTicked(!todo); input.current?.focus(); }}><Icon name="check-circle-fill" size={16} />To-do</button>
+        <button type="button" class="chip" onClick={() => { done.current = true; pop(id); push({ kind: 'edit', draft: text.trim() || todo || !d.allDay ? d : { ...blankDraft(on), calId: d.calId } }); }}>Details</button>
+        <button class="primary small" disabled={!p.title.trim()}>Add</button>
+      </div>
+      <Crest h={13} seed={3} width={820} class="under" foam />
+    </form>
+  );
   return (
     <div class="layer quicklayer">
       <div class={`veil${leaving ? ' off' : ''}`} onClick={() => pop(id)} />
-      <form class="quick" ref={panel} aria-label="Add something" style={surface(tone.bg, tone.ink)} onSubmit={(e) => { e.preventDefault(); save(); }}>
-        <div class="qtext">
-          <div class="mirror" ref={mirror} aria-hidden="true">{marks}</div>
-          <textarea
-            ref={input}
-            rows={1}
-            value={text}
-            placeholder={todo ? 'What needs doing?' : 'Dinner with Maya Friday at 7'}
-            aria-label="Describe it"
-            enterkeyhint="done"
-            autocomplete="off"
-            autocapitalize="sentences"
-            onInput={(e) => setText(e.currentTarget.value.replace(/\n/g, ' '))}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                save();
-              }
-            }}
-          />
-        </div>
-        <div class="qchips">
-          <label class="chip live">
-            <Icon name="calendar-blank" size={16} />
-            {on - today.value >= 0 && on - today.value < 2 ? relativeDay(on, today.value) : n.day(on, { weekday: 'short', day: 'numeric', month: 'short' })}
-            {d.allDay && last > on ? ` – ${n.day(last, { day: 'numeric', month: 'short' })}` : ''}
-            <Field type="date" value={on} label="Date" set={(v) => setMan({ ...man, day: v })} />
-          </label>
-          {!todo && (
-            <label class={`chip live${guess ? ' guess' : ''}`}>
-              <Icon name="clock" size={16} />
-              {d.allDay ? 'All day' : `${n.time(start)} – ${n.time(end)}`}
-              <Field type="time" value={d.allDay ? null : start} label="Start time" set={(m) => setMan({ ...man, start: m })} clear={() => setMan({ ...man, start: null })} />
-            </label>
-          )}
-          <label class="chip live">
-            <s class="dot" style={`--c:${cal?.color}`} />
-            <span class="ell">{cal?.name ?? 'No calendar'}</span>
-            <select value={d.calId} onChange={(e) => setMan({ ...man, calId: e.currentTarget.value })} aria-label="Calendar">
-              {writable.value.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
-          </label>
-          {d.rule && <Extra icon="repeat" text={ruleText(d.rule, d.tz)} off={() => drop({ rule: null })} />}
-          {d.place && <Extra icon="map-pin" text={d.place} off={() => back('place')} />}
-          {d.url && <Extra icon="link-simple" text={d.url.replace(/^https?:\/\/(?:www\.)?/i, '')} off={() => back('link')} />}
-          {d.alarms.map((a) => <Extra key={a} icon="bell" text={alarmText(a, d.allDay)} off={() => drop({ alert: null })} />)}
-        </div>
-        {clash.length > 0 && p.title && (
-          <p class="qnote"><Icon name="warning-circle" size={16} />Overlaps {clash.map((o) => `${plainTitle(o.ev.title)} (${n.time(o.startMin)})`).slice(0, 2).join(' and ')}</p>
-        )}
-        {ideas.length > 0 && (
-          <ul class="ideas" aria-label="Suggestions">
-            {ideas.map((h) => (
-              <li key={h.title}>
-                <button type="button" onClick={() => use(h)}>
-                  <s class="dot" style={`--c:${store.calendar(h.calId)?.color}`} />
-                  <span>{h.title}</span>
-                  <em>{h.start !== null ? `${n.time(h.start)}, ${span(h.length)}` : ''}</em>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        <div class="qfoot">
-          <button type="button" class={`chip${todo ? ' on' : ''}`} aria-pressed={todo} onClick={() => { setTicked(!todo); input.current?.focus(); }}><Icon name="check-circle-fill" size={16} />To-do</button>
-          <button type="button" class="chip" onClick={() => { done.current = true; pop(id); push({ kind: 'edit', draft: text.trim() || todo || !d.allDay ? d : { ...blankDraft(on), calId: d.calId } }); }}>Details</button>
-          <button class="primary small" disabled={!p.title.trim()}>Add</button>
-        </div>
-        <Crest h={13} seed={3} width={820} class="under" foam />
-      </form>
+      {shown.current}
     </div>
   );
 }

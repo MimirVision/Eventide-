@@ -15,8 +15,8 @@ describe('themes', () => {
           const c = contrast(toRgb(a), toRgb(b));
           if (c < min) low.push(`${dark ? 'dark' : 'light'} ${what} ${c.toFixed(2)}`);
         };
-        p.days.forEach((d, i) => check(`day ${i}`, p.dayInk[i], d, 4.5));
-        check('today', p.todayInk, p.today, 4.5);
+        p.days.forEach((d, i) => check(`day ${i}`, p.dayInk[i], d, 5.4));
+        check('today', p.todayInk, p.today, 5.4);
         check('paper', p.paperInk, p.paper, 10);
         check('inset', p.paperInk, p.paper2, 8);
         check('accent on paper', p.accent, p.paper, 2.9);

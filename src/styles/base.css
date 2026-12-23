@@ -75,6 +75,11 @@ h1, h2, h3 { font-family: var(--head-font), 'Familjen', sans-serif; font-weight:
 
 @media (hover: hover) { .round:hover { background: color-mix(in srgb, currentColor 10%, transparent); } }
 
+/* A new theme arrives in one piece (see dissolve). */
+[data-swap], [data-swap] *, [data-swap] *::before, [data-swap] *::after { transition: none !important; }
+::view-transition { pointer-events: none; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .5s; }
+
 /* Less motion (the phone's setting, or the app's own): colours may still fade, nothing slides, bobs or falls. */
 :root[data-calm] { transition: none; }
 [data-calm] *:not(.spin svg), [data-calm] *::before, [data-calm] *::after { animation: none !important; transition-property: opacity, color, background-color, fill !important; }

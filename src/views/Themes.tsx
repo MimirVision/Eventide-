@@ -5,6 +5,7 @@ import { mixedTheme, palette as makePalette, skyFor, THEMES, type Mix, type Them
 import { crest } from '../ui/Crest.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { Seg } from '../ui/bits.tsx';
+import { dissolve } from '../ui/motion.ts';
 import { Sheet } from '../ui/Sheet.tsx';
 import { isDark, set, settings } from '../state.ts';
 
@@ -63,13 +64,13 @@ export function Themes({ n, leaving }: { n: number; leaving?: boolean }) {
     </label>
   );
   return (
-    <Sheet n={n} leaving={leaving} title="Themes" class="themes" tall side={<Seg small label="Appearance" value={s.appearance} options={[['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']]} onChange={(v) => set({ appearance: v })} />}>
+    <Sheet n={n} leaving={leaving} title="Themes" class="themes" tall side={<Seg small label="Appearance" value={s.appearance} options={[['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']]} onChange={(v) => dissolve(() => set({ appearance: v }))} />}>
       <div role="radiogroup" aria-label="Themes">
         {groups.map(([g, list]) => (
           <section key={g} class="tgroup">
             <h3>{g}</h3>
             <div class="tcards nopull">
-              {list.map((x) => <Card key={x.id} def={x} dark={dark} on={s.theme === x.id} pick={() => set({ theme: x.id })} />)}
+              {list.map((x) => <Card key={x.id} def={x} dark={dark} on={s.theme === x.id} pick={() => dissolve(() => set({ theme: x.id }))} />)}
             </div>
           </section>
         ))}
@@ -77,7 +78,7 @@ export function Themes({ n, leaving }: { n: number; leaving?: boolean }) {
       <section class="tgroup mixer">
         <h3>Mix your own</h3>
         <div class="mixrow">
-          <Card def={mixedTheme(mix)} dark={dark} on={own} pick={() => set({ theme: 'mix' })} />
+          <Card def={mixedTheme(mix)} dark={dark} on={own} pick={() => dissolve(() => set({ theme: 'mix' }))} />
           <div>
             {slider('Water', 'sea', 359, hue)}
             {slider('Today', 'today', 359, hue)}
@@ -90,7 +91,7 @@ export function Themes({ n, leaving }: { n: number; leaving?: boolean }) {
         <h3>Lettering</h3>
         <div class="fonts" role="radiogroup" aria-label="Lettering">
           {([['plain', 'Plain', 'Familjen', 640], ['serif', 'Serif', 'News', 420], ['wide', 'Wide', 'Anybody', 640]] as const).map(([id, label, font, w]) => (
-            <button key={id} role="radio" aria-checked={s.heading === id} class={s.heading === id ? 'on' : ''} onClick={() => set({ heading: id })}>
+            <button key={id} role="radio" aria-checked={s.heading === id} class={s.heading === id ? 'on' : ''} onClick={() => dissolve(() => set({ heading: id }))}>
               <b style={`font-family:${font};font-weight:${w}`}>27</b>
               <span>{label}</span>
             </button>

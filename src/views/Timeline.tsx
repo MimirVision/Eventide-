@@ -13,11 +13,11 @@ import { At } from '../ui/bits.tsx';
 import { Crest, PERIOD } from '../ui/Crest.tsx';
 import { away } from '../ui/Dock.tsx';
 import { HeadActions, Title } from '../ui/Head.tsx';
-import { safe, useFrame, useSize } from '../ui/hooks.ts';
+import { outOfView, safe, useFrame, useSize } from '../ui/hooks.ts';
 import { Icon, Moon, WxIcon } from '../ui/Icon.tsx';
-import { calm, clamp, EASE, run, wide } from '../ui/motion.ts';
+import { calm, clamp, EASE, nodeOf, plunge, run, wide } from '../ui/motion.ts';
 import {
-  dayBg, dayInk, dayTone, fahrenheit, focus, forecast, holidayCountry, mode, names, now, openDay, openedDay, palette, place, push, seek, settings, show, splash, store, tickTodo, tintChrome, today, view, weekStart, zone,
+  dayBg, dayInk, dayTone, fahrenheit, focus, forecast, holidayCountry, landing, mode, names, now, openDay, openedDay, palette, place, push, seek, settings, show, store, tickTodo, tintChrome, today, view, weekStart, zone,
 } from '../state.ts';
 import { carried, carriedFrom, dropDay, holdEvents } from './drop.ts';
 import { colorOf, isPast, nextUp, rowsFor, whereOf, type Row } from './rows.ts';
@@ -213,6 +213,35 @@ export function Timeline() {
   const onScroll = useFrame(paint);
   useEffect(() => paint(), [size.w, size.h, sky.value, palette.value, view.value]);
 
+  /** Scrolls there with momentum, unless a finger or the wheel steps in. */
+  const travel = (to: number) => {
+    const el = ref.current!;
+    halt.current();
+    const from = el.scrollTop;
+    // Long trips jump most of the way, then arrive.
+    const far = el.clientHeight * 1.6;
+    const start = Math.abs(to - from) > far ? to - Math.sign(to - from) * far : from;
+    const ms = 720;
+    const t0 = performance.now();
+    const off = new AbortController();
+    let id = 0;
+    const stop = (halt.current = () => {
+      cancelAnimationFrame(id);
+      off.abort();
+      travelling.current = false;
+    });
+    const step = (time: number) => {
+      const p = clamp((time - t0) / ms, 0, 1);
+      el.scrollTop = start + (to - start) * (1 - (1 - p) ** 4);
+      if (p < 1) id = requestAnimationFrame(step);
+      else stop();
+    };
+    travelling.current = true;
+    id = requestAnimationFrame(step);
+    for (const kind of ['pointerdown', 'wheel']) el.addEventListener(kind, stop, { passive: true, signal: off.signal });
+  };
+  useEffect(() => () => halt.current(), []);
+
   // Another part of the app asked for a day.
   const { day: target, smooth, n } = seek.value;
   const asked = useRef(n);
@@ -221,38 +250,26 @@ export function Timeline() {
     if (n === asked.current || !el?.clientHeight) return;
     asked.current = n;
     const to = topOf(target);
-    const from = el.scrollTop;
-    const far = el.clientHeight * 1.6;
-    if (!smooth || calm.value || Math.abs(to - from) < 2) {
-      el.scrollTop = to;
-      paint();
-      return;
-    }
-    // Long trips jump most of the way, then arrive with momentum.
-    const start = Math.abs(to - from) > far ? to - Math.sign(to - from) * far : from;
-    const ms = 720;
-    const t0 = performance.now();
-    let id = 0;
-    const step = (time: number) => {
-      const p = clamp((time - t0) / ms, 0, 1);
-      el.scrollTop = start + (to - start) * (1 - (1 - p) ** 4);
-      if (p < 1) id = requestAnimationFrame(step);
-      else travelling.current = false;
-    };
-    travelling.current = true;
-    id = requestAnimationFrame(step);
-    const stop = (halt.current = () => {
-      cancelAnimationFrame(id);
-      travelling.current = false;
-    });
-    el.addEventListener('pointerdown', stop, { once: true });
-    el.addEventListener('wheel', stop, { once: true, passive: true });
-    return () => {
-      stop();
-      el.removeEventListener('pointerdown', stop);
-      el.removeEventListener('wheel', stop);
-    };
+    if (smooth && !calm.value && Math.abs(to - el.scrollTop) >= 2) return travel(to);
+    halt.current();
+    el.scrollTop = to;
+    paint();
   }, [n]);
+
+  // Something new landed close by, but under the dock: a little further up it can be seen arriving.
+  // Beside another view the list keeps its place, and only a day already half in sight is brought up.
+  const sp = landing();
+  useEffect(() => {
+    const el = ref.current;
+    const band = sp && el?.querySelector(`.band[data-day="${sp.day}"]`);
+    if (!el?.clientHeight || !band || sp.carried) return;
+    if (wide.value ? band.getBoundingClientRect().top > el.getBoundingClientRect().bottom : view.value !== 'timeline') return;
+    const by = outOfView(el, band, safe.value.top + HEAD_H);
+    if (!by) return;
+    if (!calm.value) return travel(el.scrollTop + by);
+    el.scrollTop += by;
+    paint();
+  }, [sp?.n]);
 
   useEffect(() => holdEvents(ref.current!, { empty: (day) => push({ kind: 'quick', day }) }), []);
 
@@ -332,7 +349,7 @@ function Band({ d, top, h, width, next }: { d: Day; top: number; h: number; widt
   const wx = forecast.value?.days.find((x) => x.day === d);
   const moon = settings.value.moon ? moonEvent(d, zone.value.offset(d * DAY_MS)) : null;
   const drop = dropDay.value === d;
-  const sp = splash.value;
+  const sp = landing();
 
   // Something landed near here: bob, a little later the further away it is.
   useEffect(() => {
@@ -341,10 +358,7 @@ function Band({ d, top, h, width, next }: { d: Day; top: number; h: number; widt
     if (far > 6) return;
     const crest = el.current.querySelector('.crest path');
     void run(crest, [{ transform: 'scaleY(1)' }, { transform: `scaleY(${(3.4 - far * 0.38).toFixed(2)})`, offset: 0.22 }, { transform: 'scaleY(1)' }], 1300, EASE.float, far * 75);
-    if (!far && sp.id) {
-      const row = [...el.current.querySelectorAll<HTMLElement>('[data-occ]')].find((r) => r.dataset.occ === sp.id);
-      void run(row, [{ transform: 'translateY(-46px) scale(1.08)', opacity: 0 }, { transform: 'none', opacity: 1 }], 900, EASE.bob);
-    }
+    if (!far) void plunge(nodeOf(el.current, sp.id));
   }, [sp?.n]);
 
   const weekNo = settings.value.weekNumbers && dow(d) === weekStart.value ? weekNumber(d, weekStart.value) : 0;
@@ -386,7 +400,7 @@ function Band({ d, top, h, width, next }: { d: Day; top: number; h: number; widt
             {isToday ? 'Today' : n.weekday(d, 'short')}
             {weekNo > 0 && <u>{weekNo}</u>}
           </i>
-          <b style={`font-weight:${Math.round(410 + load * 290)}`}>{num}</b>
+          <b data-num style={`font-weight:${Math.round(410 + load * 290)}`}>{num}</b>
         </button>
         <ul class="evs">
           {nowAt >= 0 && (

@@ -95,7 +95,7 @@ export function EventSheet({ n: id, leaving, occ: given }: { n: number; leaving?
           {edit && <button onClick={() => push({ kind: 'edit', draft: draftOf(o), occ: o })}><Icon name="pencil-simple" />Edit</button>}
           <button onClick={() => { pop(id); duplicateOcc(o); }}><Icon name="copy" />Copy</button>
           <button onClick={() => void shareText(eventText(o))}><Icon name="export" />Share</button>
-          {edit && <button onClick={async () => { if (await deleteOcc(o)) pop(id); }}><Icon name="trash" />Delete</button>}
+          {edit && <button onClick={() => void deleteOcc(o, () => pop(id))}><Icon name="trash" />Delete</button>}
         </div>
       }
     >
@@ -104,7 +104,7 @@ export function EventSheet({ n: id, leaving, occ: given }: { n: number; leaving?
         {cal?.name}
         {cal?.shared && <em>{cal.owner ? `shared with ${cal.owner}` : 'shared'}</em>}
         {cal?.readOnly && <em>view only</em>}
-        {!cur && !leaving && <em>deleted just now</em>}
+        {!cur && <em>deleted just now</em>}
       </p>
       <h2 class="etitle">
         {todo && (

@@ -124,9 +124,9 @@ export function palette(def: ThemeDef, prefersDark: boolean): Palette {
     if (today.l < 0.6) today = { l: 0.8, c: Math.min(today.c, 0.12), h: today.h };
     else today = { ...today, l: Math.min(today.l, 0.86) };
   }
-  // A little more than text needs, so times and other quiet words can be slightly faded.
-  const days = Array.from({ length: 7 }, (_, i) => readable(mix(mon, sun, i / 6), 5));
-  today = readable(today);
+  // More than text needs, so times and other quiet words can be slightly faded.
+  const days = Array.from({ length: 7 }, (_, i) => readable(mix(mon, sun, i / 6), 5.5));
+  today = readable(today, 5.5);
   const hue = def.sun.c > 0.004 ? def.sun.h : 250;
   const paper: LCH = dark ? L(def.id === 'new-moon' ? 0.13 : 0.2, Math.min(0.03, def.sun.c * 0.5), hue) : L(0.985, Math.min(0.008, def.mon.c * 0.1), def.mon.h);
   const paper2: LCH = dark ? { ...paper, l: paper.l + 0.06 } : { ...paper, l: 0.945, c: paper.c * 1.6 };
@@ -143,6 +143,14 @@ export function blockOn(bg: LCH, ink: LCH): LCH {
   const up: LCH = { ...bg, l: bg.l + 0.065, c: bg.c * 0.92 };
   const down: LCH = { ...bg, l: Math.max(0.04, bg.l - 0.055) };
   return bg.l > 0.87 || contrast(toRgb(ink), toRgb(up)) < 4.6 ? down : up;
+}
+
+/** How much of the ink the ground of a full day may take on, from 0 to 1, before the number on it gets hard to read. */
+export function shade(bg: LCH, ink: LCH): number {
+  const [a, b] = [toRgb(ink), toRgb(bg)];
+  let k = 0.28;
+  while (k > 0.08 && contrast(a, a.map((v, i) => v * k + b[i] * (1 - k)) as RGB) < 4.5) k -= 0.02;
+  return k;
 }
 
 /** A step deeper than the deepest day. */

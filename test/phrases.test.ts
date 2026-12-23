@@ -441,6 +441,29 @@ describe('a day in another week', () => {
     });
 });
 
+describe('with the page of another day open', () => {
+  const on = toDay(2027, 1, 14); // a Thursday
+  const [today, week] = [base.today, [0, 1, 2].map((i) => on + i)];
+  const cases: [string, Record<string, unknown>][] = [
+    // Without a day it is meant for that page, whatever the clock says now.
+    ['Dinner with Ida 21:00', { title: 'Dinner with Ida', day: on, start: 1260 }],
+    ['Dentist 9:00', { title: 'Dentist', day: on, start: 540 }],
+    ['Work until 17:00', { title: 'Work', day: on, end: 1020 }],
+    ['Film in the evening', { title: 'Film', day: on, start: 1140 }],
+    ['Party at midnight', { title: 'Party', day: on + 1, start: 0 }],
+    ['Yoga every friday 18:00', { title: 'Yoga', day: week[1], start: 1080 }],
+    ['Gym every day for two weeks 7:00', { title: 'Gym', day: on, start: 420 }],
+    ['Dinner with Ida', { title: 'Dinner with Ida', day: null, start: null }],
+    // With one, it is that one, counted from today.
+    ['Film this evening', { title: 'Film', day: today }],
+    ['Film tonight', { title: 'Film', day: today }],
+    ['Dinner friday 19:00', { title: 'Dinner', day: today + 2, start: 1140 }],
+    ['Dentist tomorrow 9:00', { title: 'Dentist', day: today + 1, start: 540 }],
+    ['Call mum in 2 hours', { title: 'Call mum', day: today, start: 815 }],
+  ];
+  for (const [text, want] of cases) it(text, () => expect(parseQuick(text, { ...base, on })).toMatchObject(want));
+});
+
 describe('quick entry, by hand', () => {
   it('gives back what was only a name', () => {
     expect(read('Lunch at The Red Lion friday')).toBe('Lunch, 25.12.2026, at The Red Lion');
