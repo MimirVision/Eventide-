@@ -1032,6 +1032,35 @@ part('another colour', async ({ page, check }) => {
   check('nor can a day', !(await loose()), await loose());
 });
 
+part('high contrast', async ({ page, check }) => {
+  // Where the system takes the colours away, what is chosen must still be told from what is not. Styles do not show that, only the picture does.
+  const tint = async (it) =>
+    page.evaluate(async (png) => {
+      const i = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
+      const c = new OffscreenCanvas(i.width, i.height).getContext('2d');
+      c.drawImage(i, 0, 0);
+      return c.getImageData(7, i.height >> 1, 1, 1).data.join(' ');
+    }, (await it.screenshot()).toString('base64'));
+  const differ = async (a, b) => [await tint(a), await tint(b)];
+  const apart = ([a, b]) => a !== b;
+  const chips = (on) => page.locator(`.month .chip[aria-pressed="${on}"]`).first();
+  const seen = await differ(chips(true), chips(false));
+  check('the views keep their colours', apart(seen), seen.join(' and '));
+  await page.keyboard.press('n');
+  await page.getByLabel('Describe it').fill('Tea sunday 10:00');
+  await page.locator('.quick button', { hasText: 'Details' }).click();
+  await page.locator('.sheet .toggle').first().waitFor();
+  await sleep(900);
+  const own = (on) => page.locator(`.sheet .chip[role=radio][aria-checked="${on}"]`).first();
+  const calendars = await differ(own(true), own(false));
+  check('in the editor the chosen calendar stands out', apart(calendars), calendars.join(' and '));
+  const all = page.getByRole('switch', { name: 'All day' });
+  const off = await tint(all);
+  await all.check();
+  await sleep(500);
+  check('and a switch that is on', (await tint(all)) !== off, off);
+}, { ...COMPUTER, forcedColors: 'active' });
+
 part('less motion', async ({ page, f, check }) => {
   // Fades are fine; things that slide, grow or unroll are not.
   const moving = () => page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running' && a.effect.getKeyframes().some((k) => 'transform' in k || 'translate' in k || 'scale' in k || 'clipPath' in k)).map((a) => `${a.animationName ?? a.transitionProperty ?? ''} ${a.effect.target.className?.baseVal ?? a.effect.target.className}`).join(', '));

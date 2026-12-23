@@ -138,3 +138,14 @@
   .quick { clip-path: inset(-70px 0 -30px); }
   .layer.tall .sheet { height: calc(100% - 26px); }
 }
+
+/* High contrast (Windows) would take every colour away, and with them what is chosen, switched on, or whose event it is. The views keep theirs; sheets take the system's own. */
+@media (forced-colors: active) {
+  :root { forced-color-adjust: none; }
+  .sheet, .quick, .menu, :is(.sheet, .quick) .water {
+    --bg: Canvas !important; --ink: CanvasText !important; --paper: Canvas; --paper-2: color-mix(in srgb, CanvasText 14%, Canvas); --paper-ink: CanvasText;
+    --accent: Highlight; --accent-ink: HighlightText; --mark: color-mix(in srgb, CanvasText 30%, Canvas) !important;
+  }
+  .sheet, .quick, .menu { outline: 1px solid CanvasText; }
+  :is(.sheet, .quick) :is(.chip, .primary, .toggle, .seg, .choice) { outline: 1px solid; outline-offset: -1px; }
+}
