@@ -8,7 +8,7 @@
 @keyframes rise { from { transform: translateY(46px); opacity: 0; } }
 .ynote { position: absolute; left: 20px; right: 40px; color: var(--i6); font-size: 14.500px; line-height: 1.35; z-index: 2; text-wrap: pretty; max-width: 440px; }
 
-.dates { position: absolute; inset: 14px 0 0; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(4, 1fr); padding-bottom: calc(var(--sb) + 78px); background: linear-gradient(transparent 60%, var(--d6) 60%); }
+.dates { --foot: calc(var(--sb) + 78px); position: absolute; inset: 14px 0 0; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr) calc((100% - var(--foot)) / 4 + var(--foot)); }
 .mini { position: relative; display: flex; flex-direction: column; justify-content: flex-start; padding: 10px 9px 4px; background: var(--bg); color: var(--ink); min-width: 0; }
 .mini .crest { left: 0; width: 100%; overflow: hidden; }
 .mini b { display: block; font-size: 15px; font-weight: 620; line-height: 18px; padding: 0 2px 4px; }

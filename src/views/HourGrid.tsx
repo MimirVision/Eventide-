@@ -3,15 +3,16 @@ import { signal } from '@preact/signals';
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 import { sunTimes } from '../core/astro.ts';
 import { hoursOf } from '../core/briefing.ts';
-import { dow, type Day } from '../core/cal.ts';
+import type { Day } from '../core/cal.ts';
 import { plainTitle } from '../core/store.ts';
 import { utcToWall, wallMinutes } from '../core/tz.ts';
 import type { Occ } from '../core/types.ts';
+import type { HourWx } from '../core/weather.ts';
 import { fitWords } from '../ui/fit.ts';
 import { clamp, wide as broad } from '../ui/motion.ts';
 import { onPinch } from '../ui/pinch.ts';
 import { onHold, type Point } from '../ui/press.ts';
-import { canEdit, forecast, locale, moveOcc, names, nowMin, place, push, set, settings, splash, store, today, zone } from '../state.ts';
+import { canEdit, dayBg, dayBlock, dayInk, forecast, locale, moveOcc, names, now, nowMin, place, push, set, settings, splash, store, today, zone } from '../state.ts';
 import { eventMenu } from './actions.ts';
 import { colorOf } from './rows.ts';
 
@@ -67,6 +68,26 @@ export function hourRange(days: Day[]): [number, number] {
         to = Math.max(to, o.endDay > d ? 24 : Math.ceil(o.endMin / 60));
       }
   return [from, to];
+}
+
+/** Wet hours in a row are one shower: it covers their time and is as thick as the rain is heavy. */
+export function showers(hours: (HourWx & { min: number })[]): { from: number; to: number; snow: boolean; fade: string }[] {
+  const out: { from: number; to: number; snow: boolean; mm: number[] }[] = [];
+  for (const h of hours) {
+    if (h.rain <= 0) continue;
+    const snow = h.sky === 'snow' || h.sky === 'sleet';
+    const last = out[out.length - 1];
+    if (last && last.to === h.min && last.snow === snow) {
+      last.to += 60;
+      last.mm.push(h.rain);
+    } else out.push({ from: h.min, to: h.min + 60, snow, mm: [h.rain] });
+  }
+  return out.map(({ mm, ...s }) => {
+    const black = (v: number) => `rgb(0 0 0/${v.toFixed(2)})`;
+    const k = mm.map((x) => Math.min(1, 0.34 + Math.sqrt(x) * 0.36));
+    const stops = k.map((v, i) => `${black(v)} ${(((i + 0.5) / k.length) * 100).toFixed(1)}%`);
+    return { ...s, fade: `linear-gradient(${[black(k[0] * 0.25), ...stops, black(k[k.length - 1] * 0.25)].join()})` };
+  });
 }
 
 interface Hover {
@@ -233,7 +254,7 @@ export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, c
   const type = broad.value ? { pad: 17, least: 10, most: 13.5, tight: 0.01 } : { pad: 9.5, least: 9, most: 11, tight: 0.03 };
   return (
     <div class={`hgrid${small ? ' small' : ''}`} ref={el} style={`height:${H}px;--px:${px}px;--gut:${gutter}px;padding:0 ${end}px 0 ${lead}px`}>
-      <div class="hlabels" style={`left:${inset}px;color:${days[0] === t ? 'var(--today-ink)' : `var(--i${dow(days[0])})`}`} aria-hidden="true">
+      <div class="hlabels" style={`left:${inset}px;color:${dayInk(days[0])}`} aria-hidden="true">
         {Array.from({ length: h1 - h0 + 1 }, (_, i) => (
           <span key={i} style={`top:${i * px}px`}>{i && i < h1 - h0 ? n.hour(h0 + i) : ''}</span>
         ))}
@@ -244,21 +265,21 @@ export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, c
         const s = sunTimes(d, place.value.lat, place.value.lon);
         const rise = s.rise === null ? (s.polar === 'up' ? 0 : 1440) : wallMinutes(utcToWall(zone.value, s.rise));
         const set = s.set === null ? 1440 : wallMinutes(utcToWall(zone.value, s.set));
-        const wet = hoursOf(forecast.value, d, zone.value).filter((h) => h.rain > 0);
+        const wet = showers(hoursOf(forecast.value, d, zone.value)).filter((x) => x.to > h0 * 60 && x.from < h1 * 60);
         // In narrow columns a later event overlaps an earlier one instead of halving it.
         const onTop = spots.map((x) => !!small && x.cols > 1 && !spots.some((q) => q !== x && q.col !== x.col && q.a < x.b && q.b > x.a && Math.abs(q.a - x.a) < 30));
         return (
-          <div key={d} class={`hcol${isToday ? ' today' : ''}`} style={`--bg:${isToday ? 'var(--today)' : `var(--d${dow(d)})`};--ink:${isToday ? 'var(--today-ink)' : `var(--i${dow(d)})`};--blk:${isToday ? 'var(--today-b)' : `var(--b${dow(d)})`}`}>
+          <div key={d} class={`hcol${isToday ? ' today' : ''}`} style={`--bg:${dayBg(d)};--ink:${dayInk(d)};--blk:${dayBlock(d)}`}>
             <i class="dark" style={`top:0;height:${clamp(y(rise), 0, H)}px`} />
             <i class="dark" style={`top:${clamp(y(set), 0, H)}px;bottom:0`} />
-            {wet.map((h) => (
-              <i key={h.t} class={`wet ${h.sky}`} title={`${h.rain} mm`} style={`top:${y(h.min) + 1}px;height:${px - 2}px;width:${Math.min(small ? 14 : 60, 3 + h.rain * (small ? 5 : 16))}px`} />
+            {wet.map((x) => (
+              <i key={x.from} class={`wet${x.snow ? ' snow' : ''}`} style={`top:${y(x.from)}px;height:${y(x.to) - y(x.from)}px;--fade:${x.fade}`} />
             ))}
             {spots.map((x, i) => {
               const top = clamp(y(x.a), 0, H - 14);
               const height = Math.max(small ? 12 : 20, Math.min(H, y(x.b)) - top - 1.5);
               const o = x.occ;
-              const past = o.end <= Date.now();
+              const past = o.end <= now.value;
               const drop = splash.value?.id === o.id ? ' fresh' : '';
               const left = onTop[i] ? Math.min(0.5, x.col * 0.24) : x.col / x.cols;
               const wide = onTop[i] ? 1 - left : x.wide / x.cols;

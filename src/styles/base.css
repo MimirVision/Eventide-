@@ -15,6 +15,7 @@
 @property --d4 { syntax: '<color>'; inherits: true; initial-value: #315f6f; }
 @property --d5 { syntax: '<color>'; inherits: true; initial-value: #1a475c; }
 @property --d6 { syntax: '<color>'; inherits: true; initial-value: #06304a; }
+@property --deep { syntax: '<color>'; inherits: true; initial-value: #04263c; }
 
 :root {
   --st: env(safe-area-inset-top, 0px);
@@ -26,7 +27,7 @@
   --head-weight: 640;
   --head-track: -.03em;
   --head-size: 1;
-  transition: --paper .6s, --paper-2 .6s, --paper-ink .4s, --accent .6s, --today .6s, --d0 .6s, --d1 .6s .03s, --d2 .6s .06s, --d3 .6s .09s, --d4 .6s .12s, --d5 .6s .15s, --d6 .6s .18s;
+  transition: --paper .6s, --paper-2 .6s, --paper-ink .4s, --accent .6s, --today .6s, --d0 .6s, --d1 .6s .03s, --d2 .6s .06s, --d3 .6s .09s, --d4 .6s .12s, --d5 .6s .15s, --d6 .6s .18s, --deep .6s .2s;
 }
 :root[data-heading=serif] { --head-font: 'News'; --head-weight: 420; --head-track: -.035em; --head-size: 1.1; }
 :root[data-heading=wide] { --head-font: 'Anybody'; --head-weight: 640; --head-track: -.045em; --head-size: .84; }

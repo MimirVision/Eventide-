@@ -6,7 +6,7 @@ import { relativeDay, span } from '../core/locale.ts';
 import { Icon } from '../ui/Icon.tsx';
 import { Seg } from '../ui/bits.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
-import { names, now, nowMin, store, today } from '../state.ts';
+import { dayBg, dayInk, names, now, nowMin, store, today } from '../state.ts';
 import { shareText } from './actions.ts';
 
 type When = 'work' | 'evening' | 'any';
@@ -68,7 +68,7 @@ export function FreeTimes({ n, leaving, from }: { n: number; leaving?: boolean; 
       </div>
       <ul class="slots">
         {list.map(({ d, slots }) => (
-          <li key={d} style={`--bg:${d === t ? 'var(--today)' : `var(--d${dow(d)})`};--ink:${d === t ? 'var(--today-ink)' : `var(--i${dow(d)})`}`}>
+          <li key={d} style={`--bg:${dayBg(d)};--ink:${dayInk(d)}`}>
             <span class="sday">
               <b>{d - t < 2 ? relativeDay(d, t) : w.weekday(d)}</b>
               <em>{w.dayMonth(d, 'short')}</em>

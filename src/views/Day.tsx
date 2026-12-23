@@ -3,7 +3,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { moonName, moonPhase, sunAltitude, sunTimes } from '../core/astro.ts';
 import { briefing, gaps } from '../core/briefing.ts';
-import { DAY_MS, dow, fromDay, startOfWeek, weekNumber, type Day } from '../core/cal.ts';
+import { DAY_MS, fromDay, startOfWeek, weekNumber, type Day } from '../core/cal.ts';
 import { toHex } from '../core/color.ts';
 import { holidayOn } from '../core/holidays.ts';
 import { relativeDay, span } from '../core/locale.ts';
@@ -20,7 +20,7 @@ import { Pager } from '../ui/Pager.tsx';
 import { onHold } from '../ui/press.ts';
 import { onPull } from '../ui/pull.ts';
 import { surface } from '../ui/tone.ts';
-import { forecast, goTo, holidayCountry, names, now, nowMin, openedDay, palette, place, push, set, settings, store, tintChrome, today, view, weekStart, zone, type ModuleId, type OpenDay } from '../state.ts';
+import { depthOf, forecast, goTo, holidayCountry, names, now, nowMin, openedDay, palette, place, push, set, settings, store, tintChrome, today, view, weekStart, zone, type ModuleId, type OpenDay } from '../state.ts';
 import { eventMenu } from './actions.ts';
 import { backOf, Birthdays, birthdaysNear, LookingBack, Todos, Weather } from './DayModules.tsx';
 import { HOUR, HourGrid, hourPx, hourRange } from './HourGrid.tsx';
@@ -28,6 +28,13 @@ import { colorOf, nextUp, rowsFor } from './rows.ts';
 
 const REACH = 15000;
 const BAR = 58;
+/** What passes under the bar at the top: which layer, whether anything has been scrolled, and whether the next wave is right below. */
+interface Bar {
+  k: number;
+  solid: boolean;
+  sharp: boolean;
+}
+const TOP: Bar = { k: 0, solid: false, sharp: false };
 
 export function DayLayer() {
   const o = openedDay.value;
@@ -106,9 +113,9 @@ function DayRoom({ open, leaving, gone }: { open: OpenDay; leaving: boolean; gon
     }
   };
   const week = startOfWeek(day, weekStart.value);
-  const tones = useMemo(() => depths(palette.value, dow(day), day === t, 6), [day, t, palette.value]);
-  const [bar, setBar] = useState({ k: 0, solid: false });
-  useEffect(() => setBar({ k: 0, solid: false }), [day]);
+  const tones = useMemo(() => depths(palette.value, depthOf(day), day === t, 6), [day, t, palette.value, weekStart.value]);
+  const [bar, setBar] = useState<Bar>(TOP);
+  useEffect(() => setBar(TOP), [day]);
   const tone = tones[Math.min(bar.k, tones.length - 1)];
   useEffect(() => {
     if (!leaving) tintChrome(toHex(tone.bg));
@@ -119,7 +126,7 @@ function DayRoom({ open, leaving, gone }: { open: OpenDay; leaving: boolean; gon
       <Pager axis="x" index={day} min={t - REACH} max={t + REACH} onNear={setDay} onIndex={change} label="Days">
         {(d) => <DayPage key={d} d={d} w={size.w} onBar={d === day ? setBar : undefined} />}
       </Pager>
-      <div class={`dbar${bar.solid ? ' solid' : ''}`} style={surface(tone.bg, tone.ink)}>
+      <div class={`dbar${bar.solid ? ' solid' : ''}${bar.sharp ? ' sharp' : ''}`} style={surface(tone.bg, tone.ink)}>
         <button class="round" onClick={close} aria-label="Close day">
           <Icon name="caret-down" size={22} />
         </button>
@@ -139,7 +146,7 @@ function DayRoom({ open, leaving, gone }: { open: OpenDay; leaving: boolean; gon
   );
 }
 
-function DayPage({ d, w, onBar }: { d: Day; w: number; onBar?: (b: { k: number; solid: boolean }) => void }) {
+function DayPage({ d, w, onBar }: { d: Day; w: number; onBar?: (b: Bar) => void }) {
   void store.version.value;
   void store.hidden.value;
   const t = today.value;
@@ -147,6 +154,7 @@ function DayPage({ d, w, onBar }: { d: Day; w: number; onBar?: (b: { k: number; 
   const isToday = d === t;
   const s = settings.value;
   const scroll = useRef<HTMLDivElement>(null);
+  const was = useRef(TOP);
   const has: Record<ModuleId, () => boolean> = {
     schedule: () => true,
     todos: () => true,
@@ -163,7 +171,7 @@ function DayPage({ d, w, onBar }: { d: Day; w: number; onBar?: (b: { k: number; 
   };
   const list = s.modules.filter((m) => !s.modulesOff.includes(m) && has[m]());
   // The first module shares the day's own layer with the date.
-  const tones = useMemo(() => depths(palette.value, dow(d), isToday, Math.max(2, list.length + 1)), [d, isToday, palette.value, list.length]);
+  const tones = useMemo(() => depths(palette.value, depthOf(d), isToday, Math.max(2, list.length + 1)), [d, isToday, palette.value, list.length, weekStart.value]);
   const { y } = fromDay(d);
   const load = store.load(d);
   const hol = holidayOn(holidayCountry.value, d);
@@ -175,10 +183,13 @@ function DayPage({ d, w, onBar }: { d: Day; w: number; onBar?: (b: { k: number; 
     if (!el || !onBar) return;
     const edge = el.scrollTop + safe.value.top + BAR - 4;
     let k = 0;
+    let sharp = false;
     el.querySelectorAll<HTMLElement>('.mod').forEach((x, i) => {
       if (i && x.offsetTop <= edge) k = i;
+      else if (i && x.offsetTop < edge + 34) sharp = true;
     });
-    onBar({ k, solid: el.scrollTop > 6 });
+    const next = { k, solid: el.scrollTop > 6, sharp };
+    if (next.k !== was.current.k || next.solid !== was.current.solid || next.sharp !== was.current.sharp) onBar((was.current = next));
   };
 
   // Hold an event anywhere on the page for its menu.
@@ -241,16 +252,17 @@ function SunCurve({ d }: { d: Day }) {
   const p = place.value;
   const z = zone.value;
   const n = names.value;
-  const W = 350;
-  const H = 92;
-  const line = 48;
+  // Drawn at its real size, so words and lines are as large as everywhere else.
+  const [box, size] = useSize<HTMLDivElement>();
+  const W = size.w || 350;
+  const [H, line, high] = W > 500 ? [124, 66, 54] : [92, 48, 38];
   const s = useMemo(() => sunTimes(d, p.lat, p.lon), [d, p.lat, p.lon]);
   const pts = useMemo(() => {
     const out: [number, number][] = [];
     for (let m = 0; m <= 1440; m += 30) out.push([(m / 1440) * W, sunAltitude(wallToUtc(z, d * DAY_MS + m * 60_000), p.lat, p.lon)]);
     return out;
-  }, [d, p.lat, p.lon, z]);
-  const k = 38 / Math.max(35, ...pts.map((q) => Math.abs(q[1])));
+  }, [d, p.lat, p.lon, z, W]);
+  const k = high / Math.max(35, ...pts.map((q) => Math.abs(q[1])));
   const path = pts.map(([x, a], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${(line - a * k).toFixed(1)}`).join('');
   const min = (utc: number) => wallMinutes(utcToWall(z, utc));
   const x = (m: number) => (m / 1440) * W;
@@ -260,7 +272,8 @@ function SunCurve({ d }: { d: Day }) {
   const id = `sun${d}`;
   const label = s.polar === 'up' ? 'The sun stays up all day' : s.polar === 'down' ? 'The sun stays down all day' : `Sunrise ${n.time(min(s.rise!))}, sunset ${n.time(min(s.set!))}, ${span(s.hours * 60)} of daylight`;
   return (
-    <svg class="suncurve arrive" viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={label}>
+    <div class="suncurve arrive"><div ref={box}>
+    <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" aria-label={label}>
       <clipPath id={`${id}a`}><rect width={W} height={line} /></clipPath>
       <clipPath id={`${id}b`}><rect y={line} width={W} height={H - line} /></clipPath>
       <path d={path} clip-path={`url(#${id}a)`} fill="none" stroke="currentColor" stroke-width="2.4" />
@@ -277,6 +290,7 @@ function SunCurve({ d }: { d: Day }) {
         </>
       )}
     </svg>
+    </div></div>
   );
 }
 

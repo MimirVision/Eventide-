@@ -134,6 +134,9 @@ export class Names {
   }
 }
 
+/** "Monday, Tuesday and Friday" */
+export const andList = (words: string[]): string => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`);
+
 /** "2 h 15 min", used for lengths and gaps. */
 export function span(min: number): string {
   min = Math.round(min);

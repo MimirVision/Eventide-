@@ -31,21 +31,21 @@
 .month-pages .page { overflow: visible; }
 .cell { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; padding-top: 7px; will-change: transform; }
 .cell b { position: relative; min-width: 36px; height: 30px; line-height: 30px; text-align: center; font-size: 21px; letter-spacing: -.03em; font-variant-numeric: tabular-nums; z-index: 1; }
-.cell b::before { content: ''; position: absolute; left: 50%; top: 50%; width: 36px; height: 36px; margin: -18px; border-radius: 50%; z-index: -1; transform: scale(.4); opacity: 0; transition: transform .5s var(--glide), opacity .15s; box-shadow: inset 0 0 0 2px currentColor; }
+.cell b::before { content: ''; position: absolute; left: 50%; top: 50%; width: 33px; height: 33px; margin: -16.500px; border-radius: 50%; z-index: -1; transform: scale(.4); opacity: 0; transition: transform .5s var(--glide), opacity .15s; box-shadow: inset 0 0 0 2px currentColor; }
 .cell.on b::before { transform: none; opacity: 1; }
 .cell.now b { color: var(--today-ink); }
 .cell.now b::before { background: var(--today); box-shadow: none; opacity: 1; transform: none; }
 .cell.now.on b::before { box-shadow: 0 0 0 2px var(--bg-ring, #fff); }
-.cell .dots { display: flex; gap: 3px; margin-top: 4px; height: 7px; }
+.cell .dots { display: flex; gap: 3px; margin-top: 6px; height: 7px; }
 .tight .cell { padding-top: 5px; }
 .tight .cell b { font-size: 18px; height: 24px; line-height: 24px; min-width: 30px; }
-.tight .cell b::before { width: 29px; height: 29px; margin: -14.500px; }
-.tight .cell .dots { margin-top: 2px; }
+.tight .cell b::before { width: 27px; height: 27px; margin: -13.500px; }
+.tight .cell .dots { margin-top: 4px; }
 .cell .dot { width: 7px; height: 7px; box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 28%, transparent); }
-.wkno { position: absolute; left: calc(3px - var(--gut, 0px)); top: 0; padding-top: 15px; font-size: 10px; opacity: .74; font-variant-numeric: tabular-nums; pointer-events: none; }
+.wkno { position: absolute; left: calc(-1 * var(--gut, 0px)); top: 0; width: var(--gut, 0px); padding: 16px 0 0 2px; text-align: center; font-size: 10px; line-height: 14px; letter-spacing: -.03em; opacity: .78; font-variant-numeric: tabular-nums; pointer-events: none; }
 
 .detail .cell { align-items: stretch; padding: 4px 1px 0 2px; }
-.detail .wkno { padding-top: 9px; }
+.detail .wkno { padding-top: 10px; }
 .detail .cell b { align-self: center; font-size: 16px; height: 24px; line-height: 24px; min-width: 26px; }
 .detail .cell b::before { width: 26px; height: 26px; margin: -13px; }
 .detail .cell.on:not(.now) b::before { opacity: 0; }
@@ -71,7 +71,6 @@
 .panel header span { font-size: 14.500px; opacity: .85; }
 .panel header em { display: flex; gap: 6px; align-items: center; font-size: 15px; }
 .panel ul { padding-top: 4px; }
-.panel .ln.holiday { grid-template-columns: var(--time) 0 minmax(0, 1fr); }
 .panel .rest { font-size: 15px; opacity: .85; }
 .panel .none { grid-column: 1 / -1; }
 .panel .todo .dot { background: transparent; box-shadow: inset 0 0 0 2px var(--c); }

@@ -1,6 +1,6 @@
 /** App-wide state. Views read signals; every action lives here so all views behave alike. */
 import { batch, computed, effect, signal } from '@preact/signals';
-import { DAY_MS, toDay, type Day } from './core/cal.ts';
+import { DAY_MS, dow, toDay, type Day } from './core/cal.ts';
 import { createIcs, draftOf, removeOcc, saveEdit, setHomeZone, type Change } from './core/event.ts';
 import { detectLocale, homeAfter, Names, type Home } from './core/locale.ts';
 import { merge3 } from './core/merge.ts';
@@ -182,18 +182,29 @@ if (typeof document !== 'undefined')
 const atTop = signal<string | null>(null);
 /** Tells the frame which colour is at the top of the screen, so the phone's status bar can continue it. */
 export const tintChrome = (hex: string): void => void (atTop.value = hex);
-export const dayTone = (d: Day): string => (d === today.value ? toHex(palette.value.today) : toHex(palette.value.days[(((d + 3) % 7) + 7) % 7]));
+
+/** Where a day stands in the week, 0 for the first. A week goes from shallow to deep, on whichever day it begins. */
+export const depthOf = (d: Day): number => (dow(d) - weekStart.value + 7) % 7;
+export const dayTone = (d: Day): string => toHex(d === today.value ? palette.value.today : palette.value.days[depthOf(d)]);
+/** The colours of a day for a style: its own step of the ramp, or today's. */
+export const dayBg = (d: Day): string => (d === today.value ? 'var(--today)' : `var(--d${depthOf(d)})`);
+export const dayInk = (d: Day): string => (d === today.value ? 'var(--today-ink)' : `var(--i${depthOf(d)})`);
+export const dayBlock = (d: Day): string => (d === today.value ? 'var(--today-b)' : `var(--b${depthOf(d)})`);
 
 // ---------------------------------------------------------------- weather
 
 export const forecast = signal<Forecast | null>(null);
 let wxAbort: AbortController | null = null;
+let wxTried = { for: '', at: 0 };
 const WX = 'eventide.weather';
+const wantsWeather = computed(() => settings.value.weather);
+/** The same spot, with days cut by the same clock. */
+const fits = (f: Forecast | null, p: Place, z: Zone) => !!f && f.lat === p.lat && f.lon === p.lon && (f.tz ?? z.id) === z.id;
 effect(() => {
   const p = place.value;
   const z = zone.value;
   const d = today.value;
-  if (!settings.value.weather) {
+  if (!wantsWeather.value) {
     forecast.value = null;
     return;
   }
@@ -202,23 +213,33 @@ effect(() => {
     return;
   }
   const kept = local.get<Forecast>(WX);
-  if (kept && kept.lat === p.lat && kept.lon === p.lon) forecast.value = kept;
-  else forecast.value = null;
+  forecast.value = fits(kept, p, z) ? kept : null;
   void refreshWeather();
 });
-export async function refreshWeather(force = false): Promise<void> {
+// The app may stay open for days: look again when it comes back into view, when the net does, and every half hour while it is looked at.
+if (typeof document !== 'undefined') {
+  const look = () => !document.hidden && void refreshWeather();
+  document.addEventListener('visibilitychange', look);
+  addEventListener('online', () => ((wxTried.at = 0), look()));
+  setInterval(look, 60_000);
+}
+export async function refreshWeather(): Promise<void> {
   if (PREVIEW || !settings.peek().weather) return;
   const p = place.peek();
+  const z = zone.peek();
   const f = forecast.peek();
-  if (!force && f && f.lat === p.lat && Date.now() - f.fetched < 30 * 60_000) return;
+  const asked = `${p.lat},${p.lon},${z.id}`;
+  if ((fits(f, p, z) && Date.now() - f!.fetched < 30 * 60_000) || (wxTried.for === asked && Date.now() - wxTried.at < 2 * 60_000)) return;
+  wxTried = { for: asked, at: Date.now() };
   wxAbort?.abort();
-  wxAbort = new AbortController();
+  const mine = (wxAbort = new AbortController());
   try {
-    const next = await fetchForecast(p.lat, p.lon, zone.peek().id, wxAbort.signal);
+    const next = await fetchForecast(p.lat, p.lon, z.id, mine.signal);
+    if (mine.signal.aborted) return;
     forecast.value = next;
     local.set(WX, next);
   } catch {
-    /* offline: keep the last one */
+    /* offline: keep the last one, and try again in a while */
   }
 }
 

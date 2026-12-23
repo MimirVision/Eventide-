@@ -11,10 +11,13 @@
 /* More water below, so a spring that overshoots never shows a gap. */
 .sheet::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 60px; background: var(--bg); transition: background-color .45s; }
 .sheet > .crest { transition: fill .45s; animation: lap 10s ease-in-out infinite alternate; }
-.sheet-head { display: flex; align-items: center; gap: 4px; padding: 10px 10px 4px 22px; min-height: 58px; }
+.crest .foam { fill: none; stroke: light-dark(transparent, rgb(255 255 255 / .3)); stroke-width: 1.300; transform-box: view-box; }
+.sheet-head { position: relative; z-index: 1; display: flex; align-items: center; gap: 4px; padding: 10px 10px 4px 22px; min-height: 58px; }
 .sheet-head h2 { flex: 1; font-size: calc(27px * var(--head-size)); min-width: 0; }
-.sheet-body { flex: 1 1 auto; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; padding: 4px 22px calc(var(--sb) + 26px); -webkit-overflow-scrolling: touch; }
-.sheet:has(.sheet-foot) .sheet-body { padding-bottom: 14px; }
+.sheet-body { flex: 1 1 auto; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; padding: 14px 22px calc(var(--sb) + 26px); margin-top: -10px; -webkit-overflow-scrolling: touch; --soft: linear-gradient(transparent, #000 14px); -webkit-mask: var(--soft); mask: var(--soft); }
+/* The first and last few points are empty at rest, so only what is scrolled past them fades. */
+.sheet:has(.sheet-foot) .sheet-body { padding-bottom: 16px; --soft: linear-gradient(transparent, #000 14px, #000 calc(100% - 14px), transparent); }
+.crest + .sheet-body { margin-top: 0; padding-top: 4px; }
 .sheet-foot { padding: 8px 18px calc(max(var(--sb), 10px) + 6px); }
 .typing .sheet-foot { padding-bottom: 8px; }
 .sheet h3 { font-size: 15.500px; font-family: 'Familjen'; font-weight: 620; letter-spacing: 0; line-height: 20px; padding: 20px 0 8px; }
@@ -311,6 +314,10 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bord
   .sheet { left: 50%; right: auto; width: 468px; margin-left: -234px; bottom: auto; top: 50%; translate: 0 -50%; max-height: min(760px, calc(100% - 48px)); border-radius: 30px; box-shadow: 0 30px 90px rgb(0 0 0 / .4); overflow: hidden; }
   .layer.tall .sheet { height: min(760px, calc(100% - 48px)); }
   .sheet > .crest, .sheet::after { display: none; }
+  .sheet, .quick { outline: 1px solid light-dark(transparent, rgb(255 255 255 / .16)); outline-offset: -1px; }
+  /* A mouse cannot push these sideways. */
+  .tcards { display: grid; grid-template-columns: repeat(4, 88px); justify-content: space-between; gap: 14px 0; margin: 0; padding: 6px 0; overflow: visible; }
+  .calrow { flex-wrap: wrap; gap: 12px 6px; margin: 0; padding: 6px 0 16px; overflow: visible; }
   .sheet-body { padding-bottom: 26px; }
   .sheet-foot { padding-bottom: 16px; }
   .quick { left: 50%; right: auto; width: 540px; margin-left: -270px; top: 72px; padding: 20px 24px 16px; border-radius: 30px; box-shadow: 0 30px 90px rgb(0 0 0 / .4); }

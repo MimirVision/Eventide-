@@ -18,7 +18,7 @@ import { onPinch } from '../ui/pinch.ts';
 import { onHold } from '../ui/press.ts';
 import { Swell } from '../ui/swell.ts';
 import { toHex } from '../core/color.ts';
-import { fahrenheit, focus, forecast, names, openDay, openedDay, push, set, settings, show, splash, store, tintChrome, today, view, weekStart } from '../state.ts';
+import { dayBg, dayInk, fahrenheit, focus, forecast, names, openDay, openedDay, push, set, settings, show, splash, store, tintChrome, today, view, weekStart } from '../state.ts';
 import { colorOf, firstLines, foremost, inLines, isBar, rowsFor, type Row } from './rows.ts';
 import { sky, skyVars, Stars } from './Sky.tsx';
 
@@ -36,8 +36,20 @@ export function dayInMonth(index: number, near: Day): Day {
 
 export function CalendarChips() {
   const cals = store.calendars.value.filter((c) => !settings.value.hidden.includes(c.id));
+  // The wheel of a mouse moves the row sideways when there are more calendars than fit.
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = row.current!;
+    const turn = (e: WheelEvent) => {
+      if (el.scrollWidth <= el.clientWidth || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+      e.preventDefault();
+      el.scrollLeft += e.deltaY;
+    };
+    el.addEventListener('wheel', turn, { passive: false });
+    return () => el.removeEventListener('wheel', turn);
+  }, []);
   return (
-    <div class="chips" role="group" aria-label="Show one calendar">
+    <div class="chips" ref={row} role="group" aria-label="Show one calendar">
       <Chip on={!only.value} onClick={() => (only.value = null)}>All</Chip>
       {cals.map((c) => (
         <Chip key={c.id} on={only.value === c.id} color={c.color} onClick={() => (only.value = only.value === c.id ? null : c.id)}>
@@ -59,7 +71,7 @@ export function MonthView({ bare = false }: { bare?: boolean }) {
   const n = names.value;
   const { y } = fromDay(picked);
   const wrap = useRef<HTMLDivElement>(null);
-  const gut = bare && settings.value.weekNumbers ? 30 : 0;
+  const gut = settings.value.weekNumbers ? (bare ? 30 : 15) : 0;
   const pick = (d: Day) => {
     if (focus.peek() !== d) focus.value = d;
   };
@@ -171,6 +183,7 @@ function dayAt(root: HTMLElement, x: number, y: number): Day | null {
 /** Inside a day with titles: down to the first line, from one line to the next, from the left edge to the words, and their size (see .tt). */
 const SMALL = { top: 30, line: 13.5, pad: 9, text: 10.5 };
 const LARGE = { top: 44, line: 18, pad: 19, text: 13 };
+const SNUG = { ...LARGE, pad: 11 };
 
 /** One event over several days of a week, drawn as a ribbon that follows the water. */
 interface Ribbon {
@@ -197,13 +210,13 @@ function Sea({ index, rel, w, h, gut, picked, detail, bare }: { index: number; r
   const weeks = Math.ceil((lead + count) / 7);
   const foot = detail ? 98 : 0;
   const HEADROOM = bare ? 32 : 46;
-  const size = bare ? LARGE : SMALL;
   const rowH = (h - HEADROOM - foot) / weeks;
   // Low rows get lower waves, or a busy day would ride into the one above it.
   const amp = detail ? Math.min(26, rowH * 0.22) : clamp(rowH - 40, 9, Math.min(46, rowH * 0.5));
   const tight = !detail && rowH < 52;
   const col = (w - gut) / 7;
   const roomy = bare && col > 98;
+  const size = roomy ? LARGE : bare ? SNUG : SMALL;
   void store.version.value;
   void store.hidden.value;
 
@@ -409,13 +422,12 @@ function Panel({ d }: { d: Day }) {
   const t = today.value;
   void store.version.value;
   const rows = rowsFor(d, only.value);
-  const w = dow(d);
   const wx = forecast.value?.days.find((x) => x.day === d);
   const isToday = d === t;
   const max = Math.max(1, Math.floor((size.h - 146) / 27));
   const { show, more } = firstLines(rows, max, isToday);
   return (
-    <section class="panel" ref={(x) => { el.current = x; ref.current = x; }} style={`--bg:${isToday ? 'var(--today)' : `var(--d${w})`};--ink:${isToday ? 'var(--today-ink)' : `var(--i${w})`}`} onClick={(e) => {
+    <section class="panel" ref={(x) => { el.current = x; ref.current = x; }} style={`--bg:${dayBg(d)};--ink:${dayInk(d)}`} onClick={(e) => {
       const node = (e.target as Element).closest<HTMLElement>('[data-occ]');
       const occ = node && store.occurrence(node.dataset.occ!, d);
       if (occ) push({ kind: 'event', occ });

@@ -5,11 +5,12 @@ import { hoursOf } from '../core/briefing.ts';
 import { relativeDay } from '../core/locale.ts';
 import { asTodo, plainTitle, todoState } from '../core/store.ts';
 import type { Occ } from '../core/types.ts';
-import { showTemp, SKY_NAME } from '../core/weather.ts';
+import { showRain, showTemp, showWind, SKY_NAME, type DayWx } from '../core/weather.ts';
 import { smooth } from '../core/waves.ts';
 import { sunTimes } from '../core/astro.ts';
+import { useSize } from '../ui/hooks.ts';
 import { Icon, WxIcon } from '../ui/Icon.tsx';
-import { addDraft, blankDraft, fahrenheit, forecast, names, nowMin, openDay, place, push, store, tickTodo, today, writable, zone } from '../state.ts';
+import { addDraft, blankDraft, fahrenheit, forecast, locale, names, nowMin, openDay, place, push, store, tickTodo, today, writable, zone } from '../state.ts';
 import { ageOf, carried, colorOf, rowsFor, whose } from './rows.ts';
 
 export function Todos({ d }: { d: Day }) {
@@ -56,20 +57,27 @@ export function Todos({ d }: { d: Day }) {
   );
 }
 
-const W = 350;
 export function Weather({ d }: { d: Day }) {
-  const wx = forecast.value;
-  const day = wx?.days.find((x) => x.day === d);
-  const hrs = hoursOf(wx, d, zone.value);
+  const day = forecast.value?.days.find((x) => x.day === d);
+  const hrs = hoursOf(forecast.value, d, zone.value);
+  return day && hrs.length >= 12 ? <Hourly d={d} day={day} hrs={hrs} /> : null;
+}
+
+function Hourly({ d, day, hrs }: { d: Day; day: DayWx; hrs: ReturnType<typeof hoursOf> }) {
+  // Drawn at its real size, so the words in it are as large as everywhere else.
+  const [box, size] = useSize<HTMLDivElement>();
+  const W = size.w || 350;
   const [pick, setPick] = useState<number | null>(null);
-  if (!day || hrs.length < 12) return null;
   const f = fahrenheit.value;
   const n = names.value;
   const temps = hrs.map((h) => h.temp);
   const lo = Math.min(...temps);
   const hi = Math.max(...temps);
+  // The baseline of the drawing, and how much of it the temperatures may use.
+  const [B, swing] = W > 500 ? [126, 66] : [92, 40];
   const px = (min: number) => (min / 1440) * W;
-  const py = (t: number) => 64 - ((t - lo) / Math.max(4, hi - lo)) * 40;
+  const py = (t: number) => B - 28 - ((t - lo) / Math.max(4, hi - lo)) * swing;
+  const bar = (mm: number) => Math.min(B * 0.52, 5 + mm * 13);
   const line = smooth(hrs.map((h) => [px(h.min), py(h.temp)]));
   const s = sunTimes(d, place.value.lat, place.value.lon);
   const dark = (t: number) => (s.rise && s.set ? t < s.rise - 1_800_000 || t > s.set : s.polar === 'down');
@@ -79,9 +87,12 @@ export function Weather({ d }: { d: Day }) {
   const wet = hrs.filter((h) => h.rain > 0);
   const frozen = wet.filter((h) => h.sky === 'snow').length > wet.length / 2;
   const kind = frozen ? 'snow' : 'rain';
+  const wind = (ms: number) => showWind(ms, locale.value.region, f);
+  // "12 pm" needs more room than "12".
+  const every = n.h12 && W < 330 ? 6 : 3;
   const text = cur && pick !== null
-    ? `${n.time(cur.min)}: ${SKY_NAME[cur.sky].toLowerCase()}, feels like ${showTemp(cur.feels, f)}${cur.rain ? `, ${cur.rain}\u00a0mm` : ''}, wind ${Math.round(cur.wind)}\u00a0m/s.`
-    : wet.length ? `${day.rain}\u00a0mm of ${kind}, mostly around ${n.time(peak.min)}. Wind up to ${Math.round(day.wind)}\u00a0m/s.` : `No rain expected. Wind up to ${Math.round(day.wind)}\u00a0m/s.`;
+    ? `${n.time(cur.min)}: ${SKY_NAME[cur.sky].toLowerCase()}, feels like ${showTemp(cur.feels, f)}${cur.rain ? `, ${showRain(cur.rain, f)}` : ''}, wind ${wind(cur.wind)}.`
+    : `${wet.length ? `${showRain(day.rain, f)} of ${kind}, mostly around ${n.time(peak.min)}.` : 'No rain expected.'} Wind up to ${wind(day.wind)}.`;
   const scrub = (e: PointerEvent & { currentTarget: Element }) => {
     const r = e.currentTarget.getBoundingClientRect();
     const min = ((e.clientX - r.left) / r.width) * 1440;
@@ -100,28 +111,30 @@ export function Weather({ d }: { d: Day }) {
           <em>{showTemp(day.hi, f)} high, {showTemp(day.lo, f)} low</em>
         </span>
       </div>
-      <svg class="wxchart nopull" viewBox={`0 0 ${W} 126`} width="100%" onPointerDown={scrub} onPointerMove={(e) => (e.buttons || e.pointerType === 'mouse') && scrub(e)} onPointerLeave={() => setPick(null)} role="img" aria-label={text}>
-        <path class="wxfill" d={`${line}L${px(hrs[hrs.length - 1].min)} 92L0 92Z`} />
+      <div ref={box}>
+      <svg class="wxchart nopull" viewBox={`0 0 ${W} ${B + 22}`} width={W} height={B + 22} onPointerDown={scrub} onPointerMove={(e) => (e.buttons || e.pointerType === 'mouse') && scrub(e)} onPointerLeave={() => setPick(null)} role="img" aria-label={text}>
+        <path class="wxfill" d={`${line}L${px(hrs[hrs.length - 1].min)} ${B}L0 ${B}Z`} />
         <path class="wxline" d={line} />
-        {hrs.map((h) => h.rain > 0 && <rect key={h.t} class={`wxrain ${kind}`} x={px(h.min) + 1.5} width={W / 24 - 3} y={92 - Math.min(48, 5 + h.rain * 13)} height={Math.min(48, 5 + h.rain * 13)} rx="3" />)}
-        <line x1="0" x2={W} y1="92" y2="92" class="wxbase" />
+        {hrs.map((h) => h.rain > 0 && <rect key={h.t} class={`wxrain ${kind}`} x={px(h.min) + 1.5} width={W / 24 - 3} y={B - bar(h.rain)} height={bar(h.rain)} rx="3" />)}
+        <line x1="0" x2={W} y1={B} y2={B} class="wxbase" />
         {cur && (
           <g transform={`translate(${px(cur.min).toFixed(1)} 0)`}>
-            <line y1="12" y2="92" class="wxcur" />
+            <line y1="12" y2={B} class="wxcur" />
             <circle cy={py(cur.temp)} r="5" class="wxdot" />
           </g>
         )}
-        {[0, 3, 6, 9, 12, 15, 18, 21].map((h) => {
+        {Array.from({ length: 24 / every }, (_, i) => i * every).map((h) => {
           const x = hrs.find((q) => q.min === h * 60);
-          return x ? <text key={h} x={px(h * 60) + (h ? 0 : 1)} y="108" text-anchor={h ? 'middle' : 'start'}>{n.hour(h)}</text> : null;
+          return x ? <text key={h} x={px(h * 60) + (h ? 0 : 1)} y={B + 16} text-anchor={h ? 'middle' : 'start'}>{n.hour(h)}</text> : null;
         })}
         {[3, 9, 15, 21].map((h) => {
           const x = hrs.find((q) => q.min === h * 60);
           return x ? <text key={h} class="t" x={px(h * 60)} y={py(x.temp) - 9} text-anchor="middle">{showTemp(x.temp, f)}</text> : null;
         })}
       </svg>
+      </div>
       <p class="wxtext">{text}</p>
-      {wx?.sample && <p class="fine">Sample forecast. Real weather appears in the installed app.</p>}
+      {forecast.value?.sample && <p class="fine">Sample forecast. Real weather appears in the installed app.</p>}
     </>
   );
 }

@@ -38,7 +38,7 @@ export function Sheet({ n, leaving, title, side, children, footer, tall, tone, l
     if (wide.value) void run(el, [{ transform: 'translateY(36px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 420);
     else {
       void run(el, [{ transform: 'translateY(102%)' }, { transform: 'none' }], 640, EASE.float);
-      void run(el.querySelector('.crest path'), [{ transform: 'scaleY(2.6)' }, { transform: 'scaleY(.7)', offset: 0.6 }, { transform: 'scaleY(1)' }], 1300, 'ease-out');
+      el.querySelectorAll('.crest path').forEach((x) => void run(x, [{ transform: 'scaleY(2.6)' }, { transform: 'scaleY(.7)', offset: 0.6 }, { transform: 'scaleY(1)' }], 1300, 'ease-out'));
     }
     if (!el.contains(document.activeElement)) el.focus({ preventScroll: true });
     return () => {
@@ -76,7 +76,7 @@ export function Sheet({ n, leaving, title, side, children, footer, tall, tone, l
     <div class={`layer${tall ? ' tall' : ''} ${cls}`}>
       <div class="veil" ref={veil} onClick={close} />
       <div class="sheet" ref={panel} role="dialog" aria-modal="true" aria-label={label ?? title} tabIndex={-1} style={tone ? surface(tone.bg, tone.ink) : undefined}>
-        <Crest h={13} seed={n % 7} width={820} class="lap" />
+        <Crest h={13} seed={n % 7} width={820} class="lap" foam />
         {title !== undefined && (
           <header class="sheet-head">
             <h2>{title}</h2>

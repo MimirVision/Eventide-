@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { dow } from '../core/cal.ts';
 import { find, yearOf } from '../core/find.ts';
 import { relativeDay } from '../core/locale.ts';
 import { plainTitle } from '../core/store.ts';
@@ -9,7 +8,7 @@ import type { Occ } from '../core/types.ts';
 import { Chip } from '../ui/bits.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
-import { goTo, names, now, pop, push, settings, store, today, view } from '../state.ts';
+import { dayBg, dayInk, goTo, names, now, pop, push, settings, store, today, view } from '../state.ts';
 import { colorOf } from './rows.ts';
 
 const PAGE = 30;
@@ -47,7 +46,7 @@ export function Search({ n, leaving, text = '' }: { n: number; leaving?: boolean
           {all.slice(0, more[k]).map((o) => (
             <li key={o.id}>
               <button onClick={() => push({ kind: 'event', occ: o })}>
-                <span class="fday" style={`--bg:${o.day === t ? 'var(--today)' : `var(--d${dow(o.day)})`};--ink:${o.day === t ? 'var(--today-ink)' : `var(--i${dow(o.day)})`}`}>
+                <span class="fday" style={`--bg:${dayBg(o.day)};--ink:${dayInk(o.day)}`}>
                   <b>{w.day(o.day, { day: 'numeric' }).replace(/\D/g, '')}</b>
                   <i>{w.month(o.day, 'short')}</i>
                 </span>

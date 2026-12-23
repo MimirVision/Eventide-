@@ -15,6 +15,8 @@
 .dbar { position: absolute; left: 0; right: 0; top: 0; padding: var(--st) 12px 0 6px; height: calc(var(--st) + 58px); display: flex; align-items: center; color: var(--ink); background: transparent; transition: color .25s; z-index: 5; }
 .dbar::before { content: ''; position: absolute; inset: 0 0 -1px; background: var(--bg); opacity: 0; transition: opacity .2s, background-color .25s; }
 .dbar.solid::before { opacity: 1; }
+.dbar::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 16px; background: var(--bg); -webkit-mask: linear-gradient(#000, transparent); mask: linear-gradient(#000, transparent); opacity: 0; transition: opacity .2s, background-color .25s; pointer-events: none; }
+.dbar.solid:not(.sharp)::after { opacity: 1; }
 .dbar > * { position: relative; }
 .strip7 { flex: 1; display: flex; justify-content: space-between; padding-left: 4px; }
 .strip7 button { flex: 1; height: 50px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
@@ -32,9 +34,10 @@
 .hrel { opacity: .86; }
 .hmoon { position: absolute; right: 22px; top: calc(var(--st) + 72px); }
 .hhol { padding: 12px 20px 0; font-weight: 600; font-size: 17px; }
-.hbrief { padding: 16px 60px 0 20px; font-size: 17.500px; line-height: 1.33; font-weight: 470; text-wrap: pretty; max-width: 520px; }
+.hbrief { padding: 16px 28px 0 20px; font-size: 17.500px; line-height: 1.33; font-weight: 470; text-wrap: pretty; max-width: 520px; }
 .hhol + .hbrief { padding-top: 2px; }
-.suncurve { padding: 6px 20px 0; overflow: visible; max-width: 560px; }
+.suncurve { padding: 6px 20px 0; max-width: 560px; }
+.suncurve svg { overflow: visible; }
 .suncurve text { font: 480 12.500px 'Familjen'; fill: currentColor; font-variant-numeric: tabular-nums; }
 
 .dayall { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 12px; }
@@ -92,7 +95,7 @@
 .wxbase { stroke: currentColor; opacity: .35; }
 .wxcur { stroke: currentColor; stroke-width: 1; opacity: .5; stroke-dasharray: 2 3; }
 .wxdot { fill: var(--ink); stroke: var(--bg); stroke-width: 2.500; }
-.wxtext { font-size: 15.500px; line-height: 1.35; padding-top: 6px; min-height: 48px; }
+.wxtext { font-size: 15.500px; line-height: 1.35; padding-top: 6px; min-height: 48px; text-wrap: balance; }
 .fine { font-size: 13.500px; opacity: .85; padding-top: 6px; }
 .plain button { display: flex; align-items: center; gap: 12px; min-height: 44px; width: 100%; font-size: 17px; }
 .plain b { font-weight: 600; }

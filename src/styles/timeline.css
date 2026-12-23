@@ -16,6 +16,8 @@
 .date i { display: flex; gap: 6px; font-size: 13px; line-height: 16px; opacity: .92; white-space: nowrap; }
 .date u { font-size: 11px; opacity: .72; font-variant-numeric: tabular-nums; }
 .date u::before { content: 'w'; }
+.today .date i { gap: 4px; }
+.today .date u { letter-spacing: -.03em; }
 .date b { display: block; font-size: 40px; line-height: 40px; letter-spacing: -.045em; font-variant-numeric: tabular-nums; margin-left: -1.5px; }
 .evs { padding-top: 2px; position: relative; min-width: 0; margin-left: 12px; }
 .ln { display: grid; grid-template-columns: var(--time) 19px minmax(0, 1fr); align-items: center; min-height: 27px; grid-auto-rows: 27px; font-size: 16px; }
@@ -49,9 +51,12 @@
 .mh span { font-size: 17px; opacity: .8; margin-left: 8px; }
 .mh em { display: block; margin-top: 1px; font: 450 14px/1.25 'Familjen'; opacity: .88; }
 
-.ribbon { position: absolute; bottom: 0; width: 4px; background: var(--c); box-shadow: -1px 0 0 color-mix(in srgb, currentColor 22%, transparent), 1px 0 0 color-mix(in srgb, currentColor 22%, transparent); }
-.ribbon.first { border-radius: 4px 4px 0 0; }
-.ribbon.last { bottom: 24px; border-radius: 0 0 4px 4px; }
+/* It reaches up over the end of the day before, whose outline it covers with one of the same colour. */
+.ribbon { position: absolute; bottom: 0; width: 6px; margin-left: -1px; padding: 0 1px; background: linear-gradient(var(--p, transparent) var(--up, 0px), color-mix(in srgb, var(--ink) 22%, var(--bg)) 0); overflow: hidden; }
+.ribbon::after { content: ''; display: block; height: 100%; background: var(--c); }
+.ribbon.first, .ribbon.first::after { border-radius: 4px 4px 0 0; }
+.ribbon.last { bottom: 24px; }
+.ribbon.last, .ribbon.last::after { border-radius: 0 0 4px 4px; }
 
 .band.gone .band-in { opacity: .8; }
 .band.drop::after { content: ''; position: absolute; inset: 2px 8px 8px; border-radius: 16px; border: 2.5px solid currentColor; pointer-events: none; }
@@ -64,7 +69,6 @@
 @keyframes twinkle { 50% { opacity: .15; } }
 .twinkle { animation: twinkle 5s ease-in-out infinite; }
 .disc { position: absolute; border-radius: 50%; }
-.disc.sun { background: var(--disc); }
 .brief { position: relative; padding: 0 118px 0 20px; font-size: 17.500px; line-height: 1.32; font-weight: 470; letter-spacing: -.005em; text-wrap: pretty; max-width: 520px; }
 .sample { position: relative; margin: 8px 0 0 20px; font-size: 13px; opacity: .82; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; min-height: 30px; }
 
@@ -80,6 +84,9 @@
 .thead > *, .head > * { pointer-events: auto; }
 .thead-bg { position: absolute; inset: 0; background: var(--bg); opacity: 0; transition: opacity .2s, background-color .25s; pointer-events: none !important; }
 .thead-bg svg { position: absolute; left: 0; bottom: -8px; fill: var(--bg); transition: fill .25s; }
+/* Lines sink under the edge instead of being cut off by it. */
+.thead-bg::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 18px; background: inherit; -webkit-mask: linear-gradient(#000 25%, transparent); mask: linear-gradient(#000 25%, transparent); transition: opacity .15s, background-color .25s; }
+.sharp .thead-bg::after { opacity: 0; }
 .thead.solid .thead-bg { opacity: 1; }
 .head-title { position: relative; display: flex; font-family: var(--head-font), 'Familjen'; font-weight: var(--head-weight); font-size: calc(min(41px, 15vw - 18px) * var(--head-size)); letter-spacing: var(--head-track); line-height: 1; height: 44px; min-width: 0; align-items: center; white-space: nowrap; transform-origin: 0 50%; }
 .tline .roll { flex: none; }

@@ -29,6 +29,8 @@ export interface DayWx {
 export interface Forecast {
   lat: number;
   lon: number;
+  /** The time zone its days are cut by. */
+  tz?: string;
   fetched: number;
   sample: boolean;
   days: DayWx[];
@@ -56,6 +58,17 @@ export const SKY_NAME: Record<Sky, string> = {
   clear: 'Clear', partly: 'Partly cloudy', cloud: 'Overcast', fog: 'Fog', drizzle: 'Drizzle', rain: 'Rain', sleet: 'Sleet', snow: 'Snow', storm: 'Thunder',
 };
 
+const MS = new Set(['NO', 'SE', 'DK', 'FI', 'IS', 'FO', 'GL', 'SJ', 'AX', 'EE', 'LV', 'LT', 'RU', 'BY', 'UA', 'JP', 'KR', 'CN', 'TW']);
+/** Wind as people say it where they live: m/s in the north, mph in Britain and America, km/h elsewhere. */
+export function showWind(ms: number, region: string, fahrenheit: boolean): string {
+  const [k, unit] = fahrenheit || region === 'GB' ? [2.23694, 'mph'] : MS.has(region) ? [1, 'm/s'] : [3.6, 'km/h'];
+  return `${Math.round(ms * k)}\u00a0${unit}`;
+}
+export function showRain(mm: number, fahrenheit: boolean): string {
+  if (!fahrenheit) return `${mm < 10 ? +mm.toFixed(1) : Math.round(mm)}\u00a0mm`;
+  return `${Math.max(0.01, mm / 25.4).toFixed(mm < 25 ? 2 : 1)}\u00a0in`;
+}
+
 export async function fetchForecast(lat: number, lon: number, tz: string, signal?: AbortSignal): Promise<Forecast> {
   const q = new URLSearchParams({
     latitude: lat.toFixed(3),
@@ -70,7 +83,7 @@ export async function fetchForecast(lat: number, lon: number, tz: string, signal
   });
   const r = await fetch(`https://api.open-meteo.com/v1/forecast?${q}`, { signal });
   if (!r.ok) throw new Error(`Weather service answered ${r.status}`);
-  return readForecast(await r.json(), lat, lon);
+  return { ...readForecast(await r.json(), lat, lon), tz };
 }
 
 interface OpenMeteo {
@@ -194,16 +207,18 @@ const CITIES: Record<string, [string, number, number]> = {
   'Australia/Perth': ['Perth', -31.95, 115.86], 'Australia/Adelaide': ['Adelaide', -34.93, 138.6], 'Australia/Melbourne': ['Melbourne', -37.81, 144.96], 'Australia/Sydney': ['Sydney', -33.87, 151.21],
   'Australia/Brisbane': ['Brisbane', -27.47, 153.03], 'Pacific/Auckland': ['Auckland', -36.85, 174.76],
 };
-/** Cities the app knows without asking anyone. */
-export function knownPlaces(q: string): (Place & { detail: string })[] {
+/** Cities the app knows without asking anyone; the nearest first where nothing has been typed. */
+export function knownPlaces(q: string, here?: Place): (Place & { detail: string })[] {
   const f = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
   const want = f(q.trim());
   const seen = new Set<string>();
   return Object.entries(CITIES)
     .filter(([, [name]]) => f(name).startsWith(want) && !seen.has(name) && seen.add(name))
     .map(([tz, [name, lat, lon]]) => ({ name, lat, lon, detail: tz.split('/')[0] }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .sort((a, b) => (here && !want ? far(a, here) - far(b, here) : a.name.localeCompare(b.name)));
 }
+/** Enough of a distance to put places in order. */
+const far = (a: Place, b: Place) => Math.hypot(a.lat - b.lat, ((((a.lon - b.lon + 540) % 360) - 180) * Math.cos(((a.lat + b.lat) / 360) * Math.PI)));
 export function placeForZone(tz: string): Place {
   const c = CITIES[tz] ?? CITIES['Europe/London'];
   return { name: c[0], lat: c[1], lon: c[2] };

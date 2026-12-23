@@ -19,7 +19,7 @@ import { Icon, Moon, WxIcon } from '../ui/Icon.tsx';
 import { calm, clamp, EASE, run } from '../ui/motion.ts';
 import { onHold } from '../ui/press.ts';
 import {
-  canEdit, dayTone, fahrenheit, focus, forecast, holidayCountry, mode, moveOcc, names, now, openDay, palette, place, push, seek, settings, show, splash, store, tickTodo, tintChrome, today, view, weekStart, zone,
+  canEdit, dayBg, dayInk, dayTone, fahrenheit, focus, forecast, holidayCountry, mode, moveOcc, names, now, openDay, palette, place, push, seek, settings, show, splash, store, tickTodo, tintChrome, today, view, weekStart, zone,
 } from '../state.ts';
 import { eventMenu, ghost } from './actions.ts';
 import { colorOf, isPast, nextUp, rowsFor, type Row } from './rows.ts';
@@ -155,10 +155,12 @@ export function Timeline() {
     const p = clamp(Math.abs(y + skyH) / 72, 0, 1);
     h.style.setProperty('--p', String(p));
     const shade = at === null ? toHex(skyAt((edge + skyH) / skyH)) : dayTone(at);
-    const ink = at === null ? toHex(sky.value.ink) : `var(${at === t ? '--today-ink' : `--i${dow(at)}`})`;
+    const ink = at === null ? toHex(sky.value.ink) : dayInk(at);
     h.style.setProperty('--bg', shade);
     h.style.setProperty('--ink', ink);
     h.classList.toggle('solid', p > 0.35);
+    // Just under the edge the next day's wave is what should be seen, not the colour of the last.
+    h.classList.toggle('sharp', s.at(edge + 26) !== at);
     if (view.peek() === 'timeline') tintChrome(p > 0.35 ? shade : toHex(sky.value.top));
 
     // Waves slide with the scroll and stand up when it is fast.
@@ -334,7 +336,7 @@ function SkyPanel({ top, h, width }: { top: number; h: number; width: number }) 
   const text = briefing({ day: today.value, today: today.value, now: now.value, store, zone: zone.value, names: names.value, wx: forecast.value, place: place.value });
   void store.version.value;
   return (
-    <section class="skypanel" style={`top:${top}px;height:${h}px;--bg:${toHex(sky.value.top)};--disc:var(--today)`}>
+    <section class="skypanel" style={`top:${top}px;height:${h}px;--bg:${toHex(sky.value.top)}`}>
       <span class="sways"><Crest h={9} seed={5} width={width} /></span>
       <SkyFill h={h}>
         <Falling />
@@ -362,7 +364,6 @@ function Band({ d, top, h, width, next }: { d: Day; top: number; h: number; widt
   const rows = rowsFor(d);
   const load = store.load(d);
   const { y, m, d: num } = fromDay(d);
-  const w = dow(d);
   const wx = forecast.value?.days.find((x) => x.day === d);
   const moon = settings.value.moon ? moonEvent(d, zone.value.offset(d * DAY_MS)) : null;
   const drop = dropDay.value === d;
@@ -381,7 +382,7 @@ function Band({ d, top, h, width, next }: { d: Day; top: number; h: number; widt
     }
   }, [sp?.n]);
 
-  const weekNo = settings.value.weekNumbers && w === weekStart.value ? weekNumber(d, w) : 0;
+  const weekNo = settings.value.weekNumbers && dow(d) === weekStart.value ? weekNumber(d, weekStart.value) : 0;
   let nowAt = -1;
   if (isToday) {
     let yy = 0;
@@ -396,14 +397,12 @@ function Band({ d, top, h, width, next }: { d: Day; top: number; h: number; widt
     if (rows.some((r) => r.kind === 'event' && r.occ!.start <= now.value && r.occ!.end > now.value)) nowAt = -1;
   }
   const ribbons = rows.filter((r) => r.kind === 'allday' && r.part);
-  const tone = isToday ? 'var(--today)' : `var(--d${w})`;
-  const ink = isToday ? 'var(--today-ink)' : `var(--i${w})`;
   const holiday = rows[0]?.kind === 'holiday' ? rows[0].text : '';
   const items = rows.length - (holiday ? 1 : 0);
   const label = [isToday && 'Today', n.full(d), holiday, items ? `${items} ${items === 1 ? 'item' : 'items'}` : 'nothing planned'].filter(Boolean).join(', ');
 
   return (
-    <section ref={el} class={`band${isToday ? ' today' : ''}${drop ? ' drop' : ''}${d < t ? ' gone' : ''}`} data-day={d} style={`top:${top}px;height:${h}px;--bg:${tone};--ink:${ink}`}>
+    <section ref={el} class={`band${isToday ? ' today' : ''}${drop ? ' drop' : ''}${d < t ? ' gone' : ''}`} data-day={d} style={`top:${top}px;height:${h}px;--bg:${dayBg(d)};--ink:${dayInk(d)}`}>
       <span class="sways"><Crest h={crestOf(d)} seed={d} width={width} k={d % 2 ? 1 : -1} /></span>
       {num === 1 && (
         <div class="mh">
@@ -414,7 +413,7 @@ function Band({ d, top, h, width, next }: { d: Day; top: number; h: number; widt
       )}
       {ribbons.map((r) => {
         const [i, of] = r.part!;
-        return <span key={r.key} class={`ribbon${i === 1 ? ' first' : ''}${i === of ? ' last' : ''}`} style={`--c:${colorOf(r.occ!)};left:calc(var(--rib) + ${laneOf(r.occ!) * 5}px);top:${num === 1 && i === 1 ? MONTH + 20 : i === 1 ? 20 : -20}px`} />;
+        return <span key={r.key} class={`ribbon${i === 1 ? ' first' : ''}${i === of ? ' last' : ''}`} style={`--c:${colorOf(r.occ!)};left:calc(var(--rib) + ${laneOf(r.occ!) * 5}px);top:${num === 1 && i === 1 ? MONTH + 20 : i === 1 ? 20 : -20}px${i > 1 ? `;--up:${(20 - crestOf(d) / 2).toFixed(1)}px;--p:color-mix(in srgb, ${dayInk(d - 1)} 22%, ${dayBg(d - 1)})` : ''}`} />;
       })}
       <div class="band-in">
         <button class="date" aria-label={label}>

@@ -1,7 +1,6 @@
 /** Everything about one event, on the colour of its day. */
 import type { ComponentChildren } from 'preact';
 import { endWords, hoursOf } from '../core/briefing.ts';
-import { dow } from '../core/cal.ts';
 import { toHex } from '../core/color.ts';
 import { draftOf } from '../core/event.ts';
 import { relativeDay, span } from '../core/locale.ts';
@@ -11,13 +10,13 @@ import type { Occ } from '../core/types.ts';
 import { showTemp, SKY_NAME } from '../core/weather.ts';
 import { Icon, WxIcon, type IconName } from '../ui/Icon.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
-import { canEdit, deleteOcc, duplicateOcc, fahrenheit, forecast, names, now, openDay, openedDay, palette, pop, push, store, tickTodo, today, zone } from '../state.ts';
+import { canEdit, deleteOcc, depthOf, duplicateOcc, fahrenheit, forecast, names, now, openDay, openedDay, palette, pop, push, store, tickTodo, today, zone } from '../state.ts';
 import { alarmText, eventText, ruleText, shareText, whenText } from './actions.ts';
 import { ageOf } from './rows.ts';
 
 export const toneOf = (day: number) => {
   const p = palette.value;
-  return day === today.value ? { bg: toHex(p.today), ink: toHex(p.todayInk) } : { bg: toHex(p.days[dow(day)]), ink: toHex(p.dayInk[dow(day)]) };
+  return day === today.value ? { bg: toHex(p.today), ink: toHex(p.todayInk) } : { bg: toHex(p.days[depthOf(day)]), ink: toHex(p.dayInk[depthOf(day)]) };
 };
 
 const MEET = /https?:\/\/(?:[\w-]+\.)*(?:zoom\.us|teams\.microsoft\.com|teams\.live\.com|meet\.google\.com|meet\.example\.com|webex\.com|whereby\.com|facetime\.apple\.com|gotomeet\.me|meet\.jit\.si)\/[^\s<>")\]]+/i;

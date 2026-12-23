@@ -145,13 +145,16 @@ export function blockOn(bg: LCH, ink: LCH): LCH {
   return bg.l > 0.87 || contrast(toRgb(ink), toRgb(up)) < 4.6 ? down : up;
 }
 
+/** A step deeper than the deepest day. */
+const below = (c: LCH): LCH => readable({ ...c, l: c.l > 0.6 ? c.l - 0.045 : c.l * 0.84 });
+
 /** Layers under a day: its own colour, then ever deeper water. */
 export function depths(p: Palette, wd: number, isToday: boolean, n: number): { bg: LCH; ink: LCH }[] {
   const out: LCH[] = [isToday ? p.today : p.days[wd]];
   let last = p.days[wd];
   for (let k = 1; k < n; k++) {
     const i = isToday ? wd + k - 1 : wd + k;
-    last = i <= 6 ? p.days[i] : readable({ ...last, l: last.l > 0.6 ? last.l - 0.045 : last.l * 0.84 });
+    last = i <= 6 ? p.days[i] : below(last);
     out.push(last);
   }
   return out.map((bg) => ({ bg, ink: inkOn(bg) }));
@@ -170,26 +173,47 @@ const smooth = (a: number, b: number, x: number) => {
   return v * v * (3 - 2 * v);
 };
 
+/** The colours of a theme's evening: how blue the night is, and how warm the light on the horizon. */
+function evening(def: ThemeDef): { hue: number; c: number; warm: number; haze: (t: number) => number } {
+  // Pale themes keep their deepest colour for today. Their nights follow it; from pale yellow they would turn to mud.
+  const deep = def.today.l < 0.6 ? def.today : def.sun;
+  const hue = deep.c > 0.004 ? deep.h : 262;
+  const t = def.today.h;
+  const warm = def.today.l < 0.6 || (t > 110 && t < 330) ? 55 : Math.min(t > 330 ? t - 360 : t, 70);
+  // From green or blue water to a warm horizon the way leads through violet, as in any evening sky, never back through green.
+  const from = hue > 140 ? hue - 360 : hue;
+  return { hue, c: deep.c, warm: (warm + 360) % 360, haze: (k) => (from + (warm - from) * k + 720) % 360 };
+}
+
 /** The sky for a given sun altitude, in the theme's own colours. */
 export function skyFor(p: Palette, altitude: number): Sky {
   const { def, dark } = p;
-  const hue = def.sun.c > 0.004 ? def.sun.h : 262;
-  const nightTop: LCH = def.night ? def.sky[0] : L(0.2, Math.min(0.06, def.sun.c * 0.8 + 0.01), hue);
-  const nightBottom: LCH = def.night ? def.sky[1] : L(0.33, Math.min(0.07, def.sun.c + 0.01), hue);
-  let dayTop = def.sky[0];
-  let dayBottom = def.sky[1];
-  if (dark) {
-    // Deep water overhead by day, a shade lighter than the night.
-    dayTop = def.night ? def.sky[0] : L(0.29, Math.min(0.05, def.sun.c), hue);
-    dayBottom = def.night ? def.sky[1] : L(0.42, Math.min(0.065, def.sun.c + 0.01), hue);
-  }
-  const glow = def.today.l < 0.6 ? L(0.85, 0.08, 60) : def.today;
-  const duskTop = dark ? mix(nightTop, dayTop, 0.5) : blend(dayTop, def.sun, 0.3);
-  const duskBottom = dark ? { ...blend(nightBottom, glow, 0.3), l: 0.4 } : { ...mix(dayBottom, glow, 0.38), l: Math.min(0.88, dayBottom.l) };
-  const day = smooth(-1, 6, altitude);
-  const dusk = smooth(-8, -1, altitude);
-  let top = mix(nightTop, mix(duskTop, dayTop, day), dusk);
-  let bottom = mix(nightBottom, mix(duskBottom, dayBottom, day), dusk);
+  const { hue, c, warm, haze } = evening(def);
+  const own = !!def.night;
+  const cool = hue > 140;
+  // At night the water stands out against the sky, whichever of the two is the darker one.
+  const rim = dark ? 0.33 : Math.abs(p.today.l - 0.3) > Math.abs(p.today.l - 0.52) ? 0.3 : 0.52;
+  // Four skies, from the middle of the night to full day.
+  const night: [LCH, LCH] = own ? def.sky : [L(0.2, Math.min(0.06, c * 0.8 + 0.01), hue), L(rim, Math.min(0.075, c + 0.01), hue)];
+  const day: [LCH, LCH] = own ? def.sky : dark ? [L(0.29, Math.min(0.05, c), hue), L(0.42, Math.min(0.065, c + 0.01), hue)] : def.sky;
+  const blue: [LCH, LCH] = own
+    ? [def.sky[0], { ...blend(def.sky[1], def.today, 0.2), l: 0.33 }]
+    : dark
+      ? [L(0.23, Math.min(0.06, c * 0.8 + 0.01), hue), L(0.38, 0.07, haze(cool ? 0.4 : 0.15))]
+      : [L(0.33, Math.min(0.075, c + 0.01), haze(0.06)), L(0.49, 0.09, haze(cool ? 0.45 : 0.15))];
+  const dusk: [LCH, LCH] = own
+    ? [def.sky[0], { ...blend(def.sky[1], def.today, 0.3), l: 0.4 }]
+    : dark
+      ? [L(0.26, 0.055, haze(0.2)), L(0.44, 0.08, haze(cool ? 0.74 : 0.4))]
+      : [L(0.79, 0.055, haze(cool ? 0.45 : 0.1)), L(0.85, 0.09, warm)];
+  const steps: [number, [LCH, LCH]][] = [[-11, night], [-6, blue], [-1.5, dusk], [6, day]];
+  const at = (k: 0 | 1): LCH => {
+    let i = 0;
+    while (i < 2 && altitude > steps[i + 1][0]) i++;
+    return blend(steps[i][1][k], steps[i + 1][1][k], smooth(steps[i][0], steps[i + 1][0], altitude));
+  };
+  let top = at(0);
+  let bottom = at(1);
   // Ink must work over the whole gradient; pick by the worse end.
   const white: LCH = L(1, 0, 0);
   const deep = L(0.2, Math.min(0.045, def.sun.c), hue);
@@ -203,11 +227,30 @@ export function skyFor(p: Palette, altitude: number): Sky {
   };
   top = lean(top);
   bottom = lean(bottom);
-  return { top, bottom, ink, light: dusk * 0.5 + day * 0.5 };
+  return { top, bottom, ink, light: smooth(-9, -1, altitude) * 0.5 + smooth(-1, 6, altitude) * 0.5 };
+}
+
+/** How different two colours look. */
+function apart(a: LCH, b: LCH): number {
+  const rad = Math.PI / 180;
+  return Math.hypot(a.l - b.l, a.c * Math.cos(a.h * rad) - b.c * Math.cos(b.h * rad), a.c * Math.sin(a.h * rad) - b.c * Math.sin(b.h * rad));
+}
+
+/** The sun wears the colour of today. Close to the water, which is today, it takes on a light of its own. */
+export function sunFor(p: Palette, altitude: number): LCH {
+  const pale = L(0.975, 0.05, 92);
+  const low = Math.min(apart(pale, p.today), apart(pale, skyFor(p, 0).bottom)) > 0.13 ? pale : L(0.7, 0.17, 42);
+  // As dark as deep water it would look like a hole in the sky, as pale as the sky it would not be seen.
+  const noon = skyFor(p, 30);
+  const lost = (p.today.l < 0.6 && p.today.c < 0.12) || apart(p.today, blend(noon.top, noon.bottom, 0.6)) < 0.075;
+  return blend(low, lost ? L(0.84, 0.14, 80) : p.today, smooth(1.5, 5, altitude));
 }
 
 export function cssVars(p: Palette): Record<string, string> {
+  const deep = below(p.days[6]);
   const v: Record<string, string> = {
+    '--deep': toHex(deep),
+    '--deep-ink': toHex(inkOn(deep)),
     '--today': toHex(p.today),
     '--today-ink': toHex(p.todayInk),
     '--today-b': toHex(blockOn(p.today, p.todayInk)),

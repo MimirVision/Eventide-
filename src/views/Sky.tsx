@@ -2,8 +2,8 @@
 import type { ComponentChildren } from 'preact';
 import { useMemo } from 'preact/hooks';
 import { moonPhase, sunAltitude, sunTimes } from '../core/astro.ts';
-import { mix, toHex, type LCH } from '../core/color.ts';
-import { skyFor } from '../core/theme.ts';
+import { blend, toHex, type LCH } from '../core/color.ts';
+import { skyFor, sunFor } from '../core/theme.ts';
 import { seeded } from '../core/waves.ts';
 import { calm, clamp, lerp } from '../ui/motion.ts';
 import { Moon } from '../ui/Icon.tsx';
@@ -13,7 +13,7 @@ import { computed } from '@preact/signals';
 export const altitude = computed(() => sunAltitude(now.value, place.value.lat, place.value.lon));
 export const sky = computed(() => skyFor(palette.value, altitude.value));
 /** Sky colour at a height, 0 top to 1 bottom. */
-export const skyAt = (t: number): LCH => mix(sky.value.top, sky.value.bottom, clamp(t, 0, 1));
+export const skyAt = (t: number): LCH => blend(sky.value.top, sky.value.bottom, clamp(t, 0, 1));
 export const skyVars = computed(() => `--sky-a:${toHex(sky.value.top)};--sky-b:${toHex(sky.value.bottom)};--ink:${toHex(sky.value.ink)};color-scheme:${sky.value.ink.l > 0.9 ? 'dark' : 'light'}`);
 
 const wetNow = computed(() => {
@@ -36,13 +36,13 @@ export function Falling() {
 }
 
 export function Stars({ h }: { h: number }) {
-  const light = sky.value.light;
+  const { light, ink } = sky.value;
   const dots = useMemo(() => Array.from({ length: 34 }, (_, i) => ({ x: seeded(i, 31) * 100, y: seeded(i, 32) ** 1.4 * h * 0.86, r: 0.6 + seeded(i, 33) * 1.1, o: 0.35 + seeded(i, 34) * 0.6 })), [h]);
-  if (light > 0.45) return null;
+  if (light > 0.45 || ink.l < 0.9) return null; // never as dark specks on a bright sky
   return (
     <svg class="stars" width="100%" height={h} style={`opacity:${(1 - light / 0.45).toFixed(2)}`} aria-hidden="true">
       {dots.map((d, i) => (
-        <circle key={i} class={i % 7 === 0 ? 'twinkle' : undefined} style={i % 7 === 0 ? `animation-delay:-${i * 0.7}s` : undefined} cx={`${d.x}%`} cy={d.y} r={d.r} opacity={d.o} fill="currentColor" />
+        <circle key={i} class={i % 7 === 0 ? 'twinkle' : undefined} style={i % 7 === 0 ? `animation-delay:-${i * 0.7}s` : undefined} cx={`${d.x}%`} cy={d.y} r={d.r} opacity={d.o} fill="#fff" />
       ))}
     </svg>
   );
@@ -64,7 +64,7 @@ export function Disc({ h, size = 76, right = 30 }: { h: number; size?: number; r
   // Highest at noon, half sunk at sunset.
   const t = clamp(alt / top, -0.4, 1);
   const y = t >= 0 ? lerp(h - size * 0.62, h - size * 1.62, Math.sqrt(t)) : h - size * (0.62 + t * 0.9);
-  return <div class="disc sun" style={`right:${right}px;top:${y.toFixed(1)}px;width:${size}px;height:${size}px`} />;
+  return <div class="disc sun" style={`right:${right}px;top:${y.toFixed(1)}px;width:${size}px;height:${size}px;background:${toHex(sunFor(palette.value, alt))}`} />;
 }
 
 export function SkyFill({ h, children }: { h: number; children?: ComponentChildren }) {

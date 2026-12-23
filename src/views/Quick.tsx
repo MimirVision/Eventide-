@@ -211,7 +211,7 @@ export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: a
           <button type="button" class="chip" onClick={() => { pop(id); push({ kind: 'edit', draft: d }); }}>Details</button>
           <button class="primary small" disabled={!p.title.trim()}>Add</button>
         </div>
-        <Crest h={13} seed={3} width={820} class="under" />
+        <Crest h={13} seed={3} width={820} class="under" foam />
       </form>
     </div>
   );

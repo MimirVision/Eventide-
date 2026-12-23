@@ -60,7 +60,7 @@ export function SettingsSheet({ n, leaving }: { n: number; leaving?: boolean }) 
             {zones().map((z) => <option key={z} value={z}>{z.replace(/_/g, ' ')}</option>)}
           </select>
         </label>
-        <label class="line"><span>Public holidays</span>
+        <label class="line"><span>Holidays</span>
           <select value={s.holidays ?? 'auto'} onChange={(e) => set({ holidays: e.currentTarget.value === 'auto' ? null : e.currentTarget.value })}>
             <option value="auto">Automatic{HOLIDAY_COUNTRIES.some(([c]) => c === locale.value.region) ? ` (${HOLIDAY_COUNTRIES.find(([c]) => c === locale.value.region)![1]})` : ''}</option>
             <option value="">None</option>
@@ -130,7 +130,7 @@ export function PlaceSheet({ n, leaving }: { n: number; leaving?: boolean }) {
   useEffect(() => {
     const want = q.trim();
     const id = ++run.current;
-    const near = knownPlaces(want).slice(0, want ? 8 : 12);
+    const near = knownPlaces(want, placeForZone(zone.value.id)).slice(0, want ? 8 : 12);
     setNote('');
     if (PREVIEW || want.length < 2) {
       setHits(near);
@@ -155,7 +155,7 @@ export function PlaceSheet({ n, leaving }: { n: number; leaving?: boolean }) {
     pop(n);
   };
   return (
-    <Sheet n={n} leaving={leaving} title="Weather for" class="placesheet" tall>
+    <Sheet n={n} leaving={leaving} title="Place" class="placesheet" tall>
       <form class="sbar" onSubmit={(e) => { e.preventDefault(); if (hits[0]) pick(hits[0]); }}>
         <Icon name="magnifying-glass" size={20} />
         <input type="search" value={q} onInput={(e) => setQ(e.currentTarget.value)} placeholder="Town or city" aria-label="Town or city" autocomplete="off" enterkeyhint="search" />

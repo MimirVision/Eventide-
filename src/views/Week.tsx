@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 import { gaps } from '../core/briefing.ts';
 import { dow, startOfWeek, weekNumber, type Day } from '../core/cal.ts';
 import { toHex } from '../core/color.ts';
+import { andList } from '../core/locale.ts';
 import { smooth } from '../core/waves.ts';
 import { showTemp } from '../core/weather.ts';
 import type { Occ } from '../core/types.ts';
@@ -15,7 +16,7 @@ import { sideways, wide } from '../ui/motion.ts';
 import { Icon, WxIcon } from '../ui/Icon.tsx';
 import { Pager } from '../ui/Pager.tsx';
 import { Swell } from '../ui/swell.ts';
-import { fahrenheit, focus, forecast, goTo, names, nowMin, openDay, push, set, settings, splash, store, tintChrome, today, view, weekStart } from '../state.ts';
+import { dayBg, dayBlock, dayInk, fahrenheit, focus, forecast, goTo, names, nowMin, openDay, push, set, settings, splash, store, tintChrome, today, view, weekStart } from '../state.ts';
 import { colorOf, firstLines, rowsFor } from './rows.ts';
 import { HourGrid, hourPx, hourRange } from './HourGrid.tsx';
 import { sky, skyVars, Stars } from './Sky.tsx';
@@ -69,7 +70,6 @@ export function WeekView() {
   );
 }
 
-const GUT = 29;
 const BAR = 24;
 
 function Hours({ first, w, h }: { first: Day; w: number; h: number }) {
@@ -77,7 +77,6 @@ function Hours({ first, w, h }: { first: Day; w: number; h: number }) {
   void store.version.value;
   void store.hidden.value;
   const n = names.value;
-  const t = today.value;
   const range = hourRange(days);
   const px = hourPx();
   const root = useRef<HTMLDivElement>(null);
@@ -85,7 +84,9 @@ function Hours({ first, w, h }: { first: Day; w: number; h: number }) {
   const low = sideways.value;
   const inset = low ? safe.value.left : 0;
   const end = low ? safe.value.right : 0;
-  const lead = GUT + inset;
+  // "10 am" needs a wider margin than "10".
+  const gutter = n.h12 ? 36 : 29;
+  const lead = gutter + inset;
   const col = (w - lead - end) / 7;
   const TOP = low ? 56 : wide.value ? 110 : 96;
 
@@ -140,7 +141,7 @@ function Hours({ first, w, h }: { first: Day; w: number; h: number }) {
         <clipPath id={id}><path /></clipPath>
         <g clip-path={`url(#${id})`}>
           {days.map((d, i) => (
-            <rect key={d} x={i ? lead + i * col - 0.5 : -1} y="0" width={col + (i === 0 ? lead : i === 6 ? end : 0) + 1.5} height={h} style={`fill:${d === t ? 'var(--today)' : `var(--d${dow(d)})`}`} />
+            <rect key={d} x={i ? lead + i * col - 0.5 : -1} y="0" width={col + (i === 0 ? lead : i === 6 ? end : 0) + 1.5} height={h} style={`fill:${dayBg(d)}`} />
           ))}
         </g>
       </svg>
@@ -149,7 +150,7 @@ function Hours({ first, w, h }: { first: Day; w: number; h: number }) {
           const wx = forecast.value?.days.find((x) => x.day === d);
           const load = store.load(d);
           return (
-            <button key={d} class="wday" style={`color:${d === t ? 'var(--today-ink)' : `var(--i${dow(d)})`}`} onClick={(e) => openDay(d, e.currentTarget)} aria-label={`Open ${n.full(d)}`}>
+            <button key={d} class="wday" style={`color:${dayInk(d)}`} onClick={(e) => openDay(d, e.currentTarget)} aria-label={`Open ${n.full(d)}`}>
               <i>{n.weekday(d, 'short')}</i>
               <b style={`font-weight:${Math.round(420 + load * 280)}`}>{n.day(d, { day: 'numeric' }).replace(/\D/g, '')}</b>
               {wx && <em><WxIcon sky={wx.sky} size={13} />{showTemp(wx.hi, fahrenheit.value)}</em>}
@@ -159,13 +160,13 @@ function Hours({ first, w, h }: { first: Day; w: number; h: number }) {
       </div>
       <div class="wall" style={`top:${TOP}px;left:${lead}px;right:${end}px;height:${strip}px`}>
         {bars.filter((b) => b.lane < lanes).map((b) => (
-          <button key={b.occ.id} class={`abar${b.to > b.from ? ' long' : ''}`} onClick={() => push({ kind: 'event', occ: b.occ })} style={`left:${(b.from / 7) * 100}%;width:calc(${((b.to - b.from + 1) / 7) * 100}% - 3px);top:${b.lane * BAR}px;--c:${colorOf(b.occ)};${first + b.from === t ? 'color:var(--today-ink);--blk:var(--today-b)' : `color:var(--i${dow(first + b.from)});--blk:var(--b${dow(first + b.from)})`}`}>
+          <button key={b.occ.id} class={`abar${b.to > b.from ? ' long' : ''}`} onClick={() => push({ kind: 'event', occ: b.occ })} style={`left:${(b.from / 7) * 100}%;width:calc(${((b.to - b.from + 1) / 7) * 100}% - 3px);top:${b.lane * BAR}px;--c:${colorOf(b.occ)};color:${dayInk(first + b.from)};--blk:${dayBlock(first + b.from)}`}>
             {b.text}
           </button>
         ))}
       </div>
       <div class="vscroll" ref={scroll} data-from={range[0]} onScroll={onScroll} style={`top:${TOP + strip}px`}>
-        <HourGrid days={days} px={px} range={range} gutter={GUT} inset={inset} end={end} small col={col} />
+        <HourGrid days={days} px={px} range={range} gutter={gutter} inset={inset} end={end} small col={col} />
         <div class="vfoot" />
       </div>
     </div>
@@ -206,29 +207,27 @@ function Cards({ first }: { first: Day }) {
   const n = names.value;
   const t = today.value;
   const s = settings.value;
-  const [list, room] = useSize<HTMLUListElement>(); // all cards are equally high
-  const max = Math.max(1, Math.floor(room.h / (wide.value ? 23 : 19)));
-  let free = 0;
-  let open: Day[] = [];
-  let best = { d: first, m: -1 };
-  for (let d = Math.max(first, first + 6 < t ? first : t); d < first + 7; d++) {
-    const m = gaps(store, d, s.dayFrom * 60, Math.min(22, s.dayTo) * 60, 60).reduce((a, [x, y]) => a + y - x, 0);
-    if (dow(d) < 5) free += m;
-    if (m > best.m) best = { d, m };
-    if (!store.day(d).some((o) => !o.ev.free)) open = [...open, d];
-  }
+  const [list, size] = useSize<HTMLUListElement>(); // all cards have the same room
+  const max = Math.max(1, Math.floor(size.h / (wide.value ? 23 : 19)));
+  // What is left of the week: its working days, or the weekend once those are over.
+  const running = first <= t && first + 6 >= t;
+  const left = Array.from({ length: 7 }, (_, i) => first + i).filter((d) => !running || d >= t);
+  const work = left.filter((d) => dow(d) < 5);
+  const room = new Map(left.map((d) => [d, gaps(store, d, d === t ? Math.max(s.dayFrom * 60, nowMin.value) : s.dayFrom * 60, Math.min(22, s.dayTo) * 60, 60).reduce((a, [x, y]) => a + y - x, 0)]));
+  const free = Math.round((work.length ? work : left).reduce((a, d) => a + room.get(d)!, 0) / 60);
+  const open = left.filter((d) => !store.day(d).some((o) => !o.ev.free));
+  const best = left.reduce((a, d) => (room.get(d)! > room.get(a)! ? d : a));
   return (
     <div class="wcards">
       {Array.from({ length: 7 }, (_, i) => {
         const d = first + i;
-        const w = dow(d);
         const rows = rowsFor(d);
         const wx = forecast.value?.days.find((x) => x.day === d);
         const load = store.load(d);
         const isToday = d === t;
         const { show, more } = firstLines(rows, max, isToday);
         return (
-          <section key={d} class="wcard" style={`--bg:${isToday ? 'var(--today)' : `var(--d${w})`};--ink:${isToday ? 'var(--today-ink)' : `var(--i${w})`}`} onClick={(e) => {
+          <section key={d} class="wcard" style={`--bg:${dayBg(d)};--ink:${dayInk(d)}`} onClick={(e) => {
             const node = (e.target as Element).closest<HTMLElement>('[data-occ]');
             const occ = node && store.occurrence(node.dataset.occ!, d);
             if (occ) push({ kind: 'event', occ });
@@ -254,9 +253,9 @@ function Cards({ first }: { first: Day }) {
       <section class="wcard sum">
         <div class="clip"><Crest h={8} seed={first % 11} width={210} /></div>
         <p>
-          <b>{Math.round(free / 60)} h</b> {first <= t && first + 6 >= t ? 'still free' : 'free'} on weekdays.
+          {free ? <b>{free} h</b> : 'Nothing'} {running ? 'still free' : 'free'} {work.length ? 'on weekdays' : 'this weekend'}.
         </p>
-        <p>{open.length ? `${open.map((d) => n.weekday(d)).join(' and ')} ${open.length > 1 ? 'are' : 'is'} open.` : `${n.weekday(best.d)} has the most room.`}</p>
+        {(open.length > 0 || (left.length > 1 && room.get(best)! > 0)) && <p>{open.length === 7 ? 'The whole week is open.' : open.length ? `${andList(open.map((d) => (d === t ? 'today' : n.weekday(d))))} ${open.length > 1 ? 'are' : 'is'} open.` : `${best === t ? 'Today' : n.weekday(best)} has the most room.`}</p>}
         <button class="chip" onClick={() => push({ kind: 'free', from: Math.max(first, t) })}><Icon name="clipboard-text" size={15} />Free times</button>
       </section>
     </div>
