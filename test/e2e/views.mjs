@@ -389,6 +389,18 @@ part('the week by hand', async ({ page, f, check }) => {
   const grid = page.locator('.page:not([inert]) .hgrid');
   const g = await grid.boundingBox();
   const col = (i) => g.x + 29 + ((g.width - 29) / 7) * (i + 0.5);
+  // A quarter of an hour is 12 px high here. Close is good enough for a finger, further away is not.
+  const short = await page.locator('.page:not([inert]) .blk', { hasText: 'Stand-up' }).first().boundingBox();
+  const beside = async (dy) => {
+    await f.hold([short.x + short.width / 2, short.y + dy], 40);
+    await sleep(700);
+    const n = await page.getByRole('dialog', { name: 'Stand-up' }).count();
+    if (await page.locator('.layer').count()) await page.keyboard.press('Escape');
+    await until(async () => !(await page.locator('.layer').count()));
+    return n;
+  };
+  check('a short event is as good as hit just above it', short.height < 16 && (await beside(-10)) === 1);
+  check('but not from far above', (await beside(-30)) === 0);
   const lunch = page.locator('.page:not([inert]) .blk', { hasText: 'Lunch with' }).first();
   const a = await middle(lunch);
   const before = await lunch.getAttribute('aria-label');

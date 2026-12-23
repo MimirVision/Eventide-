@@ -7,8 +7,8 @@
 .wday b { font-size: 21px; line-height: 24px; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .wday em { display: flex; align-items: center; gap: 3px; font-size: 12px; line-height: 15px; font-variant-numeric: tabular-nums; }
 .wall { position: absolute; z-index: 3; pointer-events: none; }
-.abar { position: absolute; pointer-events: auto; height: 21px; line-height: 20px; margin: 1.500px 0 0 1px; padding: 0 5px 0 7px; border-radius: 6px; font-size: 11px; font-weight: 580; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; background: linear-gradient(90deg, var(--c) 3px, transparent 0), var(--blk); }
-.abar::after { content: ''; position: absolute; inset: -2px 0; }
+/* The clear edges belong to it: between two bars a finger still hits one of them. */
+.abar { position: absolute; pointer-events: auto; height: 24px; line-height: 20px; margin-left: 1px; padding: 0 5px 0 7px; border: solid transparent; border-width: 1.500px 0; border-radius: 7.500px; font-size: 11px; font-weight: 580; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; background: linear-gradient(90deg, var(--c) 3px, transparent 0), var(--blk); background-clip: padding-box; }
 .abar.long { text-overflow: ellipsis; }
 .vscroll { position: absolute; left: 0; right: 0; bottom: 0; overflow: hidden auto; scrollbar-width: none; overscroll-behavior-y: contain; -webkit-mask: linear-gradient(transparent, #000 10px); mask: linear-gradient(transparent, #000 10px); }
 .vscroll::-webkit-scrollbar { display: none; }

@@ -47,7 +47,8 @@
 .etitle { display: flex; gap: 12px; align-items: flex-start; font-size: calc(34px * var(--head-size)); line-height: 1.06; padding: 8px 0 10px; overflow-wrap: anywhere; text-wrap: balance; }
 .etitle .tick { flex: none; margin-top: 7px; }
 .struck { text-decoration: line-through; opacity: .75; }
-.ewhen { font-size: 18px; font-weight: 580; line-height: 1.3; }
+.ewhen { position: relative; font-size: 18px; font-weight: 580; line-height: 1.3; }
+.ewhen::after { content: ''; position: absolute; inset: -9px 0; }
 .erel { font-size: 16px; opacity: .9; padding: 2px 0 14px; }
 .facts { padding: 2px 0 6px; }
 .fact { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 14px; padding: 9px 0; font-size: 16.500px; line-height: 22px; overflow-wrap: anywhere; }

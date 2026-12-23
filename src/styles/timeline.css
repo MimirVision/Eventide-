@@ -76,6 +76,7 @@
 .disc { position: absolute; border-radius: 50%; }
 .brief { position: relative; padding: 0 118px 0 20px; font-size: 17.500px; line-height: 1.32; font-weight: 470; letter-spacing: -.005em; text-wrap: pretty; max-width: 520px; }
 .sample { position: relative; margin: 8px 0 0 20px; font-size: 13px; opacity: .82; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; min-height: 30px; }
+.sample::after { content: ''; position: absolute; inset: -7px -8px; }
 
 .fall { position: absolute; inset: 0; pointer-events: none; }
 .fall i { position: absolute; top: -14px; background: currentColor; }

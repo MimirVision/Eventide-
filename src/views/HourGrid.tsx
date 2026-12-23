@@ -214,13 +214,28 @@ export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, c
     if (s) s.scrollTop += root.getBoundingClientRect().top + pinned.current!.hours * px - pinned.current!.y;
   }, [px]);
 
+  /** A quarter of an hour is hardly more than a line here: a finger that lands close to an event means it. */
+  const near = (e: MouseEvent) => {
+    if (mouse.peek() || (e.target as Element).closest('[data-occ]')) return;
+    let best: HTMLElement | undefined;
+    let least = Infinity;
+    for (const b of el.current!.querySelectorAll<HTMLElement>('.blk[data-occ]')) {
+      const r = b.getBoundingClientRect();
+      const off = Math.max(r.top - e.clientY, e.clientY - r.bottom);
+      if (e.clientX < r.left - 2 || e.clientX > r.right + 2 || off > (44 - r.height) / 2 || off >= least) continue;
+      best = b;
+      least = off;
+    }
+    best?.click();
+  };
+
   const hv = hover.value && hover.value.grid === el.current ? hover.value : null;
   const H = (h1 - h0) * px;
   const least = ((small ? 13 : 21) / px) * 60;
   // Titles in the week: what is left of a column for them, and their sizes.
   const type = broad.value ? { pad: 17, least: 10, most: 13.5, tight: 0.01 } : { pad: 9.5, least: 9, most: 11, tight: 0.03 };
   return (
-    <div class={`hgrid${small ? ' small' : ''}`} ref={el} style={`height:${H}px;--px:${px}px;--gut:${gutter}px;padding:0 ${end}px 0 ${lead}px`}>
+    <div class={`hgrid${small ? ' small' : ''}`} ref={el} onClick={near} style={`height:${H}px;--px:${px}px;--gut:${gutter}px;padding:0 ${end}px 0 ${lead}px`}>
       <div class="hlabels" style={`left:${inset}px;color:${dayInk(days[0])}`} aria-hidden="true">
         {Array.from({ length: h1 - h0 + 1 }, (_, i) => (
           <span key={i} style={`top:${i * px}px`}>{i && i < h1 - h0 ? n.hour(h0 + i) : ''}</span>
