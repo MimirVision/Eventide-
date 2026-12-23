@@ -25,15 +25,18 @@ const going = new WeakSet<HTMLElement>();
  * and everything stays in step.
  */
 const frames = (el: Element): Element[] => [el, el.firstElementChild!, el.firstElementChild!.firstElementChild!];
-/** Water spreads before it rises, and sinks before it draws together: the sides, which have no waves, are out of sight most of the time. */
-const move = (el: Element, from: Point[], goal: Point[], back: boolean) =>
-  Promise.all(
-    frames(el).map((x, i) => {
-      const [a, b] = [from[i], goal[i]];
-      const k = back ? 0.3 : 0.7;
-      return run(x, [to(a), { ...to([(back ? a : b)[0], a[1] + (b[1] - a[1]) * k]), offset: k }, to(b)], back ? DOWN : UP, EASE.glide, 0, back);
-    }),
-  );
+/**
+ * Water spreads before it rises, and sinks before it draws together: the sides, which have no waves, are out of sight most of the
+ * time, and the lower edge has left before the layers below come up. This is where the frames are in between.
+ */
+function between(from: Point[], goal: Point[], back: boolean): Point[] {
+  const now = back ? from : goal;
+  const [a, c]: Point[] = [[now[0][0], from[0][1] + (goal[0][1] - from[0][1]) * turn(back)], now[2]];
+  return [a, [-a[0] - c[0], -a[1] - c[1]], c];
+}
+const turn = (back: boolean) => (back ? 0.3 : 0.7);
+const move = (el: Element, from: Point[], mid: Point[], goal: Point[], back: boolean) =>
+  Promise.all(frames(el).map((x, i) => run(x, [to(from[i]), { ...to(mid[i]), offset: turn(back) }, to(goal[i])], back ? DOWN : UP, EASE.glide, 0, back)));
 
 /** A wave along the upper edge of the water or, upside down, along the lower one. It is the one of the place itself where that has one from side to side. */
 function wave(room: HTMLElement, day: Day, own: SVGSVGElement | null, down: boolean): HTMLElement {
@@ -50,7 +53,9 @@ function wave(room: HTMLElement, day: Day, own: SVGSVGElement | null, down: bool
     same.style.animation = 'none';
     inner.append(same);
   } else inner.innerHTML = `<svg class="crest" width="${n * PERIOD}" height="${WAVE + 2}" style="top:${-WAVE}px"><path d="${crest(WAVE, day, n)}"/></svg>`;
-  room.before(out); // below it, and so below the next day as well, should one be opened meanwhile
+  // The upper one lies below the page, and so below the next day as well, should one be opened meanwhile. The lower one is part of it: they fade as one.
+  if (down) room.append(out);
+  else room.before(out);
   return out;
 }
 
@@ -68,21 +73,21 @@ function flood(room: HTMLElement, day: Day, box: DOMRect, r: DOMRect, place: Ele
   const shut: Point[] = [[left, top], [-left - right, -top - bottom], [right, bottom]];
   const full: Point[] = [[0, 0], [0, 0], [0, 0]];
   const [from, goal] = back ? [frames(room).map(at), shut] : [shut, full];
+  const mid = between(from, goal, back);
   frames(room).forEach(halt);
   waves.get(room)?.forEach((e) => e.remove());
   const edges: HTMLElement[] = [];
   const edge = (down: boolean) => {
-    const line = (p: Point[]): Point[] => [[p[0][0], down ? box.height - p[2][1] : p[0][1]], [p[1][0], 0], [p[2][0], 0]];
+    const line = (p: Point[]): Point[] => [down ? [0, box.height + p[1][1]] : p[0], [p[1][0], 0], [p[2][0], 0]];
     const e = wave(room, day, own, down);
     edges.push(e);
     if (!back && !down) void run(e.querySelector('path'), [{ transform: 'none' }, { transform: 'scaleY(1.9)', offset: 0.3 }, { transform: 'scaleY(1.2)' }], UP, 'ease-out');
-    if (back && down) void run(e, FADE, DOWN, 'linear', 0, true);
-    return move(e, line(from), line(goal), back);
+    return move(e, line(from), line(mid), line(goal), back);
   };
   if (top) void edge(false);
   if (bottom) void edge(true);
   waves.set(room, edges);
-  return move(room, from, goal, back).then(() => edges.forEach((e) => e.remove()));
+  return move(room, from, mid, goal, back).then(() => edges.forEach((e) => e.remove()));
 }
 
 /** The layers below the first one come up out of the depth after it, or go back down there. Until then it is all the water of the day itself. */
@@ -94,8 +99,8 @@ function deeper(room: HTMLElement, box: DOMRect, back: boolean): void {
   if (far <= 0) return;
   first.style.setProperty('--floor', `${Math.ceil(box.bottom - first.getBoundingClientRect().bottom)}px`);
   room.classList.add('moving');
-  if (back) rest.forEach((x) => void leave(x, to([0, far]), DOWN, EASE.glide));
-  else void Promise.all(rest.map((x) => run(x, [to([0, far]), to([0, 0])], UP, EASE.glide, 50))).then(() => going.has(room) || room.classList.remove('moving'));
+  if (back) rest.forEach((x) => void leave(x, to([0, far]), DOWN / 2, EASE.glide)); // gone before the lower edge comes up
+  else void Promise.all(rest.map((x) => run(x, [to([0, far]), to([0, 0])], UP, EASE.glide, 90))).then(() => going.has(room) || room.classList.remove('moving'));
 }
 
 /** The large date laid over a small one: the same middle, the same size. */

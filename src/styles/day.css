@@ -5,6 +5,7 @@
 /* While a day opens or closes: the wave along the edge of the water, and what was written where it came from. */
 .edge, .edge div { position: absolute; left: 0; top: 0; width: 100%; height: 0; overflow-x: clip; pointer-events: none; will-change: transform; }
 .edge { z-index: 20; }
+.dayroom > .edge { z-index: -1; }
 .echo { position: absolute; inset: 0; overflow: clip; container: days / inline-size; pointer-events: none; }
 .dscroll { --stick: calc(var(--st) + 66px); position: absolute; inset: 0; overflow: hidden auto; scrollbar-width: none; overscroll-behavior-y: contain; }
 .dscroll::-webkit-scrollbar { display: none; }
