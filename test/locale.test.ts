@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { detectLocale, homeAfter } from '../src/core/locale.ts';
+import { toDay } from '../src/core/cal.ts';
+import { detectLocale, distant, homeAfter, Names } from '../src/core/locale.ts';
 
 const DAY = 86_400_000;
 
@@ -39,5 +40,25 @@ describe('habits', () => {
     expect([no.region, no.weekStart, no.h12, no.fahrenheit, no.dayFirst]).toEqual(['NO', 0, false, false, true]);
     const us = detectLocale('en-US', 'America/New_York');
     expect([us.region, us.weekStart, us.h12, us.fahrenheit, us.dayFirst]).toEqual(['US', 6, true, true, false]);
+  });
+});
+
+describe('a date', () => {
+  const today = toDay(2026, 12, 22);
+  const n = new Names('en-GB', false);
+  it('that comes next needs no year', () => {
+    expect(n.date(toDay(2026, 12, 29), today)).toBe('Tue 29 Dec');
+    expect(n.date(toDay(2027, 3, 28), today, 'long')).toBe('Sunday 28 Mar');
+    expect(n.date(toDay(2026, 10, 1), today)).toBe('Thu 1 Oct');
+  });
+  it('has one where another year could be meant', () => {
+    expect(n.date(toDay(2027, 12, 21), today)).toBe('Tue, 21 Dec 2027');
+    expect(n.date(toDay(2025, 12, 24), today)).toBe('Wed, 24 Dec 2025');
+    // In December the tenth of January is the next one, unless it says otherwise.
+    expect(distant(toDay(2026, 1, 10), today)).toBe(true);
+    expect(distant(toDay(2027, 1, 10), today)).toBe(false);
+    // And just after New Year the end of December is the one that was.
+    expect(distant(toDay(2026, 12, 29), toDay(2026, 1, 3))).toBe(true);
+    expect(distant(toDay(2025, 12, 29), toDay(2026, 1, 3))).toBe(false);
   });
 });

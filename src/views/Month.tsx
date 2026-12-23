@@ -7,7 +7,6 @@ import { smooth } from '../core/waves.ts';
 import type { Occ } from '../core/types.ts';
 import { showTemp } from '../core/weather.ts';
 import { At, Chip, Seg } from '../ui/bits.tsx';
-import { Crest } from '../ui/Crest.tsx';
 import { away } from '../ui/Dock.tsx';
 import { HeadActions, Title, Turn } from '../ui/Head.tsx';
 import { oneLine } from '../ui/fit.ts';
@@ -19,6 +18,7 @@ import { clamp, low } from '../ui/motion.ts';
 import { onPinch } from '../ui/pinch.ts';
 import { onHold } from '../ui/press.ts';
 import { Swell } from '../ui/swell.ts';
+import { Tide } from '../ui/Tide.tsx';
 import { toHex } from '../core/color.ts';
 import { canEdit, dayBg, dayInk, fahrenheit, focus, forecast, landing, names, openDay, openedDay, push, set, settings, show, store, tintChrome, today, view, weekStart } from '../state.ts';
 import { eventMenu } from './actions.ts';
@@ -451,38 +451,39 @@ function Panel({ d }: { d: Day }) {
   useEffect(() => holdEvents(el.current!, { empty: (day) => push({ kind: 'quick', day }) }), []);
   const { show, more } = firstLines(rows, max, isToday);
   return (
-    <section class="panel" data-day={d} ref={(x) => { el.current = x; ref.current = x; }} style={`--bg:${dayBg(d)};--ink:${dayInk(d)}`} onClick={(e) => {
+    <section class="panel" data-day={d} ref={(x) => { el.current = x; ref.current = x; }} onClick={(e) => {
       const node = (e.target as Element).closest<HTMLElement>('[data-occ]');
       const occ = node && store.occurrence(node.dataset.occ!, d);
       if (occ) push({ kind: 'event', occ });
       else if (!openedDay.value) openDay(d, el.current);
     }}>
-      <Crest h={13} seed={d % 9} width={size.w || 390} class="lap" />
-      <header>
-        <button aria-label={`Open ${n.full(d)}`}>
-          <b>{isToday ? 'Today' : n.weekday(d)}</b>
-          <span>{isToday ? n.dayMonth(d) : `${n.dayMonth(d, 'short')} · ${relativeDay(d, t).toLowerCase()}`}</span>
-        </button>
-        {wx && (
-          <em>
-            <WxIcon sky={wx.sky} size={19} />
-            {showTemp(wx.hi, fahrenheit.value)}
-          </em>
-        )}
-      </header>
-      <ul>
-        {show.map((r, i) => (
-          <li key={r.key} class={`ln ${r.kind}${r.done ? ' done' : ''}${r.occ && carried.value === r.occ.id ? ' lifted' : ''}`} data-occ={r.occ?.id}>
-            <At t={r.time} />
-            {r.occ ? <s class="dot" style={`--c:${colorOf(r.occ)}`} /> : <s />}
-            <button class="name">
-              <span>{r.text}</span>
-              {more > 0 && i === show.length - 1 && <em>+{more}</em>}
-            </button>
-          </li>
-        ))}
-        {!rows.length && <li class="ln rest"><span class="none">Nothing planned</span></li>}
-      </ul>
+      <Tide bg={dayBg(d)} ink={dayInk(d)} seed={4} width={size.w || 390}>
+        <header>
+          <button aria-label={`Open ${n.full(d)}`}>
+            <b>{isToday ? 'Today' : n.weekday(d)}</b>
+            <span>{isToday ? n.dayMonth(d) : `${n.dayMonth(d, 'short')} · ${relativeDay(d, t).toLowerCase()}`}</span>
+          </button>
+          {wx && (
+            <em>
+              <WxIcon sky={wx.sky} size={19} />
+              {showTemp(wx.hi, fahrenheit.value)}
+            </em>
+          )}
+        </header>
+        <ul>
+          {show.map((r, i) => (
+            <li key={r.key} class={`ln ${r.kind}${r.done ? ' done' : ''}${r.occ && carried.value === r.occ.id ? ' lifted' : ''}`} data-occ={r.occ?.id}>
+              <At t={r.time} />
+              {r.occ ? <s class="dot" style={`--c:${colorOf(r.occ)}`} /> : <s />}
+              <button class="name">
+                <span>{r.text}</span>
+                {more > 0 && i === show.length - 1 && <em>+{more}</em>}
+              </button>
+            </li>
+          ))}
+          {!rows.length && <li class="ln rest"><span class="none">Nothing planned</span></li>}
+        </ul>
+      </Tide>
     </section>
   );
 }

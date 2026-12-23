@@ -86,7 +86,7 @@
 @keyframes snow { 25% { transform: translate3d(12px, 72px, 0); } 50% { transform: translate3d(-4px, 145px, 0); } 75% { transform: translate3d(10px, 218px, 0); } to { transform: translate3d(0, 290px, 0); } }
 
 /* ---- the row at the top of every view ---- */
-.thead, .head { position: absolute; top: 0; left: 0; right: 0; height: calc(var(--st) + 54px); padding: var(--st) 8px 0 20px; display: flex; align-items: center; justify-content: space-between; color: var(--ink); z-index: 5; pointer-events: none; transition: color .25s; }
+.thead, .head { position: absolute; top: 0; left: 0; right: 0; height: calc(var(--st) + 54px); padding: var(--st) 8px 0 20px; display: flex; align-items: center; justify-content: space-between; color: var(--ink); z-index: 5; pointer-events: none; transition: color .12s; }
 .thead > *, .head > * { pointer-events: auto; }
 /* In the sky it has the colours of the sky behind it. */
 .thead-bg { position: absolute; inset: 0; background: linear-gradient(var(--bg0, transparent), transparent) var(--bg); opacity: 0; transition: opacity .2s, background-color .25s; pointer-events: none !important; }

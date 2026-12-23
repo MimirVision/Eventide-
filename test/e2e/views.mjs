@@ -485,7 +485,8 @@ part('the month by hand', async ({ page, f, check }) => {
   await page.evaluate(() => {
     window.read = [];
     new MutationObserver(() => {
-      const t = document.querySelector('.panel header').textContent.match(/\d+/)[0];
+      // While one washes over the other there are two; the one on top is meant.
+      const t = [...document.querySelectorAll('.panel header')].at(-1).textContent.match(/\d+/)[0];
       if (window.read.at(-1) !== t) window.read.push(t);
     }).observe(document.querySelector('.panel'), { subtree: true, childList: true, characterData: true });
   });
@@ -797,6 +798,14 @@ part('keys', async ({ page, check }) => {
   await page.keyboard.press('w');
   await sleep(1300);
   check('views do not spring back', (await at()) === 'Week', await at());
+  // Called back before it has even set off.
+  await page.evaluate(() => {
+    const press = (key) => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+    press('m');
+    setTimeout(() => press('w'), 30);
+  });
+  await sleep(1300);
+  check('not even on a trip that has hardly begun', (await at()) === 'Week' && (await page.locator('.pager').evaluate((e) => !e.children[3].inert && Math.abs(e.scrollLeft - 3 * e.clientWidth) < 2)), await at());
   await page.keyboard.press('d');
   check('d: day', await until(async () => (await page.locator('.dayroom').count()) === 1));
   await page.keyboard.press('Escape');
@@ -989,6 +998,40 @@ part('changing your mind', async ({ page, check }) => {
   check('and closes', await until(async () => !(await left())), await left());
 });
 
+part('another colour', async ({ page, check }) => {
+  const lines = () => page.evaluate(() => [...document.querySelectorAll('.panel .water')].map((w) => `${w.inert ? 'old' : 'new'} ${w.querySelector('header b').textContent}`).join(', '));
+  const tap = async (d) => {
+    const r = await page.locator(`.month .page:not([inert]) [data-day="${d}"]`).boundingBox();
+    await page.touchscreen.tap(r.x + r.width / 2, r.y + 22);
+  };
+  await page.locator('.dock button').nth(1).click();
+  await sleep(900);
+  await tap(20812);
+  check('in the month another day washes over the one before', (await lines()) === 'old Today, new Friday', await lines());
+  check('and is alone when the wave has passed', await until(async () => (await lines()) === 'new Friday'), await lines());
+  for (const d of [20807, 20815, 20812, 20810, 20811]) {
+    await tap(d);
+    await sleep(30);
+  }
+  check('the last of many stays', await until(async () => (await lines()) === 'new Thursday'), await lines());
+  await page.keyboard.press('n');
+  await page.getByLabel('Describe it').waitFor();
+  await sleep(700);
+  const ink = () => page.evaluate(() => { const q = document.querySelector('.quick'); return `${getComputedStyle(q).color} on ${q.querySelectorAll('.water').length}${q.hasAttribute('data-wash') ? ', turning' : ''}`; });
+  await page.getByLabel('Describe it').fill('Tea today');
+  check('quick entry has the colour of its day', await until(async () => (await ink()) !== 'rgb(255, 255, 255) on 1'), await ink());
+  await page.getByLabel('Describe it').fill('Tea sunday');
+  check('and turns with the words', await until(async () => (await ink()) === 'rgb(255, 255, 255) on 1'), await ink());
+  await page.keyboard.press('Escape');
+  await until(async () => !(await page.locator('.layer').count()));
+  // Decoration runs over the edges. Something the browser can scroll must not grow wider by it: once pushed aside it would stay there.
+  const loose = () => page.evaluate(() => [...document.querySelectorAll('*')].filter((e) => getComputedStyle(e).overflowX === 'hidden' && /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollWidth > e.clientWidth + 1).map((e) => e.className).join(', '));
+  check('no view can be pushed sideways', !(await loose()), await loose());
+  await page.keyboard.press('d');
+  await page.locator('.dayroom').waitFor();
+  check('nor can a day', !(await loose()), await loose());
+});
+
 part('less motion', async ({ page, f, check }) => {
   // Fades are fine; things that slide, grow or unroll are not.
   const moving = () => page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running' && a.effect.getKeyframes().some((k) => 'transform' in k || 'translate' in k || 'scale' in k || 'clipPath' in k)).map((a) => `${a.animationName ?? a.transitionProperty ?? ''} ${a.effect.target.className?.baseVal ?? a.effect.target.className}`).join(', '));
@@ -1036,7 +1079,7 @@ const farAndBack = async ({ page, check }) => {
 };
 part('left open overnight', async ({ page, check }) => {
   const hours = (n) => page.clock.fastForward(n * 3_600_000).then(() => sleep(1100));
-  const panel = () => page.locator('.panel header').innerText().then((t) => t.replace(/\s+/g, ' '));
+  const panel = () => page.locator('.panel header').last().innerText().then((t) => t.replace(/\s+/g, ' '));
   const level = (sel) => page.evaluate((sel) => Math.abs(document.querySelector(`${sel} .page:not([inert])`).getBoundingClientRect().left - document.querySelector(`${sel} .pages`).getBoundingClientRect().left) < 2 && Math.abs(document.querySelector(`${sel} .page:not([inert])`).getBoundingClientRect().top - document.querySelector(`${sel} .pages`).getBoundingClientRect().top) < 2, sel);
   await page.keyboard.press('m');
   await sleep(900);

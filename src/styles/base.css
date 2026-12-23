@@ -79,10 +79,11 @@ h1, h2, h3 { font-family: var(--head-font), 'Familjen', sans-serif; font-weight:
 
 @media (hover: hover) { .round:hover { background: color-mix(in srgb, currentColor 10%, transparent); } }
 
-/* A new theme arrives in one piece (see dissolve). */
+/* A new theme arrives in one piece (see dissolve), drawn over the old one. Were both to fade, as they do by default, one could run ahead of the other: a flash. */
 [data-swap], [data-swap] *, [data-swap] *::before, [data-swap] *::after { transition: none !important; }
 ::view-transition { pointer-events: none; }
-::view-transition-old(root), ::view-transition-new(root) { animation-duration: .5s; }
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+::view-transition-new(root) { animation: fade .5s both; }
 
 /* Less motion (the phone's setting, or the app's own): colours may still fade, nothing slides, bobs or falls. */
 :root[data-calm] { transition: none; }

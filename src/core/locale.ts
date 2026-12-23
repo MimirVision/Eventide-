@@ -159,7 +159,7 @@ export function span(min: number): string {
 }
 
 /** "28 March" is the one that comes next, or was not long ago. Any other needs its year. */
-export const distant = (d: Day, today: Day): boolean => (d < today - 180 || d > today + 330) && fromDay(d).y !== fromDay(today).y;
+export const distant = (d: Day, today: Day): boolean => d < today - 180 || d > today + 330;
 
 export function relativeDay(d: Day, today: Day): string {
   const n = d - today;

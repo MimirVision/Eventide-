@@ -2,11 +2,11 @@
 import type { ComponentChild, ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { gone, pop } from '../state.ts';
-import { Crest } from './Crest.tsx';
 import { Icon } from './Icon.tsx';
 import { useBack } from './keyboard.ts';
 import { calm, drop, EASE, leave, run, wide } from './motion.ts';
 import { onPull } from './pull.ts';
+import { Tide } from './Tide.tsx';
 import { surface } from './tone.ts';
 
 export interface SheetProps {
@@ -70,7 +70,7 @@ export function Sheet({ n, leaving, title, side, children, footer, tall, tone, l
     <div class={`layer${tall ? ' tall' : ''} ${cls}`}>
       <div class="veil" ref={veil} onClick={close} />
       <div class="sheet" ref={panel} role="dialog" aria-modal="true" aria-label={label ?? title} tabIndex={-1} style={tone ? surface(tone.bg, tone.ink) : undefined}>
-        <Crest h={13} seed={n % 7} width={820} class="lap" foam />
+        <Tide bg={tone?.bg ?? 'var(--paper)'} seed={n % 7} width={820} foam />
         {title !== undefined && (
           <header class="sheet-head">
             <h2>{title}</h2>

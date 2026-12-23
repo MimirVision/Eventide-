@@ -115,7 +115,8 @@ function flight(num: Element, small: Numeral): Keyframe {
 /** What was written there, fading while the water rises over it. */
 function echo(room: HTMLElement, place: Element, box: DOMRect, r: DOMRect): void {
   const old = place.cloneNode(true) as HTMLElement;
-  old.querySelectorAll('.sways, .crest, .clip').forEach((x) => x.remove());
+  old.querySelectorAll('[inert], .sways, .crest, .clip').forEach((x) => x.remove());
+  old.querySelectorAll<HTMLElement>('.water').forEach((x) => (x.style.background = 'none'));
   old.querySelectorAll<HTMLElement>('[data-num]').forEach((x) => (x.style.visibility = 'hidden'));
   old.style.cssText += `;position:absolute;left:${r.left - box.left}px;top:${r.top - box.top}px;right:auto;bottom:auto;width:${r.width}px;height:${r.height}px;margin:0;background:none;transition:none`;
   const frame = document.createElement('div');

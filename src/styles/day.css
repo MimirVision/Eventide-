@@ -9,7 +9,7 @@
 .echo { position: absolute; inset: 0; overflow: clip; container: days / inline-size; pointer-events: none; }
 .dscroll { --stick: calc(var(--st) + 66px); position: absolute; inset: 0; overflow: hidden auto; scrollbar-width: none; overscroll-behavior-y: contain; }
 .dscroll::-webkit-scrollbar { display: none; }
-.mod { position: relative; background: var(--bg); color: var(--ink); }
+.mod { position: relative; overflow-x: clip; background: var(--bg); color: var(--ink); }
 .mod .crest { animation: lap 11s ease-in-out infinite alternate; }
 .mod .inner { padding: 18px 20px 30px; }
 .mod .inner.m-schedule { padding-top: 10px; }
@@ -20,7 +20,7 @@
 .zoom { display: flex; margin: -4px 0; }
 .zoom .round { width: 40px; }
 
-.dbar { position: absolute; left: 0; right: 0; top: 0; padding: var(--st) 12px 0 6px; height: calc(var(--st) + 58px); display: flex; align-items: center; color: var(--ink); background: transparent; transition: color .25s; z-index: 5; }
+.dbar { position: absolute; left: 0; right: 0; top: 0; padding: var(--st) 12px 0 6px; height: calc(var(--st) + 58px); display: flex; align-items: center; color: var(--ink); background: transparent; transition: color .12s; z-index: 5; }
 .dbar::before { content: ''; position: absolute; inset: 0 0 -1px; background: var(--bg); opacity: 0; transition: opacity .2s, background-color .25s; }
 .dbar.solid::before { opacity: 1; }
 .dbar::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 16px; background: var(--bg); -webkit-mask: linear-gradient(#000, transparent); mask: linear-gradient(#000, transparent); opacity: 0; transition: opacity .2s, background-color .25s; pointer-events: none; }

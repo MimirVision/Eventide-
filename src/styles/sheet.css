@@ -4,20 +4,27 @@
 .typing .layer { top: var(--vvt, 0px); bottom: auto; height: var(--vvh, 100%); }
 .veil { position: absolute; inset: -100vh 0; background: rgb(4 14 22 / .36); }
 .veil.off { opacity: 0; transition: opacity .25s; }
-.sheet { --bg: var(--paper); --ink: var(--paper-ink); position: absolute; left: 0; right: 0; bottom: 0; max-height: calc(100% - var(--st) - 34px); display: flex; flex-direction: column; background: var(--bg); color: var(--ink); outline: none; will-change: transform; transition: background-color .45s, color .3s; }
+.sheet { --bg: var(--paper); --ink: var(--paper-ink); position: absolute; left: 0; right: 0; bottom: 0; max-height: calc(100% - var(--st) - 34px); display: flex; flex-direction: column; color: var(--ink); outline: none; will-change: transform; transition: color .3s; }
 .layer.tall .sheet { height: calc(100% - var(--st) - 34px); }
 .typing .layer .sheet { max-height: calc(100% - 34px); }
 .typing .layer.tall .sheet { height: calc(100% - var(--st) - 34px); }
-/* More water below, so a spring that overshoots never shows a gap. One pixel of it lies under the edge: between two pixels there would be a line of light. */
-.sheet::after { content: ''; position: absolute; left: 0; right: 0; top: calc(100% - 1px); height: 60px; background: var(--bg); transition: background-color .45s; }
-.sheet > .crest { transition: fill .45s; animation: lap 10s ease-in-out infinite alternate; }
+/* What a surface is made of (ui/Tide). There is more of it than is seen, so a spring that overshoots never shows a gap. */
+.tide { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.water { position: absolute; inset: 0 0 -60px; background: var(--bg); transition: background-color .45s; }
+.tide .crest { transition: fill .45s; animation: lap 10s ease-in-out infinite alternate; animation-delay: var(--lap); }
+.tide.down .water { inset: -60px 0 0; }
+.tide.down .crest { top: auto !important; bottom: -13px; transform: scaleY(-1); animation: none; }
+.cut { position: absolute; inset: 0; overflow: clip; }
+/* Words that float on it turn as the wave passes: soon at the top of what hangs from above, later in what stands below. */
+:is(.sheet, .quick)[data-wash], [data-wash] :is(.chip, .primary, .toggle, .box) { transition: color .05s linear var(--turn, .08s), background-color .05s linear var(--turn, .08s); }
+.quick { --turn: .02s; }
 .crest .foam { fill: none; stroke: light-dark(transparent, rgb(255 255 255 / .3)); stroke-width: 1.300; transform-box: view-box; }
 .sheet-head { position: relative; z-index: 1; display: flex; align-items: center; gap: 4px; padding: 10px 10px 4px 22px; min-height: 58px; }
 .sheet-head h2 { flex: 1; font-size: calc(27px * var(--head-size)); min-width: 0; }
 .sheet-body { flex: 1 1 auto; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; padding: 14px 22px calc(var(--sb) + 26px); margin-top: -10px; -webkit-overflow-scrolling: touch; --soft: linear-gradient(transparent, #000 14px); -webkit-mask: var(--soft); mask: var(--soft); }
 /* The first and last few points are empty at rest, so only what is scrolled past them fades. */
 .sheet:has(.sheet-foot) .sheet-body { padding-bottom: 16px; --soft: linear-gradient(transparent, #000 14px, #000 calc(100% - 14px), transparent); }
-.crest + .sheet-body { margin-top: 0; padding-top: 4px; }
+.tide + .sheet-body { margin-top: 0; padding-top: 4px; }
 .sheet-foot { padding: 8px 18px calc(max(var(--sb), 10px) + 6px); }
 .typing .sheet-foot { padding-bottom: 8px; }
 .sheet h3 { font-size: 15.500px; font-family: 'Familjen'; font-weight: 620; letter-spacing: 0; line-height: 20px; padding: 20px 0 8px; }
@@ -65,10 +72,8 @@
 .acts button:active { background: color-mix(in srgb, currentColor 12%, transparent); }
 
 /* Quick add: hangs from the top so the keyboard never hides it */
-.quick { --bg: var(--paper); --ink: var(--paper-ink); position: absolute; left: 0; right: 0; top: 0; background: var(--bg); color: var(--ink); padding: calc(var(--st) + 16px) 20px 12px; transition: background-color .5s, color .3s; will-change: transform; z-index: 1; }
+.quick { --bg: var(--paper); --ink: var(--paper-ink); position: absolute; left: 0; right: 0; top: 0; color: var(--ink); padding: calc(var(--st) + 16px) 20px 12px; transition: color .3s; will-change: transform; z-index: 1; }
 .typing .quicklayer .quick { padding-top: calc(max(0px, var(--st) - var(--vvt, 0px)) + 16px); }
-.quick::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 60px; background: var(--bg); transition: background-color .5s; }
-.quick .crest.under { top: auto !important; bottom: -13px; transform: scaleY(-1); transition: fill .5s; }
 .qtext { position: relative; font: var(--head-weight) calc(28px * var(--head-size)) / 1.26 var(--head-font), 'Familjen'; letter-spacing: -.022em; }
 .qtext textarea, .mirror { display: block; width: 100%; padding: 4px 2px; border: 0; background: none; resize: none; font: inherit; letter-spacing: inherit; overflow: hidden auto; white-space: pre-wrap; overflow-wrap: break-word; scrollbar-width: none; }
 .qtext textarea { position: relative; outline: none; caret-color: currentColor; min-height: 42px; }
@@ -313,9 +318,8 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bord
 }
 
 @media (min-width: 780px) and (min-height: 560px) {
-  .sheet { left: 50%; right: auto; width: 468px; margin-left: -234px; bottom: auto; top: 50%; translate: 0 -50%; max-height: min(760px, calc(100% - 48px)); border-radius: 30px; box-shadow: 0 30px 90px rgb(0 0 0 / .4); overflow: hidden; }
+  .sheet { left: 50%; right: auto; width: 468px; margin-left: -234px; bottom: auto; top: 50%; translate: 0 -50%; max-height: min(760px, calc(100% - 48px)); border-radius: 30px; box-shadow: 0 30px 90px rgb(0 0 0 / .4); overflow: clip; }
   .layer.tall .sheet { height: min(760px, calc(100% - 48px)); }
-  .sheet > .crest, .sheet::after { display: none; }
   .sheet, .quick { outline: 1px solid light-dark(transparent, rgb(255 255 255 / .16)); outline-offset: -1px; }
   /* A mouse cannot push these sideways. */
   .tcards { display: grid; grid-template-columns: repeat(4, 88px); justify-content: space-between; gap: 14px 0; margin: 0; padding: 6px 0; overflow: visible; }
@@ -323,6 +327,6 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bord
   .sheet-body { padding-bottom: 26px; }
   .sheet-foot { padding-bottom: 16px; }
   .quick { left: 50%; right: auto; width: 540px; margin-left: -270px; top: 72px; padding: 20px 24px 16px; border-radius: 30px; box-shadow: 0 30px 90px rgb(0 0 0 / .4); }
-  .quick::before, .quick .crest.under { display: none; }
+  .quick .tide { overflow: clip; border-radius: inherit; }
   .layer.themes .sheet { left: auto; right: 24px; margin: 0; height: min(700px, calc(100% - 48px)); }
 }

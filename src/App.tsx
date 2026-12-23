@@ -48,8 +48,10 @@ function Slim() {
     const el = ref.current!;
     const x = VIEWS.indexOf(v) * el.clientWidth;
     rest.stop();
-    if (Math.abs(el.scrollLeft - x) > 2) {
-      going.current = first.current || calm.value ? null : v;
+    const there = Math.abs(el.scrollLeft - x) <= 2;
+    // Called back before it has set off, it stands where it should, and yet has to be stopped.
+    if (!there || going.current) {
+      going.current = there || first.current || calm.value ? null : v;
       snap(!going.current);
       el.scrollTo({ left: x, behavior: going.current ? 'smooth' : 'auto' });
     }

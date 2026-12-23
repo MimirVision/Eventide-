@@ -10,11 +10,11 @@ import { asTodo, plainTitle } from '../core/store.ts';
 import { habitFor, offers, suggest, usualHour, type Habit } from '../core/suggest.ts';
 import type { Draft } from '../core/types.ts';
 import { Field } from '../ui/bits.tsx';
-import { Crest } from '../ui/Crest.tsx';
 import { Icon, type IconName } from '../ui/Icon.tsx';
 import { draft } from '../ui/hot.ts';
 import { useBack } from '../ui/keyboard.ts';
 import { calm, EASE, leave, run, wide } from '../ui/motion.ts';
+import { Tide } from '../ui/Tide.tsx';
 import { surface } from '../ui/tone.ts';
 import { addDraft, blankDraft, defaultCalendar, gone, holidayCountry, locale, names, now, nowMin, pop, push, say, store, today, writable, zone } from '../state.ts';
 import { alarmText, ruleText } from './actions.ts';
@@ -168,6 +168,7 @@ export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: a
   const shown = useRef<ComponentChild>(null);
   if (!leaving || !shown.current) shown.current = (
     <form class="quick" ref={panel} aria-label="Add something" style={surface(tone.bg, tone.ink)} onSubmit={(e) => { e.preventDefault(); save(); }}>
+      <Tide bg={tone.bg} seed={3} width={820} down foam />
       <div class="qtext">
         <div class="mirror" ref={mirror} aria-hidden="true">{marks}</div>
         <textarea
@@ -235,7 +236,6 @@ export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: a
         <button type="button" class="chip" onClick={() => { done.current = true; pop(id); push({ kind: 'edit', draft: text.trim() || todo || !d.allDay ? d : { ...blankDraft(on), calId: d.calId } }); }}>Details</button>
         <button class="primary small" disabled={!p.title.trim()}>Add</button>
       </div>
-      <Crest h={13} seed={3} width={820} class="under" foam />
     </form>
   );
   return (
