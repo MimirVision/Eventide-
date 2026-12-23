@@ -1,6 +1,7 @@
 /** An endless row (or column) of pages on native scrolling, with only the near ones in the page. */
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { Crest } from './Crest.tsx';
 import { useFrame, useRest, useSize } from './hooks.ts';
 import { calm, clamp } from './motion.ts';
 
@@ -18,8 +19,8 @@ interface Props {
   onNear?: (i: number) => void;
   /** Fires once movement has stopped. */
   onIndex: (i: number) => void;
-  /** Exact position while moving, for effects. */
-  onAt?: (at: number) => void;
+  /** So far, in pixels, the water a page ends in goes on behind the first wave of the next one, until that is about to settle under its own sky. */
+  deep?: number;
   children: (i: number, size: { w: number; h: number }) => ComponentChildren;
   class?: string;
   label?: string;
@@ -28,7 +29,7 @@ interface Props {
 /** How far the stops reach to either side. They are laid out anew when it stands halfway to their end. */
 const REACH = 40;
 
-export function Pager({ axis, index, min, max, keep, alone, onNear, onIndex, onAt, children, class: cls = '', label }: Props) {
+export function Pager({ axis, index, min, max, keep, alone, onNear, onIndex, deep, children, class: cls = '', label }: Props) {
   const [ref, size] = useSize<HTMLDivElement>();
   /** The page the ones in the document are around, and the only one awake. */
   const [near, setNear] = useState(index);
@@ -44,7 +45,16 @@ export function Pager({ axis, index, min, max, keep, alone, onNear, onIndex, onA
   const X = axis === 'x';
   const len = X ? size.w : size.h;
   const pos = () => (X ? ref.current!.scrollLeft : ref.current!.scrollTop);
-  const put = (page: number, smooth = false) => ref.current?.scrollTo({ [X ? 'left' : 'top']: (page - min) * len, behavior: smooth ? 'smooth' : 'instant' });
+  const put = (page: number, smooth = false) => {
+    ref.current?.scrollTo({ [X ? 'left' : 'top']: (page - min) * len, behavior: smooth ? 'smooth' : 'instant' });
+    if (!smooth) ebb(page);
+  };
+  /** Exactly where it stands. */
+  const spot = useRef(index);
+  const ebb = (p: number) => {
+    spot.current = p;
+    if (deep) for (const x of ref.current?.querySelectorAll<HTMLElement>('.tail') ?? []) x.style.setProperty('--k', clamp((1 + Number(x.dataset.i) - p) * 6, 0, 1).toFixed(3));
+  };
   /** Snapping is for fingers. When something is laid out during a trip of the app's own, Safari would turn back to the stop it came from. */
   const snap = (on: boolean) => void (ref.current!.style.scrollSnapType = on ? '' : 'none');
   /** Sets off for a page. What comes of it is looked at when it stands still; after two tries it goes there without a movement. */
@@ -77,7 +87,7 @@ export function Pager({ axis, index, min, max, keep, alone, onNear, onIndex, onA
   const read = useFrame(() => {
     if (!len || !ref.current) return;
     const p = pos() / len + min;
-    onAt?.(p);
+    ebb(p);
     const n = (at.current = Math.round(p));
     if (going.current === null && n !== near) {
       setNear(n);
@@ -186,6 +196,7 @@ export function Pager({ axis, index, min, max, keep, alone, onNear, onIndex, onA
   const side = alone ? 0 : 1;
   for (let i = Math.max(min, near - side); i <= Math.min(max, near + side); i++) pages.push(i);
   if (typeof keep === 'number' && !pages.includes(keep)) pages.push(keep);
+  useLayoutEffect(() => ebb(spot.current), [near, keep, len]);
   return (
     <div class={`pages ${X ? 'px' : 'py'} ${cls}`} ref={ref} onScroll={read} aria-label={label}>
       <div style={`${X ? 'width' : 'height'}:${(max - min + 1) * len}px;${X ? 'height' : 'width'}:100%;position:relative`}>
@@ -193,6 +204,11 @@ export function Pager({ axis, index, min, max, keep, alone, onNear, onIndex, onA
         {len > 0 &&
           pages.map((i) => (
             <div key={i} class="page" inert={i !== near} style={`${X ? 'left' : 'top'}:${(i - min) * len}px;width:${size.w}px;height:${size.h}px`}>
+              {deep && (
+                <div class="tail" data-i={i} style={`height:${deep}px`}>
+                  <Crest h={9} seed={i} width={size.w} class="under" />
+                </div>
+              )}
               {children(i, size)}
             </div>
           ))}

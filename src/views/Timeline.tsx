@@ -162,9 +162,9 @@ export function Timeline() {
     const s = live.current;
     const H = el.clientHeight;
     const y = el.scrollTop - PAST;
-    const over = H * 0.6;
-    const from = s.at(y - over) ?? t - 1;
-    const to = s.at(y + H + over) ?? t;
+    const more = H * 0.6;
+    const from = s.at(y - more) ?? t - 1;
+    const to = s.at(y + H + more) ?? t;
     setWin((w) => (w[0] === from && w[1] === to ? w : [from, to]));
 
     // The header takes the colour of whatever is passing underneath it.
@@ -180,13 +180,15 @@ export function Timeline() {
     const p = clamp(Math.abs(y + skyH) / 72, 0, 1);
     h.style.setProperty('--p', String(p));
     const shade = at === null ? toHex(skyAt((edge + skyH) / skyH)) : dayTone(at);
-    const ink = at === null ? toHex(sky.value.ink) : dayInk(at);
+    const over = at === null ? toHex(skyAt((y + skyH) / skyH)) : shade;
     h.style.setProperty('--bg', shade);
-    h.style.setProperty('--ink', ink);
-    h.classList.toggle('solid', p > 0.35);
+    h.style.setProperty('--bg0', at === null ? over : 'transparent');
+    h.style.setProperty('--ink', at === null ? toHex(sky.value.ink) : dayInk(at));
+    // At rest the first line is just below it. From there on it goes under it.
+    h.classList.toggle('solid', p > 0.06);
     // Just under the edge the next day's wave is what should be seen, not the colour of the last.
     h.classList.toggle('sharp', s.at(edge + 26) !== at);
-    if (view.peek() === 'timeline') tintChrome(p > 0.35 ? shade : toHex(sky.value.top));
+    if (view.peek() === 'timeline') tintChrome(over);
 
     // Waves slide with the scroll and stand up when it is fast.
     const n = performance.now();

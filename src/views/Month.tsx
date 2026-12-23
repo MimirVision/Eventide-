@@ -176,10 +176,7 @@ export function MonthView({ bare = false }: { bare?: boolean }) {
         ))}
       </div>
       <div class="month-pages" ref={wrap} onKeyDown={step}>
-        <Pager axis="y" index={index} min={base - RANGE} max={base + RANGE} keep={from === null ? null : monthIndex(from)} onNear={(i) => pick(dayInMonth(i, focus.peek()))} onIndex={() => undefined} onAt={(p) => {
-          at = p - base;
-          for (const x of wrap.current!.querySelectorAll<HTMLElement>('.tail')) x.style.setProperty('--at', at.toFixed(3));
-        }} label="Months">
+        <Pager axis="y" index={index} min={base - RANGE} max={base + RANGE} keep={from === null ? null : monthIndex(from)} onNear={(i) => pick(dayInMonth(i, focus.peek()))} onIndex={() => undefined} deep={60} label="Months">
           {(i, size) => <Sea key={i} index={i} rel={i - base} w={size.w} h={size.h} gut={gut} picked={picked} detail={detail} bare={bare} />}
         </Pager>
       </div>
@@ -189,8 +186,6 @@ export function MonthView({ bare = false }: { bare?: boolean }) {
 }
 
 const scrubbing = signal(false);
-/** Where the months are scrolled to, counted from this month. */
-let at = 0;
 
 /** The day nearest the finger. Neighbouring weeks ride at different heights, so a slide along one week stays in it until the finger clearly leaves. */
 function dayAt(root: HTMLElement, x: number, y: number): Day | null {
@@ -363,7 +358,7 @@ function Sea({ index, rel, w, h, gut, picked, detail, bare }: { index: number; r
 
   const tone = (r: number) => (weeks > 1 ? Math.round((r * 6) / (weeks - 1)) : 0);
   return (
-    <div class={`sea${tight ? ' tight' : ''}${roomy ? ' roomy' : ''}${squat ? ' squat' : ''}`} ref={root} style={`--i:${rel}`}>
+    <div class={`sea${tight ? ' tight' : ''}${roomy ? ' roomy' : ''}${squat ? ' squat' : ''}`} ref={root}>
       <svg width={w} height={h} aria-hidden="true">
         {Array.from({ length: weeks }, (_, r) => (
           <path key={r} class="water" style={`fill:var(--d${tone(r)})`} />
@@ -384,7 +379,6 @@ function Sea({ index, rel, w, h, gut, picked, detail, bare }: { index: number; r
           );
         })}
       </svg>
-      <span class="tail" style={`top:${h - 1}px;--at:${at.toFixed(3)}`} />
       {settings.value.weekNumbers &&
         Array.from({ length: weeks }, (_, r) => (
           <span key={r} class="wkno" data-i={r * 7} style={`color:var(--i${tone(r)})`} aria-hidden="true">

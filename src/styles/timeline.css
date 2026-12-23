@@ -88,10 +88,11 @@
 /* ---- the row at the top of every view ---- */
 .thead, .head { position: absolute; top: 0; left: 0; right: 0; height: calc(var(--st) + 54px); padding: var(--st) 8px 0 20px; display: flex; align-items: center; justify-content: space-between; color: var(--ink); z-index: 5; pointer-events: none; transition: color .25s; }
 .thead > *, .head > * { pointer-events: auto; }
-.thead-bg { position: absolute; inset: 0; background: var(--bg); opacity: 0; transition: opacity .2s, background-color .25s; pointer-events: none !important; }
+/* In the sky it has the colours of the sky behind it. */
+.thead-bg { position: absolute; inset: 0; background: linear-gradient(var(--bg0, transparent), transparent) var(--bg); opacity: 0; transition: opacity .2s, background-color .25s; pointer-events: none !important; }
 .thead-bg svg { position: absolute; left: 0; bottom: -8px; fill: var(--bg); transition: fill .25s; }
 /* Lines sink under the edge instead of being cut off by it. */
-.thead-bg::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 18px; background: inherit; -webkit-mask: linear-gradient(#000 25%, transparent); mask: linear-gradient(#000 25%, transparent); transition: opacity .15s, background-color .25s; }
+.thead-bg::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 18px; background: var(--bg); -webkit-mask: linear-gradient(#000 25%, transparent); mask: linear-gradient(#000 25%, transparent); transition: opacity .15s, background-color .25s; }
 .sharp .thead-bg::after { opacity: 0; }
 .thead.solid .thead-bg { opacity: 1; }
 .head-title { position: relative; display: flex; font-family: var(--head-font), 'Familjen'; font-weight: var(--head-weight); font-size: calc(min(41px, 15vw - 18px) * var(--head-size)); letter-spacing: var(--head-track); line-height: 1; height: 44px; min-width: 0; align-items: center; white-space: nowrap; transform-origin: 0 50%; }

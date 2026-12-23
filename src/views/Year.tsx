@@ -47,7 +47,7 @@ export function YearView() {
         {!low.value && <Seg small label="Year layout" value={mode} options={[['ridge', 'Swell'], ['dates', 'Dates']]} onChange={(v) => set({ year: v })} />}
       </div>
       <div class="year-pages">
-        <Pager axis="y" index={y} min={thisYear - 60} max={thisYear + 60} onNear={go} onIndex={() => undefined} label="Years">
+        <Pager axis="y" index={y} min={thisYear - 60} max={thisYear + 60} onNear={go} onIndex={() => undefined} deep={mode === 'ridge' ? 86 : undefined} label="Years">
           {(i, size) => (mode === 'ridge' ? <Ridges y={i} w={size.w} h={size.h} /> : <Dates y={i} />)}
         </Pager>
       </div>
@@ -89,7 +89,8 @@ function Ridges({ y, w, h }: { y: number; w: number; h: number }) {
     const pts: [number, number][] = [[-20, base], [x0 * 0.6, base - 2], ...c.map((_, d) => at(d)), [w + 20, base - 3]];
     const k = (i * 6) / 11;
     const f = Math.floor(k);
-    return { base, at, k, d: `${smooth(pts, 1)}V${h}H-20Z`, fill: k === f ? `var(--d${f})` : `color-mix(in oklch, var(--d${f}), var(--d${f + 1}) ${Math.round((k - f) * 100)}%)` };
+    // Twelve edges in one place would shine through as a line, so only the last one reaches the end.
+    return { base, at, k, d: `${smooth(pts, 1)}V${i < 11 ? h - 3 : h}H-20Z`, fill: k === f ? `var(--d${f})` : `color-mix(in oklch, var(--d${f}), var(--d${f + 1}) ${Math.round((k - f) * 100)}%)` };
   });
   const note = useMemo(() => words(y, months, one), [months, names.value]);
   return (
