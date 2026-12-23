@@ -4,7 +4,7 @@ import { calm, clamp, low, sideways, wide } from './ui/motion.ts';
 import { Add, Dock, dockAt, VIEWS } from './ui/Dock.tsx';
 import { Ghost, Menu, Toast } from './ui/Float.tsx';
 import { useFrame, useRest } from './ui/hooks.ts';
-import { focused, handTo } from './ui/keyboard.ts';
+import { composing, focused, handTo } from './ui/keyboard.ts';
 import { dayOnShow, focus, goTo, layers, menu, openedDay, pop, push, show, today, undoLast, view, type View } from './state.ts';
 import { covered, DayLayer } from './views/Day.tsx';
 import { Layers } from './views/Layers.tsx';
@@ -120,6 +120,7 @@ function Broad() {
 const typing = (e: KeyboardEvent) => (e.target as Element | null)?.matches?.('input, textarea, select, [contenteditable]');
 
 function keys(e: KeyboardEvent): void {
+  if (composing(e)) return;
   if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'z' && !typing(e) && !layers.value.some((l) => !l.leaving)) {
     e.preventDefault();
     menu.value = null;

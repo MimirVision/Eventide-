@@ -400,6 +400,8 @@ export function parseQuick(input: string, ctx: ParseContext): Parse {
       if (!day || (row && new Set(found.map(low)).size < found.length)) return s;
       return s.replace(one, (d) => String.fromCharCode(SURE + b.day.get(low(d))!).repeat(d.length));
     });
+  // "at 7…" trails off after the time, it is not part of it.
+  left = left.replace(/(?<=\d)(?:…|\.{2,})\s*$/, (s) => ' '.repeat(s.length));
   /** The input, with those days in it. */
   const seen = left;
   /** Where a day's own name was left in the title. */
@@ -1292,6 +1294,8 @@ export function parseQuick(input: string, ctx: ParseContext): Parse {
 
   const TRIM = /^[\s,;:·|–—-]+|[\s,;:·|–—-]+$/g;
   out.title = left
+    // A full stop after a day or a time ends the sentence, and phones make one of two spaces. "Kim Jr. at 7." keeps the other.
+    .replace(/(?<=\u0000\s*)\.\s*$/, '')
     .replace(/[\ue000\ue010-\ue016]/g, (_, i: number) => input[i])
     .replace(/\u0000+/g, ' ')
     .replace(/[([{][\s,;–-]*[)\]}]/g, ' ')

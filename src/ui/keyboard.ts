@@ -29,13 +29,15 @@ export function handTo(find: () => HTMLElement | null | undefined, tries = 40): 
   else if (tries) requestAnimationFrame(() => handTo(find, tries - 1));
 }
 
-/** Enter as an answer, and not the one that settles a word of Japanese or Chinese, which Safari only tells by its number. */
-export const entered = (e: KeyboardEvent): boolean => e.key === 'Enter' && !e.isComposing && e.keyCode !== 229;
+/** The keys that settle or drop a word of Japanese or Chinese are not meant for the app. Safari tells them by this number only. */
+export const composing = (e: KeyboardEvent): boolean => e.isComposing || e.keyCode === 229;
+/** Enter as an answer. */
+export const entered = (e: KeyboardEvent): boolean => e.key === 'Enter' && !composing(e);
 
 /** ↓ and ↑ go from the field of a sheet through the rows below it, and back. */
 export const through = (rows: string) => (e: KeyboardEvent): void => {
   const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-  if (!step || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  if (!step || composing(e) || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
   const at = e.target as HTMLElement;
   const sheet = at.closest('.sheet')!;
   const all = [sheet.querySelector('input')!, ...sheet.querySelectorAll<HTMLElement>(rows)];

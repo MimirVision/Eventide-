@@ -871,6 +871,19 @@ part('keys', async ({ page, check }) => {
 
 const COMPUTER = { viewport: { width: 1280, height: 800 }, hasTouch: false, isMobile: false };
 
+part('a word still being composed', async ({ page, check }) => {
+  await page.locator('.dock .add').click();
+  const field = page.getByLabel('Describe it');
+  await field.fill('夕食');
+  const press = (key, how) => field.evaluate((e, init) => void e.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })), { key, ...how });
+  // Safari says so only by the number.
+  for (const how of [{ isComposing: true }, { keyCode: 229 }]) for (const key of ['Enter', 'Escape']) await press(key, how);
+  await sleep(700);
+  check('Enter and Escape are for the word', (await field.inputValue().catch(() => 'gone')) === '夕食', await says(page));
+  await press('Enter', { keyCode: 13 });
+  check('and Enter after that is for the app', await until(async () => /夕食/.test(await says(page))), await says(page));
+});
+
 part('the keyboard alone', async ({ page, check }) => {
   const at = () =>
     page.evaluate(() => {
