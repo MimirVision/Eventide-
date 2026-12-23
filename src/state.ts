@@ -480,7 +480,7 @@ export function addDraft(d: Draft, text?: string): void {
   const { uid, ics } = createIcs(d);
   const n = names.value;
   const day = dayOf(d);
-  const when = day === today.value ? 'today' : day === today.value + 1 ? 'tomorrow' : n.day(day, { weekday: 'short', day: 'numeric', month: 'short' });
+  const when = day === today.value ? 'today' : day === today.value + 1 ? 'tomorrow' : n.date(day, today.value);
   commit([{ calId: d.calId, href: `${outbox.collection(d.calId)}${uid}.ics`, ics }], (text ?? `Added ${plainTitle(d.title)}, ${when}`) + unseen(d.calId), { day });
 }
 
@@ -489,7 +489,7 @@ const askScope = (verb: string, rhythm = false): Promise<Scope | null> =>
   layers.value.some((l) => l.kind === 'scope' && !l.leaving) ? Promise.resolve(null) : new Promise((pick) => push({ kind: 'scope', verb, rhythm, pick }));
 
 /** "Lunch with Kim moved to Friday 25 Dec" */
-const movedTo = (title: string, day: Day) => `${plainTitle(title)} moved to ${names.value.day(day, { weekday: 'long', day: 'numeric', month: 'short' })}`;
+const movedTo = (title: string, day: Day) => `${plainTitle(title)} moved to ${names.value.date(day, today.value, 'long')}`;
 
 /** One of a series that is still one: which of them is meant? Null when nobody says. How often it repeats cannot be said of one alone. */
 const scopeOf = async (o: Occ, verb: string, rhythm = false): Promise<Scope | null> => (store.current(o)?.repeats ? askScope(verb, rhythm) : 'all');

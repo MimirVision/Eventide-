@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { find, yearOf } from '../core/find.ts';
 import { many, relativeDay } from '../core/locale.ts';
 import { plainTitle } from '../core/store.ts';
@@ -7,11 +7,14 @@ import { often, suggestPlaces } from '../core/suggest.ts';
 import type { Occ } from '../core/types.ts';
 import { Chip } from '../ui/bits.tsx';
 import { Icon } from '../ui/Icon.tsx';
+import { byKeys, handTo, through } from '../ui/keyboard.ts';
+import { mouse } from '../ui/motion.ts';
 import { Sheet } from '../ui/Sheet.tsx';
 import { dayBg, dayInk, goTo, names, now, pop, push, settings, store, today, view } from '../state.ts';
 import { colorOf, whereOf } from './rows.ts';
 
 const PAGE = 30;
+const keys = through('.found li > button:first-child');
 
 export function Search({ n, leaving, text = '' }: { n: number; leaving?: boolean; text?: string }) {
   const [q, setQ] = useState(text);
@@ -20,7 +23,8 @@ export function Search({ n, leaving, text = '' }: { n: number; leaving?: boolean
   const v = store.version.value;
   const w = names.value;
   const t = today.value;
-  useEffect(() => {
+  // At once: the next letter may already be on its way.
+  useLayoutEffect(() => {
     if (!text) input.current?.focus({ preventScroll: true });
   }, []);
   useEffect(() => setMore({ ahead: PAGE, past: PAGE }), [q]);
@@ -35,6 +39,13 @@ export function Search({ n, leaving, text = '' }: { n: number; leaving?: boolean
     [v, t, friends],
   );
   const p = r.pattern;
+  const show = (o: Occ) => push({ kind: 'event', occ: o });
+  const search = () => {
+    // On a phone the key puts the keyboard away. Elsewhere it opens what is found first.
+    if (!mouse.peek()) return input.current?.blur();
+    const first = r.ahead[0] ?? r.past[0];
+    if (first) show(first);
+  };
   const day = (o: Occ) => w.day(o.day, { weekday: 'short', day: 'numeric', month: 'short', ...(yearOf(o.day) !== yearOf(t) ? { year: 'numeric' } : {}) });
   const list = (title: string, all: Occ[], k: 'ahead' | 'past') =>
     all.length > 0 && (
@@ -42,10 +53,10 @@ export function Search({ n, leaving, text = '' }: { n: number; leaving?: boolean
         <h3>
           {title} <small>{all.length}</small>
         </h3>
-        <ul class="found">
+        <ul class="found" onKeyDown={keys}>
           {all.slice(0, more[k]).map((o) => (
             <li key={o.id}>
-              <button onClick={() => push({ kind: 'event', occ: o })}>
+              <button onClick={() => show(o)}>
                 <span class="fday" style={`--bg:${dayBg(o.day)};--ink:${dayInk(o.day)}`}>
                   <b>{w.day(o.day, { day: 'numeric' }).replace(/\D/g, '')}</b>
                   <i>{w.month(o.day, 'short')}</i>
@@ -64,12 +75,24 @@ export function Search({ n, leaving, text = '' }: { n: number; leaving?: boolean
             </li>
           ))}
         </ul>
-        {all.length > more[k] && <button class="chip" onClick={() => setMore({ ...more, [k]: more[k] + 60 })}>Show {Math.min(60, all.length - more[k])} more</button>}
+        {all.length > more[k] && (
+          <button
+            class="chip"
+            onClick={(e) => {
+              const rows = e.currentTarget.previousElementSibling!.children;
+              const next = rows.length;
+              setMore({ ...more, [k]: more[k] + 60 });
+              if (byKeys.on) handTo(() => rows[next]?.querySelector('button'));
+            }}
+          >
+            Show {Math.min(60, all.length - more[k])} more
+          </button>
+        )}
       </section>
     );
   return (
     <Sheet n={n} leaving={leaving} label="Search" class="search" tall>
-      <form class="sbar" role="search" onSubmit={(e) => { e.preventDefault(); input.current?.blur(); }}>
+      <form class="sbar" role="search" onKeyDown={keys} onSubmit={(e) => { e.preventDefault(); search(); }}>
         <Icon name="magnifying-glass" size={20} />
         <input ref={input} type="search" value={q} onInput={(e) => setQ(e.currentTarget.value)} placeholder="Events, people, places, notes" aria-label="Search" enterkeyhint="search" autocomplete="off" autocorrect="off" />
         <button type="button" class="round" onClick={() => (q ? (setQ(''), input.current?.focus()) : pop(n))} aria-label={q ? 'Clear' : 'Close'}>

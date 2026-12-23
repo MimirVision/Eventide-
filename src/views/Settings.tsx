@@ -6,6 +6,7 @@ import { findPlaces, knownPlaces, placeForZone, type Place } from '../core/weath
 import { backup } from '../data/library.ts';
 import { Seg, Toggle } from '../ui/bits.tsx';
 import { Icon } from '../ui/Icon.tsx';
+import { through } from '../ui/keyboard.ts';
 import { mouse } from '../ui/motion.ts';
 import { saveFile } from '../ui/save.ts';
 import { Sheet } from '../ui/Sheet.tsx';
@@ -122,6 +123,8 @@ export function SettingsSheet({ n, leaving }: { n: number; leaving?: boolean }) 
   );
 }
 
+const keys = through('.rows button');
+
 export function PlaceSheet({ n, leaving }: { n: number; leaving?: boolean }) {
   const [q, setQ] = useState('');
   const [hits, setHits] = useState<(Place & { detail: string })[]>([]);
@@ -167,7 +170,7 @@ export function PlaceSheet({ n, leaving }: { n: number; leaving?: boolean }) {
   };
   return (
     <Sheet n={n} leaving={leaving} title="Place" class="placesheet" tall>
-      <form class="sbar" onSubmit={(e) => {
+      <form class="sbar" onKeyDown={keys} onSubmit={(e) => {
         e.preventDefault();
         if (got.current !== q.trim()) eager.current = !!q.trim();
         else if (q.trim() && hits[0]) pick(hits[0]);
@@ -175,7 +178,7 @@ export function PlaceSheet({ n, leaving }: { n: number; leaving?: boolean }) {
         <Icon name="magnifying-glass" size={20} />
         <input type="search" value={q} onInput={(e) => { eager.current = false; setQ(e.currentTarget.value); }} placeholder="Town or city" aria-label="Town or city" autocomplete="off" enterkeyhint="search" />
       </form>
-      <ul class="rows">
+      <ul class="rows" onKeyDown={keys}>
         {!PREVIEW && 'geolocation' in navigator && !q && (
           <li>
             <button onClick={() => (setNote('Looking…'), navigator.geolocation.getCurrentPosition((g) => pick({ name: 'Here', lat: +g.coords.latitude.toFixed(2), lon: +g.coords.longitude.toFixed(2) }), () => setNote('Your location was not shared. Type a place instead.'), { maximumAge: 600_000, timeout: 9000 }))}>

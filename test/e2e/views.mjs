@@ -798,6 +798,12 @@ part('keys', async ({ page, check }) => {
   check('Ctrl+Z takes it back', (await until(async () => !(await there()))) && /Undone/.test(await says(page)), await says(page));
   await page.keyboard.press('Meta+z');
   check('and then there is nothing left to take back', await until(async () => /Nothing to undo/.test(await says(page))), await says(page));
+  await page.keyboard.type('/dentist');
+  check('a word typed right behind the key is not lost', (await page.getByRole('searchbox').inputValue()) === 'dentist', await page.getByRole('searchbox').inputValue());
+  await page.keyboard.press('Escape');
+  await page.keyboard.type('nTea tomorrow 10:00');
+  const field = () => page.getByLabel('Describe it').inputValue({ timeout: 500 }).catch(() => 'nowhere');
+  check('nor what is typed while a sheet is still leaving', (await field()) === 'Tea tomorrow 10:00', await field());
 });
 
 const COMPUTER = { viewport: { width: 1280, height: 800 }, hasTouch: false, isMobile: false };
@@ -866,6 +872,57 @@ part('the keyboard alone', async ({ page, check }) => {
   await page.getByLabel('Date', { exact: true }).focus();
   await key('Escape');
   await on('also when a field goes away with it', (a) => /Dentist/.test(a.says));
+  const row = () => page.evaluate(() => [...document.querySelectorAll('.found li > button:first-child')].indexOf(document.activeElement));
+  await key('/');
+  await page.keyboard.type('stand-up');
+  await until(async () => (await page.locator('.found li').count()) > 5);
+  await key('ArrowDown', 3);
+  check('in the search the arrow down goes through what was found', (await row()) === 2, await row());
+  await key('ArrowUp', 3);
+  await on('and the arrow up back to the field', (a) => a.says === 'Search');
+  await key('Enter');
+  await on('where Enter opens the first', (a) => a.is === 'sheet' && !a.asleep && a.says !== 'Search');
+  check('which is the one of today', await until(async () => /Stand-up/.test(await page.locator('.layer').last().innerText())), await page.locator('.layer').last().innerText());
+  await key('Escape');
+  await on('and has the focus again afterwards', (a) => a.says === 'Search');
+  await key('Tab');
+  await page.locator('.found + .chip').first().focus();
+  await key('Enter');
+  check('“Show more” goes on where the list ended', await until(async () => (await row()) === 30), await row());
+}, COMPUTER);
+
+part('what others get to read', async ({ page, check }) => {
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => void (window.copied = t) }, configurable: true }));
+  const copied = () => page.evaluate(() => window.copied ?? '');
+  const top = page.locator('.layer').last();
+  await page.keyboard.press('w');
+  await page.locator('button:visible', { hasText: 'Free times' }).last().click();
+  const row = (name) => page.locator('.slots li', { hasText: name });
+  const chosen = (name) => row(name).locator('.slotset button').evaluateAll((x) => x.map((e) => e.getAttribute('aria-pressed')).join(' '));
+  check('free times: a day at the cabin is not offered, and says why', (await chosen('Sunday')) === 'false false' && /Cabin/.test(await row('Sunday').innerText()), await chosen('Sunday'));
+  check('the others are', (await chosen('Saturday')) === 'true true true', await chosen('Saturday'));
+  await top.locator('button.primary').click();
+  check('what is copied leaves it out', await until(async () => /^I’m free:\n[^]*Saturday 26 Dec: 10:00–11:00, 12:00–14:00/.test(await copied()) && !/Sunday/.test(await copied())), await copied());
+  const clear = () => page.evaluate(() => document.querySelector('.toast > *').getBoundingClientRect().bottom <= document.querySelector('.sheet-foot').getBoundingClientRect().top);
+  check('the message about it stands clear of the button', await until(clear));
+  await row('Sunday').locator('.sday').click();
+  check('a tap on the date takes the whole day in', (await chosen('Sunday')) === 'true true', await chosen('Sunday'));
+  await row('Saturday').locator('.slotset button').first().click();
+  await row('Saturday').locator('.sday').click();
+  check('or what was missing of it', (await chosen('Saturday')) === 'true true true', await chosen('Saturday'));
+  await row('Saturday').locator('.sday').click();
+  await top.locator('button.primary').click();
+  check('or leaves it out', await until(async () => /Sunday 27 Dec: 13:00–17:00/.test(await copied()) && !/Saturday/.test(await copied())), await copied());
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('n');
+  await page.getByLabel('Describe it').fill('Conference 28 march 2028 14:00');
+  await page.keyboard.press('Enter');
+  check('a date far away has its year', await until(async () => /28 Mar 2028/.test(await says(page))), await says(page));
+  await page.keyboard.press('/');
+  await page.keyboard.type('Conference');
+  await page.keyboard.press('Enter');
+  await top.locator('.acts button', { hasText: 'Share' }).click();
+  check('also for the others', await until(async () => /28 March 2028, 14:00/.test(await copied())), await copied());
 }, COMPUTER);
 
 part('what has just been added', async ({ page, check }) => {

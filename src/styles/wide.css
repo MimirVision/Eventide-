@@ -4,6 +4,7 @@
 .broad { position: absolute; inset: 0; display: grid; grid-template-columns: var(--side) minmax(0, 1fr); }
 /* A message sits above the dock, or in the middle while a sheet is open. */
 .stage:not([inert]):has(.broad) ~ .toast { left: var(--side); }
+.stage:has(.broad) ~ .toast { transition: left .4s var(--glide), bottom .4s var(--glide); }
 .broad .left, .broad .right { position: relative; overflow: clip; }
 .broad .right .pane { position: absolute; inset: 0; width: auto; height: auto; animation: fade .35s; }
 .broad .left { z-index: 2; box-shadow: 1px 0 0 rgb(0 0 0 / .08), 10px 0 34px rgb(0 0 0 / .1); }

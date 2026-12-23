@@ -111,6 +111,10 @@ export class Names {
   full(d: Day, year = false): string {
     return cap(this.day(d, { weekday: 'long', day: 'numeric', month: 'long', ...(year ? { year: 'numeric' } : {}) }));
   }
+  /** "Tue 28 Mar", with its year if that is not the next one. */
+  date(d: Day, today: Day, weekday: 'long' | 'short' = 'short'): string {
+    return this.day(d, { weekday, day: 'numeric', month: 'short', ...(distant(d, today) ? { year: 'numeric' } : {}) });
+  }
   /** "21–27 Dec", in the language's own style. */
   days(a: Day, b: Day, year = false): string {
     const f = fmt(this.tag, { day: 'numeric', month: 'short', ...(year ? { year: 'numeric' } : {}) });
@@ -153,6 +157,9 @@ export function span(min: number): string {
   if (d) return `${d} ${d === 1 ? 'day' : 'days'}${h ? ` ${h} h` : ''}`;
   return `${h} h${m ? ` ${m} min` : ''}`;
 }
+
+/** "28 March" is the one that comes next, or was not long ago. Any other needs its year. */
+export const distant = (d: Day, today: Day): boolean => (d < today - 180 || d > today + 330) && fromDay(d).y !== fromDay(today).y;
 
 export function relativeDay(d: Day, today: Day): string {
   const n = d - today;

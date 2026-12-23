@@ -1,7 +1,7 @@
 /** Menus and sharing for events, used from every view. */
 import { DAY_MS } from '../core/cal.ts';
 import { yearOf } from '../core/find.ts';
-import { span } from '../core/locale.ts';
+import { distant, span } from '../core/locale.ts';
 import { describeRule } from '../core/nlp.ts';
 import type { RRule } from '../core/rrule.ts';
 import { plainTitle, todoState } from '../core/store.ts';
@@ -13,9 +13,9 @@ import type { Point } from '../ui/press.ts';
 
 export function whenText(o: Occ, brief = false): string {
   const n = names.value;
-  const short = (d: number) => n.day(d, { weekday: 'short', day: 'numeric', month: 'short' });
+  const short = (d: number) => n.date(d, today.value);
   if (o.endDay > o.day) return o.allDay ? `${short(o.day)} – ${short(o.endDay)}` : `${short(o.day)} ${n.time(o.startMin)} – ${short(o.endDay)} ${n.time(o.endMin)}`;
-  const on = brief ? short(o.day) : n.full(o.day);
+  const on = brief ? short(o.day) : n.full(o.day, distant(o.day, today.value));
   return o.allDay ? on : `${on}, ${n.range(o.startMin, o.endMin)}`;
 }
 

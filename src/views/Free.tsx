@@ -3,11 +3,13 @@ import { useMemo, useState } from 'preact/hooks';
 import { gaps } from '../core/briefing.ts';
 import { dow, type Day } from '../core/cal.ts';
 import { relativeDay, span } from '../core/locale.ts';
+import { plainTitle, todoState } from '../core/store.ts';
 import { Icon } from '../ui/Icon.tsx';
 import { Seg } from '../ui/bits.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
 import { dayBg, dayInk, names, now, nowMin, store, today } from '../state.ts';
 import { shareText } from './actions.ts';
+import { isBirthday } from './rows.ts';
 
 type When = 'work' | 'evening' | 'any';
 const WINDOW: Record<When, (wd: number) => [number, number] | null> = {
@@ -21,12 +23,13 @@ export function FreeTimes({ n, leaving, from }: { n: number; leaving?: boolean; 
   const [when, setWhen] = useState<When>('evening');
   const [len, setLen] = useState('60');
   const [days, setDays] = useState('7');
-  const [off, setOff] = useState<ReadonlySet<string>>(new Set());
+  /** Times and days that have been tapped, and so are the other way round from how they began. */
+  const [turned, setTurned] = useState<ReadonlySet<string>>(new Set());
   const w = names.value;
   const t = today.value;
   const start = Math.max(from, t);
   const list = useMemo(() => {
-    const out: { d: Day; slots: [number, number][] }[] = [];
+    const out: { d: Day; slots: [number, number][]; whole: string; away: boolean }[] = [];
     for (let d = start; d < start + Number(days); d++) {
       const win = WINDOW[when](dow(d));
       if (!win) continue;
@@ -34,13 +37,23 @@ export function FreeTimes({ n, leaving, from }: { n: number; leaving?: boolean; 
       if (a >= win[1]) continue;
       // Round inwards to the quarter hour: nobody meets at 14:07.
       const slots = gaps(store, d, a, win[1], Number(len)).map(([x, y]): [number, number] => [Math.ceil(x / 15) * 15, Math.floor(y / 15) * 15]).filter(([x, y]) => y - x >= Number(len));
-      if (slots.length) out.push({ d, slots });
+      if (!slots.length) continue;
+      const whole = store.day(d).filter((o) => o.allDay && !o.ev.free && !todoState(o.ev.title) && !isBirthday(o));
+      // The hours of a week at the cabin are empty, but nobody is at home.
+      const away = whole.some((o) => o.endDay > o.day && !store.calendar(o.ev.calId)?.readOnly);
+      out.push({ d, slots, whole: whole.map((o) => plainTitle(o.ev.title)).join(', '), away });
     }
     return out;
   }, [when, len, days, start, t, store.version.value, store.hidden.value]);
   const key = (d: Day, s: [number, number]) => `${d}-${s[0]}`;
+  const chosen = (x: (typeof list)[number]) => x.slots.filter((s) => turned.has(key(x.d, s)) === x.away);
+  const turn = (d: Day, slots: [number, number][]) => {
+    const x = new Set(turned);
+    for (const k of slots.map((s) => key(d, s))) if (!x.delete(k)) x.add(k);
+    setTurned(x);
+  };
   const lines = list
-    .map(({ d, slots }) => ({ d, slots: slots.filter((s) => !off.has(key(d, s))) }))
+    .map((x) => ({ d: x.d, slots: chosen(x) }))
     .filter((x) => x.slots.length)
     .map(({ d, slots }) => `${w.day(d, { weekday: 'long', day: 'numeric', month: 'short' })}: ${slots.map((s) => `${w.time(s[0])}–${w.time(s[1])}`).join(', ')}`);
   const text = `I’m free:\n${lines.join('\n')}`;
@@ -66,25 +79,26 @@ export function FreeTimes({ n, leaving, from }: { n: number; leaving?: boolean; 
         </div>
       </div>
       <ul class="slots">
-        {list.map(({ d, slots }) => (
-          <li key={d} style={`--bg:${dayBg(d)};--ink:${dayInk(d)}`}>
-            <span class="sday">
-              <b>{d - t < 2 ? relativeDay(d, t) : w.weekday(d)}</b>
-              <em>{w.dayMonth(d, 'short')}</em>
-            </span>
-            <span class="slotset">
-              {slots.map((s) => {
-                const k = key(d, s);
-                const on = !off.has(k);
-                return (
-                  <button key={k} class={on ? 'on' : ''} aria-pressed={on} onClick={() => { const x = new Set(off); if (on) x.add(k); else x.delete(k); setOff(x); }}>
+        {list.map((x) => {
+          const { d, slots, whole } = x;
+          const on = chosen(x);
+          return (
+            <li key={d} style={`--bg:${dayBg(d)};--ink:${dayInk(d)}`}>
+              <button class="sday" aria-pressed={on.length === slots.length} aria-label={`${w.weekday(d)} ${w.dayMonth(d, 'short')}, the whole day`} onClick={() => turn(d, on.length && on.length < slots.length ? slots.filter((s) => !on.includes(s)) : slots)}>
+                <b>{d - t < 2 ? relativeDay(d, t) : w.weekday(d)}</b>
+                <em>{w.dayMonth(d, 'short')}</em>
+              </button>
+              <span class="slotset">
+                {whole && <i class="ell">{whole}</i>}
+                {slots.map((s) => (
+                  <button key={s[0]} class={on.includes(s) ? 'on' : ''} aria-pressed={on.includes(s)} onClick={() => turn(d, [s])}>
                     {w.time(s[0])} – {w.time(s[1])}
                   </button>
-                );
-              })}
-            </span>
-          </li>
-        ))}
+                ))}
+              </span>
+            </li>
+          );
+        })}
       </ul>
       {!list.length && <p class="nothing">No gaps that long. Try a shorter time or more days.</p>}
     </Sheet>

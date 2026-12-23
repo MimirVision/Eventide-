@@ -29,19 +29,34 @@ export function handTo(find: () => HTMLElement | null | undefined, tries = 40): 
   else if (tries) requestAnimationFrame(() => handTo(find, tries - 1));
 }
 
+/** ↓ and ↑ go from the field of a sheet through the rows below it, and back. */
+export const through = (rows: string) => (e: KeyboardEvent): void => {
+  const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+  if (!step || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  const at = e.target as HTMLElement;
+  const sheet = at.closest('.sheet')!;
+  const all = [sheet.querySelector('input')!, ...sheet.querySelectorAll<HTMLElement>(rows)];
+  const i = all.findIndex((x) => x === at || (x.parentElement === at.closest('li') && x.parentElement));
+  if (i < 0 || !all[i + step]) return;
+  e.preventDefault();
+  all[i + step].focus();
+};
+
 /** Where the focus is, unless it is nowhere, or on something that has gone to sleep. */
 export const focused = (): Element | null => {
   const at = document.activeElement;
   return at && at !== document.body && !at.closest('[inert]') ? at : null;
 };
 
-/** When this goes, the focus returns to where it was before, unless it has already gone on to something else. */
+/** When this goes, the focus returns to where it was before, or to nothing in particular, unless it has already gone on to something else. */
 export function useBack(ref: { current: HTMLElement | null }, leaving?: boolean): void {
   const from = useRef(typeof document === 'undefined' ? null : document.activeElement);
   const back = (tries = 20) => {
     const at = focused();
     const el = from.current;
-    if (!(el instanceof HTMLElement) || el === decoy || (at && !ref.current?.contains(at))) return;
+    if (at && !ref.current?.contains(at)) return;
+    // Whoever types on at once means the app, not a field that is on its way out.
+    if (!(el instanceof HTMLElement) || el === decoy || el === document.body) return (at as HTMLElement | null)?.blur();
     // What lay behind may take a moment to wake up.
     if (el.closest('[inert]') && tries) requestAnimationFrame(() => back(tries - 1));
     else el.focus({ preventScroll: true });

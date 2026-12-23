@@ -37,7 +37,7 @@ const NAMED = new RegExp(`(?<!\\p{L})(?:${BIRTHDAY})(?!\\p{L})`, 'iu');
 /** "Mia’s birthday" and "Bursdag Mia" are both about Mia. */
 export const whose = (title: string): string =>
   title.replace(new RegExp(`(?:[’']s?)?\\s+(?:${BIRTHDAY})$`, 'i'), '').replace(new RegExp(`^(?:${BIRTHDAY})\\s+(?:(?:of|de|di|van|von|til|for)\\s+)?(?=\\S)`, 'i'), '');
-const isBirthday = (o: Occ) => store.calendar(o.ev.calId)?.source === 'birthdays' || (o.ev.allDay && NAMED.test(o.ev.title));
+export const isBirthday = (o: Occ) => store.calendar(o.ev.calId)?.source === 'birthdays' || (o.ev.allDay && NAMED.test(o.ev.title));
 
 /** Age on this occurrence, when the series began in the birth year. */
 export function ageOf(o: Occ): number | null {

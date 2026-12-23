@@ -1,16 +1,29 @@
 /** Things that float above everything: toast, press-and-hold menu, dragged event. */
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { ghost } from '../views/drop.ts';
-import { menu, toast } from '../state.ts';
+import { layers, menu, toast } from '../state.ts';
 import { Icon, type IconName } from './Icon.tsx';
 import { safe } from './hooks.ts';
 import { focused } from './keyboard.ts';
-import { clamp, EASE, mouse, run } from './motion.ts';
+import { clamp, EASE, mouse, run, wide } from './motion.ts';
 
 export function Toast() {
   const t = toast.value;
+  const open = layers.value;
+  const big = wide.value;
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    // In a window a sheet stands in the middle. The message goes below it, or where there is no room for that, above its buttons.
+    const top = open.findIndex((l, i) => !l.leaving && !open.some((x, j) => j > i && !x.leaving));
+    const sheet = big ? document.querySelectorAll('.layerwrap')[top]?.querySelector<HTMLElement>('.sheet') : null;
+    const h = el.querySelector('div')?.offsetHeight ?? 0;
+    const gap = sheet ? (innerHeight - sheet.offsetHeight) / 2 : 0;
+    const foot = sheet?.querySelector<HTMLElement>('.sheet-foot')?.offsetHeight ?? 12;
+    el.style.bottom = !sheet ? '' : `${gap < h + 16 ? gap + foot + 6 : Math.min(90, (gap - h) / 2)}px`;
+  }, [t, open, big]);
   return (
-    <div class="toast" role="status" aria-live="polite">
+    <div class="toast" ref={ref} role="status" aria-live="polite">
       {t && (
         <div key={t.n}>
           <span>{t.text}</span>

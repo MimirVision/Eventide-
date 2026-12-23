@@ -149,7 +149,7 @@ export function Birthdays({ d }: { d: Day }) {
   const n = names.value;
   const t = today.value;
   /** "Turns 8 tomorrow" on today's page, "turns 8 this day" on that of the day itself. */
-  const when = (on: Day) => (on - t === 0 ? 'today' : on - t === 1 ? 'tomorrow' : on === d ? 'this day' : on === d + 1 ? 'the day after' : n.day(on, { weekday: 'short', day: 'numeric', month: 'short' }));
+  const when = (on: Day) => (on - t === 0 ? 'today' : on - t === 1 ? 'tomorrow' : on === d ? 'this day' : on === d + 1 ? 'the day after' : n.date(on, t));
   return (
     <>
       <h2>Birthdays</h2>
