@@ -309,26 +309,25 @@ async function feed(req, env) {
 			headers: { "cache-control": "no-store" }
 		});
 		if (!res.ok) throw new Problem(502, "link", `That link answered with an error (${res.status}).`);
-		const text = await capped(res, MAX_FEED);
-		if (!/BEGIN:VCALENDAR/i.test(text.slice(0, 4e3))) throw new Problem(415, "link", "There is no calendar at that link. If it is a web page, look for its .ics or \"subscribe\" link.");
+		const file = await capped(res, MAX_FEED);
+		if (!/BEGIN:VCALENDAR/i.test(new TextDecoder().decode(file.subarray(0, 4e3)))) throw new Problem(415, "link", "There is no calendar at that link. If it is a web page, look for its .ics or \"subscribe\" link.");
+		const written = /charset="?([\w-]{2,20})/i.exec(res.headers.get("content-type") ?? "")?.[1];
 		const h = {
-			"content-type": "text/calendar; charset=utf-8",
+			"content-type": `text/calendar${written ? `; charset=${written}` : ""}`,
 			"cache-control": "no-store",
 			"x-content-type-options": "nosniff"
 		};
 		const tag = res.headers.get("etag");
 		if (tag) h["x-feed-etag"] = tag;
-		return new Response(text, { headers: h });
+		return new Response(file, { headers: h });
 	}
 	throw new Problem(502, "link", "That link kept redirecting.");
 }
 async function capped(res, max) {
 	const reader = res.body?.getReader();
-	if (!reader) return "";
 	const parts = [];
-	const dec = new TextDecoder();
 	let n = 0;
-	for (;;) {
+	while (reader) {
 		const { done, value } = await reader.read();
 		if (done) break;
 		n += value.length;
@@ -336,9 +335,15 @@ async function capped(res, max) {
 			await reader.cancel();
 			throw new Problem(413, "link", "That calendar is too large.");
 		}
-		parts.push(dec.decode(value, { stream: true }));
+		parts.push(value);
 	}
-	return parts.join("") + dec.decode();
+	const out = new Uint8Array(n);
+	let at = 0;
+	for (const p of parts) {
+		out.set(p, at);
+		at += p.length;
+	}
+	return out;
 }
 /** Names that can only mean something inside a private network, and every numeric address, are refused. */
 function publicHost(u) {
@@ -484,7 +489,14 @@ var TYPES = {
 };
 var packed = /* @__PURE__ */ new Map();
 async function serve(path, req, res) {
-	let file = normalize(join(files, decodeURIComponent(path)));
+	let name = "";
+	try {
+		name = decodeURIComponent(path);
+	} catch {
+		res.writeHead(404).end();
+		return;
+	}
+	let file = normalize(join(files, name));
 	if (file !== files && !file.startsWith(files + sep)) return void res.writeHead(404).end();
 	let info = await stat(file).catch(() => null);
 	if (!info?.isFile()) {
