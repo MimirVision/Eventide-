@@ -109,6 +109,44 @@ part('a month and a year aside', async ({ page, f, check }) => {
   check('and on to the days', await until(async () => (await dock(page)) === 'Days'), await dock(page));
 });
 
+part('the views agree on the day', async ({ page, f, check }) => {
+  const list = () => page.evaluate(() => [...document.querySelectorAll('.timeline [data-day]')].find((e) => e.getBoundingClientRect().bottom > 90)?.dataset.day);
+  const title = (v) => page.locator(v === 'timeline' ? '.thead .head-title' : `.${v} .head-title`).innerText().then((t) => t.replace(/\s+/g, ' ').trim());
+  await page.keyboard.press('m');
+  await sleep(700);
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press('ArrowRight');
+    await sleep(500);
+  }
+  await page.locator('.month .page:not([inert]) [data-day="20890"]').click();
+  await sleep(400);
+  // The list is there before the finger has let go.
+  await f.drag([330, 430], [150, 434], { lift: false });
+  check('swiped in, the list is on the day chosen in the month', (await list()) === '20890' && /March/.test(await title('timeline')), `${await list()} ${await title('timeline')}`);
+  await f.send('touchMove', [[60, 434]]);
+  await f.send('touchEnd', []);
+  await until(async () => (await dock(page)) === 'Today');
+  await sleep(500);
+  check('and stays on it', (await list()) === '20890', await list());
+  await f.drag([330, 430], [50, 434]);
+  await sleep(900);
+  check('the week goes along', /Week 10/.test(await title('week')), await title('week'));
+  await page.locator('.dock button', { hasText: 'Year' }).click();
+  await sleep(1100);
+  await page.locator('.year .page:not([inert]) .ridge').nth(7).click();
+  await sleep(1200);
+  check('a month from the year', /August/.test(await title('month')), await title('month'));
+  await page.locator('.dock button', { hasText: 'Days' }).click();
+  await sleep(1100);
+  check('is where the list is, too', /August/.test(await title('timeline')), await title('timeline'));
+  await page.locator('.dock button', { hasText: 'Today' }).click();
+  await sleep(1300);
+  check('Today leads back', (await list()) === '20809' && /December/.test(await title('timeline')), `${await list()} ${await title('timeline')}`);
+  await page.locator('.dock button', { hasText: 'Month' }).click();
+  await sleep(1000);
+  check('for all of them', /December/.test(await title('month')), await title('month'));
+});
+
 part('interrupted between two views', async ({ page, f, check }) => {
   const at = () => page.locator('.pager').evaluate((e) => e.scrollLeft / e.clientWidth);
   // More than halfway to the month, then rest: nothing may move away from under the finger.
@@ -421,6 +459,11 @@ part('the month by hand', async ({ page, f, check }) => {
   await sleep(200);
   const read = await page.evaluate(() => window.read.join(' '));
   check('a finger sliding along a week reads each day', read === '17 18 19 20', read);
+  // Nothing is planned on that Sunday, so all of the panel is empty.
+  await f.hold(await middle(page.locator('.panel')));
+  check('holding the day below adds something to it', await until(async () => /Sun 20 Dec/.test(await page.locator('.quick').innerText().catch(() => ''))), await page.locator('.quick').innerText().catch(() => 'nothing'));
+  await page.keyboard.press('Escape');
+  await until(async () => !(await page.locator('.layer').count()));
   await f.pinch([200, 380], 90, 200);
   await sleep(500);
   check('two fingers apart bring out the titles', await page.locator('.month.detail').count() === 1);
@@ -675,7 +718,7 @@ part('turning the phone', async ({ page, f, check }) => {
   await f.drag([600, 250], [250, 254]);
   await f.drag([600, 250], [250, 254], { hold: 0 });
   await sleep(900);
-  await page.locator('.side .page:not([inert]) .wday').nth(2).click();
+  await page.locator('.side .page:not([inert]) .wday').nth(2).click({ position: { x: 30, y: 14 } });
   await page.locator('.dayroom').waitFor();
   await sleep(700);
   check('a day opens from there', await page.locator('.dayroom').isVisible());
@@ -949,6 +992,24 @@ part('carrying with a mouse', async ({ page, check }) => {
   await page.mouse.up();
   await sleep(400);
   check('Escape puts it back', (await inList.count()) === 1 && !(await page.locator('.ghost, .drop, .lifted, .layer').count()));
+  // The right button pressed on the way: letting go of the left one is then only told as a movement.
+  await drag(await middle(inList), await middle(cell(20815)), { drop: false });
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.up();
+  check('it lands even with another button down', await until(async () => /moved to Monday,? 28/.test(await says(page))), await says(page));
+  await page.mouse.up({ button: 'right' });
+  await page.keyboard.press('Escape');
+  await sleep(400);
+  await undo();
+  // Let go where the page does not hear it: the next movement comes without a button.
+  await drag(await middle(inList), await middle(cell(20815)), { drop: false });
+  const [x, y] = await middle(cell(20816));
+  const raw = await page.context().newCDPSession(page);
+  await raw.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none', buttons: 0 });
+  await sleep(300);
+  check('let go somewhere else, it stays where it was', (await inList.count()) === 1 && !(await page.locator('.ghost, .drop, .lifted, .layer').count()));
+  await page.mouse.up();
+  await sleep(200);
   await page.keyboard.press('w');
   await sleep(1100);
   const grid = await page.locator('.right .page:not([inert]) .hgrid').boundingBox();

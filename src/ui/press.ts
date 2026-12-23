@@ -50,8 +50,15 @@ export function onHold<T>(el: HTMLElement, o: HoldOptions<T>): () => void {
     dragging = true;
     return true;
   };
+  /** Puts back what is on its way. */
+  const drop = () => {
+    if (dragging) o.drag!.cancel();
+    reset();
+  };
   const move = (e: PointerEvent) => {
     if (e.pointerId !== pointer) return;
+    // Let go while another button is down, a mouse only tells of a movement. If nobody told at all, it was let go somewhere else.
+    if (e.pointerType === 'mouse' && !(e.buttons & 1)) return e.button === 0 ? up(e) : drop();
     const p = { x: e.clientX, y: e.clientY };
     const far = Math.hypot(p.x - from.x, p.y - from.y);
     if (dragging) o.drag!.move(p);
@@ -69,23 +76,20 @@ export function onHold<T>(el: HTMLElement, o: HoldOptions<T>): () => void {
     reset();
   };
   const cancel = (e: PointerEvent) => {
-    if (e.pointerId !== pointer) return;
-    if (dragging) o.drag!.cancel();
-    reset();
+    if (e.pointerId === pointer) drop();
   };
   // Escape puts back what the mouse has picked up; letting go of the button afterwards is no click.
   const key = (e: KeyboardEvent) => {
     if (e.key !== 'Escape' || !dragging) return;
     e.stopPropagation();
     addEventListener('pointerup', () => (swallow = performance.now()), { once: true });
-    o.drag!.cancel();
-    reset();
+    drop();
   };
   const down = (e: PointerEvent) => {
     // A second finger means a pinch, not a hold.
     if (!e.isPrimary && pointer !== -1 && !dragging) reset();
     if (!e.isPrimary || e.button !== 0) return;
-    if (pointer !== -1) reset();
+    drop();
     const hit = o.pick(e.target as Element, e);
     if (hit === null) return;
     item = hit;
@@ -124,8 +128,7 @@ export function onHold<T>(el: HTMLElement, o: HoldOptions<T>): () => void {
   el.addEventListener('contextmenu', context);
   return () => {
     // Whatever it was picked up from is going, as when the phone is turned.
-    if (dragging) o.drag!.cancel();
-    reset();
+    drop();
     el.removeEventListener('pointerdown', down);
     el.removeEventListener('touchmove', touch);
     el.removeEventListener('click', click, true);

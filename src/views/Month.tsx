@@ -440,7 +440,7 @@ function Panel({ d }: { d: Day }) {
   const isToday = d === t;
   const max = Math.max(1, Math.floor((size.h - 146) / 27));
   // An event can be carried from here up to a day of the month.
-  useEffect(() => holdEvents(el.current!), []);
+  useEffect(() => holdEvents(el.current!, { empty: (day) => push({ kind: 'quick', day }) }), []);
   const { show, more } = firstLines(rows, max, isToday);
   return (
     <section class="panel" data-day={d} ref={(x) => { el.current = x; ref.current = x; }} style={`--bg:${dayBg(d)};--ink:${dayInk(d)}`} onClick={(e) => {

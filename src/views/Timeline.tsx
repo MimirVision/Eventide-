@@ -1,4 +1,5 @@
 /** The endless sea of days. */
+import { effect } from '@preact/signals';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { moonEvent, moonPhase } from '../core/astro.ts';
 import { briefing, endWords } from '../core/briefing.ts';
@@ -14,7 +15,7 @@ import { away } from '../ui/Dock.tsx';
 import { HeadActions, Title } from '../ui/Head.tsx';
 import { safe, useFrame, useSize } from '../ui/hooks.ts';
 import { Icon, Moon, WxIcon } from '../ui/Icon.tsx';
-import { calm, clamp, EASE, run } from '../ui/motion.ts';
+import { calm, clamp, EASE, run, wide } from '../ui/motion.ts';
 import {
   dayBg, dayInk, dayTone, fahrenheit, focus, forecast, holidayCountry, mode, names, now, openDay, openedDay, palette, place, push, seek, settings, show, splash, store, tickTodo, tintChrome, today, view, weekStart, zone,
 } from '../state.ts';
@@ -95,15 +96,41 @@ export function Timeline() {
     paint();
   }, [strip]);
 
+  /** Where the list stands when a day is at its top. */
+  const topOf = (d: Day) => PAST + (d === t ? -skyH : live.current.top(d) - safe.value.top - HEAD_H);
   useLayoutEffect(() => {
     if (ref.current && size.h) {
       // When the phone is turned upright again, the list comes back at the day it left.
-      const d = placed.current ? t : focus.peek();
-      ref.current.scrollTop = PAST + (d === t ? -skyH : live.current.top(d) - safe.value.top - HEAD_H);
+      ref.current.scrollTop = topOf(placed.current ? t : focus.peek());
       placed.current = true;
       paint();
     }
   }, [size.h > 0, t]);
+  // Out of sight it comes along to the day that is chosen elsewhere, so that it is there already when it is swiped in.
+  const follow = useRef(() => {});
+  follow.current = () => {
+    const d = focus.peek();
+    if (!ref.current?.clientHeight || !placed.current || (anchor.current.day ?? t) === d) return;
+    halt.current();
+    ref.current.scrollTop = topOf(d);
+  };
+  const shown = view.value === 'timeline';
+  useLayoutEffect(() => {
+    if (!wide.peek() && shown && (anchor.current.day ?? t) !== focus.peek()) {
+      follow.current();
+      paint();
+    }
+  }, [shown]);
+  useEffect(
+    () =>
+      effect(() => {
+        void focus.value;
+        if (wide.value || view.value === 'timeline') return;
+        const id = setTimeout(() => follow.current(), 120);
+        return () => clearTimeout(id);
+      }),
+    [],
+  );
 
   /** Moves the crests, and only them: a variable on the whole strip would make the browser restyle every line of text on each frame. */
   const wave = useRef({ drift: '0px', surge: '1' });
@@ -125,6 +152,7 @@ export function Timeline() {
   const speed = useRef({ y: 0, t: 0, v: 0, id: 0 });
   /** On the way to a day somebody asked for; the ones passed do not count. */
   const travelling = useRef(false);
+  const halt = useRef(() => {});
   /** False until the first scroll position is set; before that the page is at year zero. */
   const placed = useRef(false);
   const paint = () => {
@@ -192,8 +220,7 @@ export function Timeline() {
     const el = ref.current;
     if (n === asked.current || !el?.clientHeight) return;
     asked.current = n;
-    const s = live.current;
-    const to = PAST + (target === t ? -skyH : s.top(target) - safe.value.top - HEAD_H);
+    const to = topOf(target);
     const from = el.scrollTop;
     const far = el.clientHeight * 1.6;
     if (!smooth || calm.value || Math.abs(to - from) < 2) {
@@ -214,10 +241,10 @@ export function Timeline() {
     };
     travelling.current = true;
     id = requestAnimationFrame(step);
-    const stop = () => {
+    const stop = (halt.current = () => {
       cancelAnimationFrame(id);
       travelling.current = false;
-    };
+    });
     el.addEventListener('pointerdown', stop, { once: true });
     el.addEventListener('wheel', stop, { once: true, passive: true });
     return () => {
