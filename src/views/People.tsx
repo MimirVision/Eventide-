@@ -14,7 +14,6 @@ const every = (d: number) => (d < 14 ? `every ${d} days` : d < 60 ? `every ${Mat
 const STEPS = [7, 14, 21, 30, 45, 60, 90, 120, 180, 365];
 
 export function People({ n, leaving }: { n: number; leaving?: boolean }) {
-  void store.version.value;
   const s = settings.value;
   const list = contacts(store, s.friends, today.value, now.value);
   const ideas = suggestFriends(store, s.friends, today.value);
@@ -82,7 +81,7 @@ function Boat({ c, open, toggle, change }: { c: Contact; open: boolean; toggle: 
             </select>
           </label>
           <p>
-            {c.count ? many(c.count, 'time') : 'Not once'} in the past year
+            {c.count > 1 ? many(c.count, 'time') : c.count ? 'Once' : 'Not once'} in the past year
             {c.last && <>, last {plainTitle(c.last.ev.title).toLowerCase() === c.name.toLowerCase() ? '' : `“${plainTitle(c.last.ev.title)}” `}on {n.dayMonth(c.last.day, 'short')}</>}.
           </p>
           <div class="wrapchips">

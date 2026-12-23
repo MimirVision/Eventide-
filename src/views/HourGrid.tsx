@@ -1,6 +1,6 @@
 /** Hours down, days across. The week and the day share it. */
 import { signal } from '@preact/signals';
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { sunTimes } from '../core/astro.ts';
 import { hoursOf } from '../core/briefing.ts';
 import type { Day } from '../core/cal.ts';
@@ -9,11 +9,12 @@ import { utcToWall, wallMinutes } from '../core/tz.ts';
 import type { Occ } from '../core/types.ts';
 import { showers } from '../core/weather.ts';
 import { fitWords } from '../ui/fit.ts';
-import { clamp, wide as broad } from '../ui/motion.ts';
+import { clamp, mouse, wide as broad } from '../ui/motion.ts';
 import { onPinch } from '../ui/pinch.ts';
 import { onHold, type Point } from '../ui/press.ts';
 import { canEdit, dayBg, dayBlock, dayInk, forecast, locale, moveOcc, names, now, nowMin, place, push, set, settings, splash, store, today, zone } from '../state.ts';
 import { eventMenu } from './actions.ts';
+import { carried, carry, dropDay, grids, hover, nudger, SNAP, snap, type Trip } from './drop.ts';
 import { colorOf, whereOf } from './rows.ts';
 
 export interface Spot {
@@ -70,33 +71,17 @@ export function hourRange(days: Day[]): [number, number] {
   return [from, to];
 }
 
-interface Hover {
-  day: Day;
-  from: number;
-  to: number;
-  occ: Occ | null;
-  kind: 'new' | 'move' | 'end';
-}
-const hover = signal<(Hover & { owner: number }) | null>(null);
-let owners = 0;
-
 /** Height of an hour while two fingers stretch it; afterwards it is a setting. */
 const stretch = signal<number | null>(null);
 export const HOUR = { min: 30, max: 110 };
 export const hourPx = () => stretch.value ?? settings.value.hourPx;
 
-const SNAP = 15;
-const snap = (m: number) => Math.round(m / SNAP) * SNAP;
-
 /** `inset` and `end`: room beside the grid that a notch may cover. `col`: the width of a day in the week, for titles that adapt to it. */
 export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, col }: { days: Day[]; px: number; range: [number, number]; gutter: number; inset?: number; end?: number; small?: boolean; col?: number }) {
   const el = useRef<HTMLDivElement>(null);
-  const me = useMemo(() => ++owners, []);
   const [h0, h1] = range;
   const n = names.value;
   const t = today.value;
-  void store.version.value;
-  void store.hidden.value;
   const lead = gutter + inset;
   const geo = useRef({ days, px, h0, h1, lead, end });
   geo.current = { days, px, h0, h1, lead, end };
@@ -104,7 +89,7 @@ export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, c
 
   useEffect(() => {
     const root = el.current!;
-    let grab = 0; // minutes between the finger and the start of the event
+    let trip: Trip | null = null;
     let raf = 0;
     let last: Point = { x: 0, y: 0 };
     const spot = (p: Point): { day: Day; min: number } => {
@@ -114,90 +99,92 @@ export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, c
       const i = clamp(Math.floor((p.x - r.left - g.lead) / w), 0, g.days.length - 1);
       return { day: g.days[i], min: clamp(g.h0 * 60 + ((p.y - r.top) / g.px) * 60, g.h0 * 60, g.h1 * 60) };
     };
+    grids.set(root, spot);
     const track = (p: Point) => {
       const cur = hover.peek();
-      if (!cur) return;
-      const s = spot(p);
-      if (cur.kind === 'move') {
-        const len = cur.to - cur.from;
-        const from = clamp(snap(s.min - grab), 0, 1440 - Math.min(len, 1440));
-        hover.value = { ...cur, day: s.day, from, to: from + len };
-      } else hover.value = { ...cur, to: Math.max(cur.from + SNAP, snap(s.min)) };
+      if (cur) hover.value = { ...cur, to: Math.max(cur.from + SNAP, snap(spot(p).min)) };
     };
-    const scroller = () => root.closest<HTMLElement>('.vscroll');
+    let nudge = nudger(0);
     const auto = () => {
-      const s = scroller();
-      if (s) {
-        const r = s.getBoundingClientRect();
-        const up = last.y - (r.top + 50);
-        const down = last.y - (r.bottom - 120);
-        const v = up < 0 ? up * 0.12 : down > 0 ? down * 0.12 : 0;
-        if (v) {
-          s.scrollTop += v;
-          track(last);
-        }
-      }
+      if (nudge(root.closest<HTMLElement>('.vscroll, .dscroll'), last.y)) track(last);
       raf = requestAnimationFrame(auto);
     };
     const done = () => {
       cancelAnimationFrame(raf);
       hover.value = null;
     };
-    const create = () => {
-      const h = hover.peek();
+    const create = (h: { day: Day; from: number; to: number } | null) => {
       done();
       if (h) push({ kind: 'quick', day: h.day, from: h.from, to: h.to });
     };
-    return onHold<{ occ: Occ | null; end: boolean; node: Element; p: Point }>(root, {
+    const fresh = (p: Point) => {
+      const s = spot(p);
+      const from = Math.floor(s.min / 30) * 30;
+      return { day: s.day, from, to: from + settings.peek().length };
+    };
+    const off = onHold<{ occ: Occ | null; end: boolean; node: Element; p: Point }>(root, {
       ms: 320,
       mouseDrag: true,
       pick: (target, e) => {
         const node = target.closest<HTMLElement>('[data-occ]');
         const p = { x: e.clientX, y: e.clientY };
-        const at = spot(p);
-        const occ = node ? (store.occurrence(node.dataset.occ!, at.day) ?? null) : null;
+        const occ = node ? (store.occurrence(node.dataset.occ!, spot(p).day) ?? null) : null;
         return { occ, end: !!target.closest('.grip'), node: node ?? root, p };
       },
+      menu: ({ occ, node }, p) => (occ ? eventMenu(occ, p, node) : create(fresh(p))),
       hold: ({ occ, node }, p) => {
         if (occ) eventMenu(occ, p, node);
-        else {
-          const s = spot(p);
-          const from = Math.floor(s.min / 30) * 30;
-          hover.value = { owner: me, kind: 'new', day: s.day, from, to: from + settings.peek().length, occ: null };
-        }
+        else hover.value = { grid: root, kind: 'new', ...fresh(p), occ: null };
       },
       release: ({ occ }) => {
-        if (!occ) create();
+        if (!occ) create(hover.peek());
       },
       drag: {
         start: ({ occ, end, p: from }, p) => {
           eventMenu(null);
+          const s = spot(from);
+          if (occ && !canEdit(occ)) return false;
+          if (occ && !end) {
+            trip = carry(occ, s.day, p, occ.day === occ.endDay ? { grid: root, grab: s.min - occ.startMin } : undefined);
+            return;
+          }
           last = p;
-          if (occ) {
-            if (!canEdit(occ) || occ.day !== occ.endDay) return false;
-            grab = spot(from).min - occ.startMin;
-            hover.value = { owner: me, kind: end ? 'end' : 'move', day: occ.day, from: occ.startMin, to: occ.endMin, occ };
-          } else if (!hover.peek()) {
-            const s = spot(from);
+          nudge = nudger(from.y);
+          if (occ) hover.value = { grid: root, kind: 'end', day: occ.day, from: occ.startMin, to: occ.endMin, occ };
+          else if (!hover.peek()) {
             const a = Math.floor(s.min / SNAP) * SNAP;
-            hover.value = { owner: me, kind: 'new', day: s.day, from: a, to: a + SNAP, occ: null };
+            hover.value = { grid: root, kind: 'new', day: s.day, from: a, to: a + SNAP, occ: null };
           }
           track(p);
           raf = requestAnimationFrame(auto);
         },
         move: (p) => {
+          if (trip) return trip.move(p);
           last = p;
           track(p);
         },
         end: () => {
+          if (trip) {
+            trip.end();
+            trip = null;
+            return;
+          }
           const h = hover.peek();
-          if (h?.kind === 'new') return create();
+          if (h?.kind === 'new') return create(h);
           done();
-          if (h?.occ && (h.day !== h.occ.day || h.from !== h.occ.startMin || h.to !== h.occ.endMin)) moveOcc(h.occ, h.day, h.from, h.to);
+          if (h?.occ && h.to !== h.occ.endMin) moveOcc(h.occ, h.day, [h.from, h.to]);
         },
-        cancel: done,
+        cancel: () => {
+          trip?.cancel();
+          trip = null;
+          done();
+        },
       },
     });
+    return () => {
+      off();
+      grids.delete(root);
+    };
   }, []);
 
   // Pinch to stretch the hours. The hour between the fingers stays between the fingers.
@@ -227,7 +214,7 @@ export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, c
     if (s) s.scrollTop += root.getBoundingClientRect().top + pinned.current!.hours * px - pinned.current!.y;
   }, [px]);
 
-  const hv = hover.value?.owner === me ? hover.value : null;
+  const hv = hover.value && hover.value.grid === el.current ? hover.value : null;
   const H = (h1 - h0) * px;
   const least = ((small ? 13 : 21) / px) * 60;
   // Titles in the week: what is left of a column for them, and their sizes.
@@ -249,7 +236,7 @@ export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, c
         // In narrow columns a later event overlaps an earlier one instead of halving it.
         const onTop = spots.map((x) => !!small && x.cols > 1 && !spots.some((q) => q !== x && q.col !== x.col && q.a < x.b && q.b > x.a && Math.abs(q.a - x.a) < 30));
         return (
-          <div key={d} class={`hcol${isToday ? ' today' : ''}`} style={`--bg:${dayBg(d)};--ink:${dayInk(d)};--blk:${dayBlock(d)}`}>
+          <div key={d} data-day={d} class={`hcol${isToday ? ' today' : ''}${dropDay.value === d ? ' drop' : ''}`} style={`--bg:${dayBg(d)};--ink:${dayInk(d)};--blk:${dayBlock(d)}`}>
             <i class="dark" style={`top:0;height:${clamp(y(rise), 0, H)}px`} />
             <i class="dark" style={`top:${clamp(y(set), 0, H)}px;bottom:0`} />
             {wet.map((x) => (
@@ -274,7 +261,7 @@ export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, c
               return (
                 <button
                   key={o.id}
-                  class={`blk${past ? ' past' : ''}${o.ev.free ? ' free' : ''}${o.ev.status === 'tentative' ? ' maybe' : ''}${hv?.occ?.id === o.id ? ' lifted' : ''}${drop}${height < (small ? 24 : 34) ? ' tiny' : ''}${upright ? ' upright' : ''}`}
+                  class={`blk${past ? ' past' : ''}${o.ev.free ? ' free' : ''}${o.ev.status === 'tentative' ? ' maybe' : ''}${carried.value === o.id || hv?.occ?.id === o.id ? ' lifted' : ''}${drop}${height < (small ? 24 : 34) ? ' tiny' : ''}${upright ? ' upright' : ''}`}
                   data-occ={o.id}
                   style={`top:${top}px;height:${height}px;left:calc(${left * 100}% + 1px);width:calc(${wide * 100}% - 3px);z-index:${1 + x.col};--c:${colorOf(o)}`}
                   aria-label={`${title}, ${n.range(o.startMin, o.endMin)}`}
@@ -282,14 +269,14 @@ export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, c
                 >
                   <b lang={locale.value.tag} style={`${fit && !upright ? `font-size:${fit.size}px;` : ''}${limit}`}>{title}</b>
                   {!small && height >= 42 && <span>{n.range(o.startMin, o.endMin)}{o.ev.place && height > 52 ? ` · ${whereOf(o, true)}` : ''}</span>}
-                  {!small && canEdit(o) && o.day === o.endDay && <i class="grip" />}
+                  {(!small || (mouse.value && height > 16)) && canEdit(o) && o.day === o.endDay && <i class="grip" />}
                 </button>
               );
             })}
             {hv?.day === d && (
               <div class="blk hover" style={`top:${y(hv.from)}px;height:${Math.max(18, y(hv.to) - y(hv.from) - 2)}px;left:1px;width:calc(100% - 3px);--c:${hv.occ ? colorOf(hv.occ) : 'currentColor'}`}>
-                <b>{hv.occ ? plainTitle(hv.occ.ev.title) : 'New'}</b>
                 <em>{n.time(hv.from)}{hv.kind === 'move' ? '' : ` – ${n.time(hv.to)}`}</em>
+                <b>{hv.occ ? plainTitle(hv.occ.ev.title) : 'New'}</b>
               </div>
             )}
             {isToday && nowMin.value >= h0 * 60 && nowMin.value <= h1 * 60 && <i class="hnow" style={`top:${y(nowMin.value)}px`} />}

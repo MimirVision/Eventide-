@@ -85,7 +85,7 @@ export function Search({ n, leaving, text = '' }: { n: number; leaving?: boolean
         ))}
       {p && (
         <p class="insight">
-          <b>{p.title}</b>: {p.year ? many(p.year, 'time') : 'not once'} in the past year{p.year && p.gap ? `, about every ${p.gap === 1 ? 'day' : `${p.gap} days`}` : ''}.
+          <b>{p.title}</b>: {p.year > 1 ? many(p.year, 'time') : p.year ? 'once' : 'not once'} in the past year{p.year && p.gap ? `, about every ${p.gap === 1 ? 'day' : `${p.gap} days`}` : ''}.
           {p.last && ` Last ${relativeDay(p.last.day, t).toLowerCase()}.`}
           {p.next && ` Next ${relativeDay(p.next.day, t).toLowerCase()}.`}
         </p>

@@ -1,12 +1,10 @@
 /** The endless sea of days. */
-import { signal } from '@preact/signals';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { moonEvent, moonPhase } from '../core/astro.ts';
 import { briefing, endWords } from '../core/briefing.ts';
 import { DAY_MS, dow, fromDay, toDay, weekNumber, type Day } from '../core/cal.ts';
 import { toHex } from '../core/color.ts';
 import { many, span, unbroken } from '../core/locale.ts';
-import { plainTitle } from '../core/store.ts';
 import { wallToUtc } from '../core/tz.ts';
 import type { Occ } from '../core/types.ts';
 import { showTemp, SKY_NAME } from '../core/weather.ts';
@@ -17,11 +15,10 @@ import { HeadActions, Title } from '../ui/Head.tsx';
 import { safe, useFrame, useSize } from '../ui/hooks.ts';
 import { Icon, Moon, WxIcon } from '../ui/Icon.tsx';
 import { calm, clamp, EASE, run } from '../ui/motion.ts';
-import { onHold } from '../ui/press.ts';
 import {
-  canEdit, dayBg, dayInk, dayTone, fahrenheit, focus, forecast, holidayCountry, mode, moveOcc, names, now, openDay, palette, place, push, seek, settings, show, splash, store, tickTodo, tintChrome, today, view, weekStart, zone,
+  dayBg, dayInk, dayTone, fahrenheit, focus, forecast, holidayCountry, mode, names, now, openDay, palette, place, push, seek, settings, show, splash, store, tickTodo, tintChrome, today, view, weekStart, zone,
 } from '../state.ts';
-import { eventMenu, ghost } from './actions.ts';
+import { carried, carriedFrom, dropDay, holdEvents } from './drop.ts';
 import { colorOf, isPast, nextUp, rowsFor, whereOf, type Row } from './rows.ts';
 import { Disc, Falling, sky, skyAt, SkyFill } from './Sky.tsx';
 import { Strip } from './strip.ts';
@@ -31,8 +28,6 @@ const ROW = 27;
 const DETAIL = 19;
 const MONTH = 74;
 export const HEAD_H = 54;
-
-const dropDay = signal<Day | null>(null);
 
 const hasDetail = (r: Row, d: Day, next: Occ | null) => d === today.value && r.kind === 'event' && !!r.occ && (r.occ.id === next?.id || (r.occ.start <= now.value && r.occ.end > now.value));
 
@@ -231,65 +226,7 @@ export function Timeline() {
     };
   }, [n]);
 
-  // Hold an event for its menu, keep moving to drag it to another day.
-  useEffect(() => {
-    const el = ref.current!;
-    let scroll = 0;
-    let last = { x: 0, y: 0 };
-    const under = (y: number): Day | null => live.current.at(el.scrollTop - PAST + y - el.getBoundingClientRect().top);
-    const auto = () => {
-      const r = el.getBoundingClientRect();
-      const up = last.y - (r.top + 110);
-      const down = last.y - (r.bottom - 130);
-      const v = up < 0 ? up * 0.12 : down > 0 ? down * 0.12 : 0;
-      if (v) {
-        el.scrollTop += v;
-        dropDay.value = under(last.y);
-      }
-      scroll = requestAnimationFrame(auto);
-    };
-    const finish = () => {
-      cancelAnimationFrame(scroll);
-      dropDay.value = null;
-      ghost.value = null;
-    };
-    return onHold<{ occ: Occ | null; day: Day; node: Element }>(el, {
-      mouseDrag: true,
-      pick: (target) => {
-        const band = target.closest<HTMLElement>('[data-day]');
-        if (!band || target.closest('.tick')) return null;
-        const day = Number(band.dataset.day);
-        const node = target.closest<HTMLElement>('[data-occ]');
-        return { occ: node ? (store.occurrence(node.dataset.occ!, day) ?? null) : null, day, node: node ?? band };
-      },
-      hold: ({ occ, day, node }, p) => {
-        if (occ) eventMenu(occ, p, node);
-        else push({ kind: 'quick', day });
-      },
-      drag: {
-        start: ({ occ }, p) => {
-          if (!occ || !canEdit(occ)) return false;
-          eventMenu(null);
-          last = p;
-          ghost.value = { ...p, text: plainTitle(occ.ev.title), color: colorOf(occ), occ };
-          dropDay.value = under(p.y);
-          scroll = requestAnimationFrame(auto);
-        },
-        move: (p) => {
-          last = p;
-          ghost.value = ghost.value && { ...ghost.value, ...p };
-          dropDay.value = under(p.y);
-        },
-        end: () => {
-          const g = ghost.value;
-          const d = dropDay.value;
-          finish();
-          if (g?.occ && d !== null && d !== g.occ.day) moveOcc(g.occ, d);
-        },
-        cancel: finish,
-      },
-    });
-  }, []);
+  useEffect(() => holdEvents(ref.current!, { empty: (day) => push({ kind: 'quick', day }) }), []);
 
   const click = (e: MouseEvent) => {
     const target = e.target as Element;
@@ -305,13 +242,16 @@ export function Timeline() {
 
   const days: Day[] = [];
   for (let d = win[0]; d <= win[1]; d++) days.push(d);
+  const held = carriedFrom.value;
+  if (held !== null && !days.includes(held)) days.push(held);
   const w = size.w || PERIOD;
   const { y: ly } = fromDay(lead);
   return (
     <div class="timeline">
       <div class="scroller" ref={ref} onScroll={onScroll} onClick={click} tabIndex={-1}>
         <div class="strip" ref={inner} style={`height:${PAST * 2}px`}>
-          {days.map((d) => [
+          {/* One flat list: a day keeps its place in the page while others come and go. */}
+          {days.flatMap((d) => [
             d === t && <SkyPanel key="sky" top={PAST - skyH} h={skyH} width={w} />,
             <Band key={d} d={d} top={PAST + strip.top(d)} h={strip.height(d)} width={w} next={d === t ? next : null} />,
           ])}
@@ -334,7 +274,6 @@ export function Timeline() {
 
 function SkyPanel({ top, h, width }: { top: number; h: number; width: number }) {
   const text = briefing({ day: today.value, today: today.value, now: now.value, store, zone: zone.value, names: names.value, wx: forecast.value, place: place.value });
-  void store.version.value;
   return (
     <section class="skypanel" style={`top:${top}px;height:${h}px;--bg:${toHex(sky.value.top)}`}>
       <span class="sways"><Crest h={9} seed={5} width={width} /></span>
@@ -355,8 +294,6 @@ function SkyPanel({ top, h, width }: { top: number; h: number; width: number }) 
 }
 
 function Band({ d, top, h, width, next }: { d: Day; top: number; h: number; width: number; next: Occ | null }) {
-  void store.version.value;
-  void store.hidden.value;
   const el = useRef<HTMLElement>(null);
   const t = today.value;
   const n = names.value;
@@ -413,7 +350,7 @@ function Band({ d, top, h, width, next }: { d: Day; top: number; h: number; widt
       )}
       {ribbons.map((r) => {
         const [i, of] = r.part!;
-        return <span key={r.key} class={`ribbon${i === 1 ? ' first' : ''}${i === of ? ' last' : ''}`} style={`--c:${colorOf(r.occ!)};left:calc(var(--rib) + ${laneOf(r.occ!) * 5}px);top:${num === 1 && i === 1 ? MONTH + 20 : i === 1 ? 20 : -20}px${i > 1 ? `;--up:${(20 - crestOf(d) / 2).toFixed(1)}px;--p:color-mix(in srgb, ${dayInk(d - 1)} 22%, ${dayBg(d - 1)})` : ''}`} />;
+        return <span key={r.key} class={`ribbon${i === 1 ? ' first' : isToday ? ' rises' : ''}${i === of ? ' last' : ''}`} style={`--c:${colorOf(r.occ!)};left:calc(var(--rib) + ${laneOf(r.occ!) * 5}px);top:${num === 1 && i === 1 ? MONTH + 20 : i === 1 ? 20 : isToday ? 2 : -20}px${i > 1 && !isToday ? `;--up:${(20 - crestOf(d) / 2).toFixed(1)}px;--p:color-mix(in srgb, ${dayInk(d - 1)} 22%, ${dayBg(d - 1)})` : ''}`} />;
       })}
       <div class="band-in">
         <button class="date" aria-label={label}>
@@ -472,7 +409,7 @@ function Line({ r, d, next }: { r: Row; d: Day; next: Occ | null }) {
     if (o.ev.place) more += ` · ${whereOf(o, true)}`;
   }
   return (
-    <li class={`ln ${r.kind}${past ? ' past' : ''}${r.done ? ' done' : ''}${o?.ev.free ? ' free' : ''}`} data-occ={o?.id}>
+    <li class={`ln ${r.kind}${past ? ' past' : ''}${r.done ? ' done' : ''}${o?.ev.free ? ' free' : ''}${o && carried.value === o.id ? ' lifted' : ''}`} data-occ={o?.id}>
       {live ? <time>Now</time> : <At t={r.time} />}
       {r.kind === 'todo' ? (
         <button class="tick" aria-label={r.done ? `Mark ${r.text} as not done` : `Mark ${r.text} as done`} aria-pressed={r.done} onClick={() => tickTodo(o!)} style={`--c:${colorOf(o!)}`}>

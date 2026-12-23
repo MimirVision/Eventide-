@@ -1,7 +1,7 @@
 /** The calendar in memory: parsed files, a per-year index, and undoable changes. */
 import { batch, signal } from '@preact/signals';
 import { fromDay, toDay, type Day } from './cal.ts';
-import { occurrences, parseResource, type Change, type Parsed } from './event.ts';
+import { again, occurrences, parseResource, type Change, type Parsed } from './event.ts';
 import { UTC, type Zone } from './tz.ts';
 import { resKey, type Calendar, type CalEvent, type Occ, type Resource } from './types.ts';
 
@@ -18,7 +18,7 @@ export class Store {
   calendars = signal<Calendar[]>([]);
   /** Calendars switched off by the person. */
   hidden = signal<ReadonlySet<string>>(new Set());
-  /** Bumped whenever events change; views read it to stay fresh. */
+  /** Bumped whenever events change. Every reader below reads it too, so whatever shows a day hears of changes to it. */
   version = signal(0);
   zone: Zone = UTC;
 
@@ -81,12 +81,15 @@ export class Store {
   }
 
   get(key: string): Parsed | undefined {
+    void this.version.value;
     return this.entries.get(key)?.p;
   }
   resource(key: string): Resource | undefined {
+    void this.version.value;
     return this.entries.get(key)?.res;
   }
   resources(): Resource[] {
+    void this.version.value;
     return [...this.entries.values()].map((e) => e.res);
   }
   calendar(id: string): Calendar | undefined {
@@ -184,9 +187,10 @@ export class Store {
 
   /** Visible events on a day: all-day first, then by time. */
   day(d: Day, only?: string | null): Occ[] {
+    void this.version.value;
+    const hidden = this.hidden.value;
     const list = this.year(fromDay(d).y).days.get(d);
     if (!list) return [];
-    const hidden = this.hidden.value;
     if (only) return list.filter((o) => o.ev.calId === only);
     return hidden.size ? list.filter((o) => !hidden.has(o.ev.calId)) : list;
   }
@@ -206,11 +210,11 @@ export class Store {
 
   /** How full a day is, 0 (open) to 1 (packed). Drives wave height everywhere. */
   load(d: Day, only?: string | null): number {
-    if (this.loadVersion !== this.version.peek()) {
+    if (this.loadVersion !== this.version.value) {
       this.loads.clear();
-      this.loadVersion = this.version.peek();
+      this.loadVersion = this.version.value;
     }
-    const key = `${d}|${only ?? [...this.hidden.peek()].join()}`;
+    const key = `${d}|${only ?? [...this.hidden.value].join()}`;
     let v = this.loads.get(key);
     if (v === undefined) this.loads.set(key, (v = loadOf(this.day(d, only), d)));
     return v;
@@ -224,8 +228,15 @@ export class Store {
     return undefined;
   }
 
+  /** The same occurrence as it is now: something may have come in since `o` was read. Undefined when it is gone. */
+  current(o: Occ): Occ | undefined {
+    const p = this.get(o.ev.key);
+    return (p && again(p, o, this.zone)) || undefined;
+  }
+
   /** Every event definition, for search and suggestions. */
   *events(): Generator<{ ev: CalEvent; p: Parsed }> {
+    void this.version.value;
     for (const { p } of this.entries.values()) {
       if (p.master) yield { ev: p.master, p };
       for (const o of p.overrides) yield { ev: o, p };

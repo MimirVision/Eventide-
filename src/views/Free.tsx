@@ -17,7 +17,6 @@ const WINDOW: Record<When, (wd: number) => [number, number] | null> = {
 };
 
 export function FreeTimes({ n, leaving, from }: { n: number; leaving?: boolean; from: Day }) {
-  void store.version.value;
   void now.value;
   const [when, setWhen] = useState<When>('evening');
   const [len, setLen] = useState('60');

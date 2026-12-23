@@ -16,7 +16,7 @@ export interface Found {
 export function find(store: Store, q: string, today: Day, now: number): Found {
   const words = fold(q).split(/\s+/).filter(Boolean);
   if (!words.length) return { ahead: [], past: [], pattern: null };
-  const hidden = store.hidden.peek();
+  const hidden = store.hidden.value;
   const hit = new Map<string, boolean>();
   const test = (e: CalEvent): boolean => {
     const id = `${e.key}@${e.recurrenceId}`;

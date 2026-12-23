@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 import { daysInMonth, dow, fromDay, monthIndex, monthStart, startOfWeek, weekNumber, type Day } from '../core/cal.ts';
 import { relativeDay } from '../core/locale.ts';
 import { smooth } from '../core/waves.ts';
+import type { Occ } from '../core/types.ts';
 import { showTemp } from '../core/weather.ts';
 import { At, Chip, Seg } from '../ui/bits.tsx';
 import { Crest } from '../ui/Crest.tsx';
@@ -18,7 +19,9 @@ import { onPinch } from '../ui/pinch.ts';
 import { onHold } from '../ui/press.ts';
 import { Swell } from '../ui/swell.ts';
 import { toHex } from '../core/color.ts';
-import { dayBg, dayInk, fahrenheit, focus, forecast, names, openDay, openedDay, push, set, settings, show, splash, store, tintChrome, today, view, weekStart } from '../state.ts';
+import { canEdit, dayBg, dayInk, fahrenheit, focus, forecast, names, openDay, openedDay, push, set, settings, show, splash, store, tintChrome, today, view, weekStart } from '../state.ts';
+import { eventMenu } from './actions.ts';
+import { carried, carry, dropDay, holdEvents, type Trip } from './drop.ts';
 import { colorOf, firstLines, foremost, inLines, isBar, rowsFor, type Row } from './rows.ts';
 import { sky, skyVars, Stars } from './Sky.tsx';
 
@@ -97,35 +100,47 @@ export function MonthView({ bare = false }: { bare?: boolean }) {
     });
   }, []);
 
-  // Rest a finger, then slide across the days.
-  useEffect(
-    () =>
-      onHold<Day>(wrap.current!, {
-        ms: 170,
-        mouseDrag: true,
-        pick: (el) => {
-          const c = el.closest<HTMLElement>('.page:not([inert]) [data-day]');
-          return c ? Number(c.dataset.day) : null;
+  // Rest a finger, then slide across the days. Where events can be told apart, they are what is held.
+  useEffect(() => {
+    let trip: Trip | null = null;
+    const slide = (d: Day) => {
+      pick(d);
+      scrubbing.value = true;
+    };
+    const stop = () => {
+      trip = null;
+      scrubbing.value = false;
+    };
+    return onHold<{ d: Day; occ: Occ | null; node: Element }>(wrap.current!, {
+      ms: bare ? 320 : 170,
+      mouseDrag: true,
+      pick: (el) => {
+        const c = el.closest<HTMLElement>('.page:not([inert]) [data-day]');
+        if (!c) return null;
+        const d = Number(c.dataset.day);
+        const node = bare ? el.closest<HTMLElement>('[data-occ]') : null;
+        return { d, occ: (node && store.occurrence(node.dataset.occ!, d)) || null, node: node ?? c };
+      },
+      menu: ({ d, occ, node }, p) => (occ ? eventMenu(occ, p, node) : push({ kind: 'quick', day: d })),
+      hold: ({ d, occ, node }, p) => (occ ? eventMenu(occ, p, node) : slide(d)),
+      release: stop,
+      drag: {
+        start: ({ d, occ }, p) => {
+          if (!occ) return slide(d);
+          if (!canEdit(occ)) return false;
+          eventMenu(null);
+          trip = carry(occ, d, p);
         },
-        hold: (d) => {
-          pick(d);
-          scrubbing.value = true;
+        move: (p) => {
+          if (trip) return trip.move(p);
+          const d = dayAt(wrap.current!, p.x, p.y);
+          if (d !== null) pick(d);
         },
-        drag: {
-          start: (d) => {
-            pick(d);
-            scrubbing.value = true;
-          },
-          move: (p) => {
-            const d = dayAt(wrap.current!, p.x, p.y);
-            if (d !== null) pick(d);
-          },
-          end: () => (scrubbing.value = false),
-          cancel: () => (scrubbing.value = false),
-        },
-      }),
-    [],
-  );
+        end: () => (trip?.end(), stop()),
+        cancel: () => (trip?.cancel(), stop()),
+      },
+    });
+  }, []);
 
   return (
     <div class={`month${detail ? ' detail' : ''}${bare ? ' bare' : ''}`} style={`${skyVars.value};--gut:${gut}px`}>
@@ -217,8 +232,6 @@ function Sea({ index, rel, w, h, gut, picked, detail, bare }: { index: number; r
   const col = (w - gut) / 7;
   const roomy = bare && col > 98;
   const size = roomy ? LARGE : bare ? SNUG : SMALL;
-  void store.version.value;
-  void store.hidden.value;
 
   const levels = useMemo(() => Array.from({ length: weeks * 7 }, (_, i) => (i >= lead && i < lead + count ? store.load(first + i - lead, one) : 0)), [index, one, weeks, lead, store.version.value, store.hidden.value]);
 
@@ -368,7 +381,7 @@ function Sea({ index, rel, w, h, gut, picked, detail, bare }: { index: number; r
         const list = store.day(d, one);
         const r = Math.floor(i / 7);
         const load = levels[i];
-        const cls = `cell${d === t ? ' now' : ''}${d === picked ? ' on' : ''}`;
+        const cls = `cell${d === t ? ' now' : ''}${d === picked ? ' on' : ''}${dropDay.value === d ? ' drop' : ''}`;
         return (
           <button key={d} class={cls} data-day={d} data-i={i} style={`width:${col}px;height:${rowH}px;color:var(--i${tone(r)})`} aria-label={`${names.value.full(d)}, ${list.length ? `${list.length} planned` : 'open'}`} aria-pressed={d === picked}
             onClick={(e) => {
@@ -403,7 +416,7 @@ function Titles({ rows, more }: { rows: (Row | null)[]; more: number }) {
     <span class="titles">
       {rows.map((r, k) =>
         r ? (
-          <i key={r.key} class={`tt ${r.kind}${isBar(r) ? ' bar' : ''}${r.done ? ' done' : ''}`} data-occ={r.occ?.id} style={r.occ ? `--c:${colorOf(r.occ)}` : undefined}>
+          <i key={r.key} class={`tt ${r.kind}${isBar(r) ? ' bar' : ''}${r.done ? ' done' : ''}${r.occ && carried.value === r.occ.id ? ' lifted' : ''}`} data-occ={r.occ?.id} style={r.occ ? `--c:${colorOf(r.occ)}` : undefined}>
             {!isBar(r) && r.text}
           </i>
         ) : (
@@ -420,14 +433,15 @@ function Panel({ d }: { d: Day }) {
   const [ref, size] = useSize<HTMLElement>();
   const n = names.value;
   const t = today.value;
-  void store.version.value;
   const rows = rowsFor(d, only.value);
   const wx = forecast.value?.days.find((x) => x.day === d);
   const isToday = d === t;
   const max = Math.max(1, Math.floor((size.h - 146) / 27));
+  // An event can be carried from here up to a day of the month.
+  useEffect(() => holdEvents(el.current!), []);
   const { show, more } = firstLines(rows, max, isToday);
   return (
-    <section class="panel" ref={(x) => { el.current = x; ref.current = x; }} style={`--bg:${dayBg(d)};--ink:${dayInk(d)}`} onClick={(e) => {
+    <section class="panel" data-day={d} ref={(x) => { el.current = x; ref.current = x; }} style={`--bg:${dayBg(d)};--ink:${dayInk(d)}`} onClick={(e) => {
       const node = (e.target as Element).closest<HTMLElement>('[data-occ]');
       const occ = node && store.occurrence(node.dataset.occ!, d);
       if (occ) push({ kind: 'event', occ });
@@ -448,7 +462,7 @@ function Panel({ d }: { d: Day }) {
       </header>
       <ul>
         {show.map((r, i) => (
-          <li key={r.key} class={`ln ${r.kind}${r.done ? ' done' : ''}`} data-occ={r.occ?.id}>
+          <li key={r.key} class={`ln ${r.kind}${r.done ? ' done' : ''}${r.occ && carried.value === r.occ.id ? ' lifted' : ''}`} data-occ={r.occ?.id}>
             <At t={r.time} />
             {r.occ ? <s class="dot" style={`--c:${colorOf(r.occ)}`} /> : <s />}
             <button class="name">

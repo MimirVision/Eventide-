@@ -1,7 +1,7 @@
 /** An endless row (or column) of pages on native scrolling, with only the near ones in the page. */
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { useFrame, useSize } from './hooks.ts';
+import { useFrame, useRest, useSize } from './hooks.ts';
 import { calm } from './motion.ts';
 
 interface Props {
@@ -25,7 +25,6 @@ export function Pager({ axis, index, min, max, onNear, onIndex, onAt, children, 
   const [ref, size] = useSize<HTMLDivElement>();
   const [near, setNear] = useState(index);
   const at = useRef(index);
-  const rest = useRef(0);
   /** Where the app itself is scrolling to. Pages passed on such a trip are not a choice. */
   const going = useRef<number | null>(null);
   const want = useRef(index);
@@ -35,6 +34,18 @@ export function Pager({ axis, index, min, max, onNear, onIndex, onAt, children, 
   const pos = () => (X ? ref.current!.scrollLeft : ref.current!.scrollTop);
   const put = (v: number, smooth = false) => ref.current!.scrollTo({ [X ? 'left' : 'top']: v, behavior: smooth ? 'smooth' : 'instant' });
 
+  const rest = useRest(ref, {
+    at: () => pos() / len + min,
+    len: () => len,
+    arrive: (n) => {
+      // Standing still where it was is not an arrival: the trip has not set off yet, or something cut it short.
+      if (going.current !== null && going.current !== n) return put((going.current - min) * len, true);
+      going.current = null;
+      if (n !== want.current) onNear?.(n);
+      onIndex(n);
+    },
+    send: (n) => put(((going.current ?? n) - min) * len, !calm.peek()),
+  });
   const read = useFrame(() => {
     if (!len || !ref.current) return;
     const p = pos() / len + min;
@@ -45,24 +56,13 @@ export function Pager({ axis, index, min, max, onNear, onIndex, onAt, children, 
       setNear(n);
       if (going.current === null) onNear?.(n);
     }
-    clearTimeout(rest.current);
-    rest.current = window.setTimeout(() => {
-      if (!ref.current || Math.abs(pos() / len + min - n) >= 0.02) return;
-      // Standing still halfway is not an arrival: the trip has not set off yet, or something cut it short.
-      if (going.current !== null && going.current !== n) return put((going.current - min) * len, true);
-      going.current = null;
-      if (n !== want.current) onNear?.(n);
-      onIndex(n);
-    }, 80);
+    rest.moved();
   });
   useEffect(() => {
     const el = ref.current!;
     const taken = () => (going.current = null);
     el.addEventListener('pointerdown', taken);
-    return () => {
-      clearTimeout(rest.current);
-      el.removeEventListener('pointerdown', taken);
-    };
+    return () => el.removeEventListener('pointerdown', taken);
   }, []);
 
   // A wheel moves too little to reach the next page by itself, so one push of it, or one stroke on a trackpad, turns one page.
@@ -118,7 +118,7 @@ export function Pager({ axis, index, min, max, onNear, onIndex, onAt, children, 
 
   useLayoutEffect(() => {
     if (!len || index === (going.current ?? at.current)) return;
-    clearTimeout(rest.current);
+    rest.stop();
     const step = Math.sign(index - at.current);
     if (Math.abs(index - at.current) > 1) {
       // Skip the middle of a long trip.

@@ -1,5 +1,5 @@
 /** Write it the way you would say it. The panel takes the colour of the day you mean. */
-import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { DAY_MS, isoDate, parseIsoDate, type Day } from '../core/cal.ts';
 import { untilOn } from '../core/event.ts';
 import { relativeDay, span } from '../core/locale.ts';
@@ -13,7 +13,7 @@ import { Icon, type IconName } from '../ui/Icon.tsx';
 import { draft } from '../ui/hot.ts';
 import { EASE, run, wide } from '../ui/motion.ts';
 import { surface } from '../ui/tone.ts';
-import { addDraft, blankDraft, defaultCalendar, gone, holidayCountry, locale, names, now, nowMin, pop, push, store, today, writable, zone } from '../state.ts';
+import { addDraft, blankDraft, defaultCalendar, gone, holidayCountry, locale, names, now, nowMin, pop, push, say, store, today, writable, zone } from '../state.ts';
 import { alarmText, ruleText } from './actions.ts';
 import { toneOf } from './EventSheet.tsx';
 
@@ -25,6 +25,14 @@ interface Manual {
   alert?: null;
   rule?: null;
   place?: '';
+}
+
+/** Everything beside the text, to go on with after it was closed by a slip. */
+export interface ByHand {
+  man: Manual;
+  /** Parts of the text that are only words after all. */
+  words: string[];
+  taken?: Habit;
 }
 
 export function toDraft(p: Parse, base: { day?: Day; from?: number; to?: number }, m: Manual, todo: boolean, habit?: Habit): { d: Draft; guess: boolean } {
@@ -62,15 +70,14 @@ export function toDraft(p: Parse, base: { day?: Day; from?: number; to?: number 
   return { d, guess };
 }
 
-export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: asked = false }: { n: number; leaving?: boolean; text?: string; day?: Day; from?: number; to?: number; todo?: boolean }) {
+export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: asked, set }: { n: number; leaving?: boolean; text?: string; day?: Day; from?: number; to?: number; todo?: boolean; set?: ByHand }) {
   const [text, setText] = useState(first);
   draft.text = text;
-  const [man, setMan] = useState<Manual>({});
+  const [man, setMan] = useState<Manual>(set?.man ?? {});
   /** Pressed or not; until then the text decides. */
-  const [ticked, setTicked] = useState<boolean | undefined>(asked || undefined);
-  /** Parts of the text that are only words after all. */
-  const [words, setWords] = useState<string[]>([]);
-  const [taken, setTaken] = useState<Habit | undefined>();
+  const [ticked, setTicked] = useState(asked);
+  const [words, setWords] = useState(set?.words ?? []);
+  const [taken, setTaken] = useState(set?.taken);
   const panel = useRef<HTMLFormElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const mirror = useRef<HTMLDivElement>(null);
@@ -88,7 +95,7 @@ export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: a
   const start = Math.round((d.start - on * DAY_MS) / 60_000);
   const end = Math.round((d.end - on * DAY_MS) / 60_000);
   const cal = store.calendar(d.calId);
-  const ideas = useMemo(() => (p.title && p.title === taken?.title ? [] : p.title ? suggest(store, p.title, now.value, 3) : offers(store, on, now.value, 3)), [p.title, taken, on]);
+  const ideas = useMemo(() => (p.title && p.title === taken?.title ? [] : p.title ? suggest(store, p.title, now.value, 3) : offers(store, on, now.value, 3)), [p.title, taken, on, store.version.value]);
   const clash = d.allDay ? [] : store.day(on).filter((o) => !o.allDay && !o.ev.free && o.startMin < end && o.endMin > start && o.day === on);
   const last = Math.floor((d.end - 1) / DAY_MS);
 
@@ -109,11 +116,16 @@ export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: a
     if (mirror.current) mirror.current.scrollTop = t.scrollTop;
   }, [text]);
 
+  const done = useRef(false);
   const save = () => {
     if (!p.title.trim()) return input.current?.focus();
+    done.current = true;
     pop(id);
     addDraft(d);
   };
+  useEffect(() => {
+    if (leaving && !done.current && text.trim()) say('Not added', { label: 'Keep writing', run: () => push({ kind: 'quick', text, day, from, to, todo: ticked, set: { man, words, taken } }) });
+  }, [leaving]);
   const drop = (x: Partial<Manual>) => {
     setMan({ ...man, ...x });
     input.current?.focus();
@@ -208,7 +220,7 @@ export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: a
         )}
         <div class="qfoot">
           <button type="button" class={`chip${todo ? ' on' : ''}`} aria-pressed={todo} onClick={() => { setTicked(!todo); input.current?.focus(); }}><Icon name="check-circle-fill" size={16} />To-do</button>
-          <button type="button" class="chip" onClick={() => { pop(id); push({ kind: 'edit', draft: text.trim() || todo || !d.allDay ? d : { ...blankDraft(on), calId: d.calId } }); }}>Details</button>
+          <button type="button" class="chip" onClick={() => { done.current = true; pop(id); push({ kind: 'edit', draft: text.trim() || todo || !d.allDay ? d : { ...blankDraft(on), calId: d.calId } }); }}>Details</button>
           <button class="primary small" disabled={!p.title.trim()}>Add</button>
         </div>
         <Crest h={13} seed={3} width={820} class="under" foam />

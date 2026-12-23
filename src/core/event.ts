@@ -232,6 +232,23 @@ export function place(ev: CalEvent, start: number, end: number, rid: number, rep
   return { id, ev, start, end, day, endDay, startMin: wallMinutes(ws), endMin, allDay: false, repeats, rid };
 }
 
+/** The same occurrence in the file as it is now, which may have changed since `o` was read; null when it is gone. */
+export function again(p: Parsed, o: Occ, zone: Zone): Occ | null {
+  const m = p.master;
+  const live = (ev: CalEvent, rid: number) => (ev.status === 'cancelled' ? null : place(ev, ev.startUtc, ev.endUtc, rid, !!m && ev !== m, zone));
+  const own = p.overrides.find((x) => x.recurrenceId === o.rid);
+  if (own) return live(own, o.rid);
+  if (!m) return null;
+  if (!m.rule && !m.rdates.length) {
+    // What was a series may be a single event by now: then only one of its days is left.
+    const x = live(m, m.startUtc);
+    return x && o.repeats && x.rid !== o.rid && x.day !== o.day ? null : x;
+  }
+  const near = (d: Day) => occurrences(p, d - 1, d + 1, zone);
+  // Or the whole series has moved to another hour.
+  return near(wallDay(o.rid)).find((x) => x.rid === o.rid) ?? near(o.day).find((x) => x.day === o.day) ?? null;
+}
+
 // ---------------------------------------------------------------- edits
 
 export interface Change {
@@ -391,6 +408,15 @@ export function draftOf(o: Occ): Draft {
     alarms: ev.alarms.filter((a) => a.at === undefined && !a.related).map((a) => a.min),
     travel: ev.travel,
   };
+}
+
+/** What was changed in `mine` since `base`, on top of `now`: whatever somebody else has changed in the meantime stays. */
+export function rebase(mine: Draft, base: Draft, now: Draft): Draft {
+  const out = { ...now };
+  const together: (keyof Draft)[][] = [['title'], ['calId'], ['allDay', 'start', 'end', 'tz'], ['place', 'geo'], ['notes'], ['url'], ['rule'], ['alarms'], ['travel']];
+  for (const keys of together)
+    if (keys.some((k) => JSON.stringify(mine[k]) !== JSON.stringify(base[k]))) Object.assign(out, Object.fromEntries(keys.map((k) => [k, mine[k]])));
+  return out;
 }
 
 const splitKey = (key: string): [string, string] => {

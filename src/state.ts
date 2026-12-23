@@ -1,17 +1,18 @@
 /** App-wide state. Views read signals; every action lives here so all views behave alike. */
 import { batch, computed, effect, signal } from '@preact/signals';
 import { DAY_MS, dow, toDay, type Day } from './core/cal.ts';
-import { createIcs, draftOf, removeOcc, saveEdit, setHomeZone, type Change } from './core/event.ts';
+import { createIcs, draftOf, rebase, removeOcc, saveEdit, setHomeZone, type Change } from './core/event.ts';
 import { detectLocale, homeAfter, Names, type Home } from './core/locale.ts';
 import { merge3 } from './core/merge.ts';
 import type { Friend } from './core/people.ts';
 import { asTodo, plainTitle, Store, todoState } from './core/store.ts';
 import { cssVars, DEFAULT_MIX, palette as makePalette, themeById, type Mix } from './core/theme.ts';
 import { toHex } from './core/color.ts';
-import { deviceZoneId, UTC, utcToWall, wallDay, wallMinutes, zoneFor, type Zone } from './core/tz.ts';
+import { deviceZoneId, UTC, utcToWall, wallDay, wallMinutes, wallToUtc, zoneFor, type Zone } from './core/tz.ts';
 import { resKey, type Calendar, type Draft, type Occ, type Scope } from './core/types.ts';
 import { fetchForecast, placeForZone, sampleForecast, type Forecast, type Place } from './core/weather.ts';
 import { motionPref, prefersDark, wide } from './ui/motion.ts';
+import type { ByHand } from './views/Quick.tsx';
 
 export const PREVIEW: boolean = typeof __PREVIEW__ !== 'undefined' && __PREVIEW__;
 
@@ -284,8 +285,8 @@ export function openDay(day: Day, el?: Element | null): void {
 
 export type Layer =
   | { kind: 'event'; occ: Occ }
-  | { kind: 'edit'; draft: Draft; occ?: Occ }
-  | { kind: 'quick'; text?: string; day?: Day; from?: number; to?: number; todo?: boolean }
+  | { kind: 'edit'; draft: Draft; todo?: boolean; occ?: Occ }
+  | { kind: 'quick'; text?: string; day?: Day; from?: number; to?: number; todo?: boolean; set?: ByHand }
   | { kind: 'search'; text?: string }
   | { kind: 'menu' }
   | { kind: 'settings' }
@@ -380,7 +381,6 @@ function enact(changes: Change[]): () => void {
       return u.ics && cur && ours && cur !== ours ? { ...u, ics: merge3(ours, u.ics, cur).ics } : u;
     });
     outbox.push(back, store.apply(back));
-    toast.value = null;
   };
 }
 
@@ -405,9 +405,15 @@ export function blankDraft(day: Day, from?: number, to?: number): Draft {
   };
 }
 
-const dayOf = (d: Draft) => Math.floor(d.start / DAY_MS);
+/** The day it falls on here: something kept in another time zone may already be on the next one. */
+const dayOf = (d: Draft): Day => {
+  const there = !d.allDay && d.tz !== zone.value.id && zoneFor(d.tz);
+  return wallDay(there ? utcToWall(zone.value, wallToUtc(there, d.start)) : d.start);
+};
 
 export function addDraft(d: Draft, text?: string): void {
+  // The calendar it was meant for may have gone while it was being written.
+  if (!store.calendar(d.calId)) d = { ...d, calId: defaultCalendar.value?.id ?? d.calId };
   const { uid, ics } = createIcs(d);
   const n = names.value;
   const day = dayOf(d);
@@ -419,34 +425,51 @@ const askScope = (verb: string): Promise<Scope | null> =>
   // The question is open already: a second tap is not a second question.
   layers.value.some((l) => l.kind === 'scope' && !l.leaving) ? Promise.resolve(null) : new Promise((pick) => push({ kind: 'scope', verb, pick }));
 
-export async function saveDraft(o: Occ, d: Draft, text = 'Saved'): Promise<boolean> {
-  const p = store.get(o.ev.key);
-  if (!p) return false;
-  const scope: Scope | null = o.repeats && p.master?.rule ? await askScope('Change') : 'all';
+/** "Lunch with Kim moved to Friday 25 Dec" */
+const movedTo = (title: string, day: Day) => `${plainTitle(title)} moved to ${names.value.day(day, { weekday: 'long', day: 'numeric', month: 'short' })}`;
+
+/** One of a series that is still one: which of them is meant? Null when nobody says. */
+const scopeOf = async (o: Occ, verb: string): Promise<Scope | null> => (store.current(o)?.repeats && store.get(o.ev.key)?.master?.rule ? askScope(verb) : 'all');
+
+export async function saveDraft(o: Occ, d: Draft): Promise<boolean> {
+  const scope = await scopeOf(o, 'Change');
   if (!scope) return false;
-  commit(settle(saveEdit(p, o, d, scope), o.ev.calId), text, { day: dayOf(d) });
+  // Somebody else may have changed it since it was opened here, or deleted it.
+  const cur = store.current(o);
+  if (!cur) {
+    addDraft(o.repeats ? { ...d, rule: null } : d, `${plainTitle(d.title)} had been deleted. It is back`);
+    return true;
+  }
+  const out = rebase(d, draftOf(o), draftOf(cur));
+  const day = dayOf(out);
+  commit(settle(saveEdit(store.get(o.ev.key)!, cur, out, scope), cur.ev.calId), day === cur.day ? 'Saved' : movedTo(out.title, day), { day });
   return true;
 }
 
-/** Moves one occurrence without asking; the toast can undo it. */
-export function moveOcc(o: Occ, toDay_: Day, startMin?: number, endMin?: number): void {
-  const p = store.get(o.ev.key);
-  if (!p) return;
+/** Moves one occurrence without asking; the toast can undo it. `at`: from when to when, in minutes. Without it, it keeps its time. */
+export function moveOcc(was: Occ, toDay_: Day, at?: [number, number]): void {
+  const o = store.current(was);
+  if (!o) return say(`${plainTitle(was.ev.title)} has been deleted`);
   const d = draftOf(o);
-  const shift = (toDay_ - o.day) * DAY_MS + (startMin === undefined ? 0 : (startMin - o.startMin) * 60_000);
-  d.start += shift;
-  d.end = endMin === undefined ? d.end + shift : d.start + (endMin - (startMin ?? o.startMin)) * 60_000;
-  const n = names.value;
-  const where = toDay_ === o.day && startMin !== undefined ? n.time(startMin) : n.day(toDay_, { weekday: 'long', day: 'numeric', month: 'short' });
-  commit(saveEdit(p, o, d, o.repeats ? 'this' : 'all'), `${plainTitle(o.ev.title)} moved to ${where}`, { day: toDay_ });
+  if (at) {
+    // An hour it is dropped on is one of the clock here, wherever its own times are kept.
+    const there = d.tz !== zone.value.id && zoneFor(d.tz);
+    [d.start, d.end] = at.map((m) => toDay_ * DAY_MS + m * 60_000).map((wall) => (there ? utcToWall(there, wallToUtc(zone.value, wall)) : wall));
+  } else {
+    d.start += (toDay_ - o.day) * DAY_MS;
+    d.end += (toDay_ - o.day) * DAY_MS;
+  }
+  const time = (m: number) => names.value.time(m);
+  const text = toDay_ !== o.day || !at ? movedTo(d.title, toDay_) : `${plainTitle(o.ev.title)} ${at[0] === o.startMin ? `now ends at ${time(at[1])}` : `moved to ${time(at[0])}`}`;
+  commit(saveEdit(store.get(o.ev.key)!, o, d, o.repeats ? 'this' : 'all'), text, { day: toDay_ });
 }
 
 export async function deleteOcc(o: Occ): Promise<boolean> {
-  const p = store.get(o.ev.key);
-  if (!p) return false;
-  const scope: Scope | null = o.repeats && p.master?.rule ? await askScope('Delete') : 'all';
+  const scope = await scopeOf(o, 'Delete');
   if (!scope) return false;
-  commit(removeOcc(p, o, scope), `Deleted ${plainTitle(o.ev.title)}`);
+  const cur = store.current(o);
+  if (cur) commit(removeOcc(store.get(o.ev.key)!, cur, scope), `Deleted ${plainTitle(cur.ev.title)}`);
+  else say(`${plainTitle(o.ev.title)} had already been deleted`);
   return true;
 }
 
@@ -456,12 +479,12 @@ export function duplicateOcc(o: Occ): void {
   push({ kind: 'edit', draft: d });
 }
 
-export function tickTodo(o: Occ): void {
-  const p = store.get(o.ev.key);
-  if (!p) return;
-  const done = todoState(o.ev.title) !== 'done';
+export function tickTodo(was: Occ): void {
+  const o = store.current(was);
+  if (!o) return;
+  const done = todoState(was.ev.title) !== 'done';
   const d = { ...draftOf(o), title: asTodo(o.ev.title, done) };
-  const undo = enact(saveEdit(p, o, d, o.repeats ? 'this' : 'all'));
+  const undo = enact(saveEdit(store.get(o.ev.key)!, o, d, o.repeats ? 'this' : 'all'));
   if (done) say(`Done: ${plainTitle(o.ev.title)}`, { label: 'Undo', run: undo });
 }
 

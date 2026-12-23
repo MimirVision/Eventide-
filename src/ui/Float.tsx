@@ -1,9 +1,10 @@
 /** Things that float above everything: toast, press-and-hold menu, dragged event. */
 import { useLayoutEffect, useRef } from 'preact/hooks';
-import { ghost } from '../views/actions.ts';
+import { ghost } from '../views/drop.ts';
 import { menu, toast } from '../state.ts';
 import { Icon, type IconName } from './Icon.tsx';
-import { EASE, run } from './motion.ts';
+import { safe } from './hooks.ts';
+import { clamp, EASE, mouse, run } from './motion.ts';
 
 export function Toast() {
   const t = toast.value;
@@ -12,21 +13,30 @@ export function Toast() {
       {t && (
         <div key={t.n}>
           <span>{t.text}</span>
-          {t.action && <button onClick={t.action.run}>{t.action.label}</button>}
+          {t.action && <button onClick={() => { toast.value = null; t.action!.run(); }}>{t.action.label}</button>}
         </div>
       )}
     </div>
   );
 }
 
+/** The label of what is being carried: above a finger, beside a pointer, and never off the screen. */
 export function Ghost() {
   const g = ghost.value;
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!g || !el) return;
+    const [w, h] = [el.offsetWidth, el.offsetHeight];
+    const [dx, dy] = mouse.peek() ? [14, 16] : [-w * 0.3, -h - 30];
+    const y = g.y + dy < safe.peek().top + 8 ? g.y + 36 : g.y + dy;
+    el.style.transform = `translate3d(${clamp(g.x + dx, 8, Math.max(8, innerWidth - w - 8))}px,${Math.min(y, innerHeight - h - 8)}px,0) rotate(-1.5deg)`;
+  }, [g]);
   if (!g) return null;
   return (
-    <div class="ghost" style={`transform:translate3d(${g.x}px,${g.y}px,0) translate(-30%,-118%) rotate(-1.500deg)`}>
+    <div class="ghost" ref={ref}>
       <s class="dot" style={`--c:${g.color}`} />
       <span>{g.text}</span>
-      {g.note && <em>{g.note}</em>}
     </div>
   );
 }

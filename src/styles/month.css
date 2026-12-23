@@ -1,7 +1,8 @@
-.pages { position: absolute; inset: 0; scrollbar-width: none; overscroll-behavior: contain; }
+.pages { position: absolute; inset: 0; scrollbar-width: none; }
 .pages::-webkit-scrollbar { display: none; }
-.pages.px { overflow: auto hidden; scroll-snap-type: x mandatory; }
-.pages.py { overflow: hidden auto; scroll-snap-type: y mandatory; }
+.pages.px { overflow: auto hidden; scroll-snap-type: x mandatory; overscroll-behavior: contain; }
+/* Sideways, a finger on a month or a year turns to the next view. */
+.pages.py { overflow: hidden auto; scroll-snap-type: y mandatory; overscroll-behavior: auto contain; }
 .page { position: absolute; scroll-snap-align: start; scroll-snap-stop: always; }
 
 .month, .year, .week { position: absolute; inset: 0; background: linear-gradient(var(--sky-a), var(--sky-b) 340px); color: var(--ink); overflow: clip; }
@@ -33,6 +34,7 @@
 .cell b { position: relative; min-width: 36px; height: 30px; line-height: 30px; text-align: center; font-size: 21px; letter-spacing: -.03em; font-variant-numeric: tabular-nums; z-index: 1; }
 .cell b::before { content: ''; position: absolute; left: 50%; top: 50%; width: 33px; height: 33px; margin: -16.500px; border-radius: 50%; z-index: -1; transform: scale(.4); opacity: 0; transition: transform .5s var(--glide), opacity .15s; box-shadow: inset 0 0 0 2px currentColor; }
 .cell.on b::before { transform: none; opacity: 1; }
+.cell.drop b::before { transform: scale(1.16); opacity: 1; box-shadow: 0 0 0 2.5px currentColor; }
 .cell.now b { color: var(--today-ink); }
 .cell.now b::before { background: var(--today); box-shadow: none; opacity: 1; transform: none; }
 .cell.now.on b::before { box-shadow: 0 0 0 2px var(--bg-ring, #fff); }

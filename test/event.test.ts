@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import ICAL from 'ical.js';
 import { DAY_MS, toDay, type Day } from '../src/core/cal.ts';
-import { createIcs, draftOf, lastDay, occurrences, parseResource, removeOcc, saveEdit, setHomeZone, untilOn, type Change, type Parsed } from '../src/core/event.ts';
+import { again, createIcs, draftOf, lastDay, occurrences, parseResource, rebase, removeOcc, saveEdit, setHomeZone, untilOn, type Change, type Parsed } from '../src/core/event.ts';
 import { firstOn, parseRule } from '../src/core/rrule.ts';
 import { zoneFor } from '../src/core/tz.ts';
 import type { Draft, Occ } from '../src/core/types.ts';
@@ -97,6 +97,54 @@ describe('occurrences', () => {
     // Editing only the title must leave everything Apple stored in place.
     const [c] = saveEdit(p, o, { ...draftOf(o), title: 'Concert, moved seats' }, 'all', NOW);
     for (const s of ['X-APPLE-TRAVEL-ADVISORY-BEHAVIOR:AUTOMATIC', 'ACTION:NONE', 'X-APPLE-RADIUS=70.5', 'X-WR-ALARMUID:A1', 'SEQUENCE:1']) expect(c.ics!.replace(/\r\n /g, '')).toContain(s);
+  });
+});
+
+describe('changed by somebody else in the meantime', () => {
+  const from = toDay(2026, 12, 1);
+  const to = toDay(2027, 2, 28);
+  const by = (p: Parsed, o: Occ, x: Partial<Draft>, scope: 'this' | 'future' | 'all' = 'all') => apply(saveEdit(p, o, { ...draftOf(o), ...x }, scope, NOW))[0];
+  it('finds a single event again after it was moved or renamed', () => {
+    const p = make({});
+    const [o] = list(p, from, to);
+    expect(show([again(by(p, o, { title: 'Dive', start: wall(2026, 12, 24, 9), end: wall(2026, 12, 24, 10) }), o, OSLO)!])).toEqual(['12-24 09:00 Dive']);
+  });
+  it('finds one of a series again', () => {
+    const p = make({ rule: parseRule('FREQ=WEEKLY') });
+    const o = list(p, from, to)[2];
+    const now = (q: Parsed) => {
+      const x = again(q, o, OSLO);
+      return x && show([x])[0];
+    };
+    expect(now(p)).toBe('01-05 18:00 Swim');
+    expect(now(by(p, o, { title: 'Gala' }, 'this'))).toBe('01-05 18:00 Gala');
+    expect(now(by(p, o, { start: wall(2027, 1, 7, 8), end: wall(2027, 1, 7, 9) }, 'this'))).toBe('01-07 08:00 Swim');
+    // The whole series an hour later: this one is still the one of that day.
+    expect(now(by(p, o, { start: wall(2027, 1, 5, 19), end: wall(2027, 1, 5, 20, 30) }))).toBe('01-05 19:00 Swim');
+    // Another one taken out leaves it alone; this one taken out, or the end of the series before it, does not.
+    expect(now(apply(removeOcc(p, list(p, from, to)[1], 'this', NOW))[0])).toBe('01-05 18:00 Swim');
+    expect(now(apply(removeOcc(p, o, 'this', NOW))[0])).toBeNull();
+    expect(now(apply(removeOcc(p, list(p, from, to)[1], 'future', NOW))[0])).toBeNull();
+    // No longer a series: only its one day is left.
+    expect(now(by(p, list(p, from, to)[0], { rule: null }))).toBeNull();
+  });
+  it('knows a single event that has become a series', () => {
+    const p = make({});
+    const [o] = list(p, from, to);
+    const x = again(by(p, o, { rule: parseRule('FREQ=DAILY') }), o, OSLO)!;
+    expect([show([x])[0], x.repeats]).toEqual(['12-22 18:00 Swim', true]);
+  });
+  it('writes only what was changed here', () => {
+    const p = make({ place: 'Old pool' });
+    const [o] = list(p, from, to);
+    const mine = { ...draftOf(o), start: wall(2026, 12, 22, 17), end: wall(2026, 12, 22, 18, 30) };
+    const theirs = by(p, o, { title: 'Swim with Ola', place: 'New pool', alarms: [-10] });
+    const cur = again(theirs, o, OSLO)!;
+    const out = rebase(mine, draftOf(o), draftOf(cur));
+    expect([out.title, out.place, out.alarms, new Date(out.start).toISOString()]).toEqual(['Swim with Ola', 'New pool', [-10], '2026-12-22T17:00:00.000Z']);
+    expect(show(list(apply(saveEdit(theirs, cur, out, 'all', NOW)), from, to))).toEqual(['12-22 17:00 Swim with Ola']);
+    // Both changed the same thing: the one saved last stays.
+    expect(rebase({ ...mine, title: 'Mine' }, draftOf(o), draftOf(cur)).title).toBe('Mine');
   });
 });
 

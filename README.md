@@ -72,7 +72,10 @@ Signing out removes the iCloud calendars from the device. To cut off access comp
 
 ## Good to know
 
-- **Turn the phone sideways** for the week across the whole screen. Hold an event for its menu, or hold and drag to move it. Two fingers stretch the hours.
+- **Write it as you would say it:** "Dinner with Kim Friday 19:30 at Corner Café". English always works, and so does the language of the phone or of the country it lives in if that is German, Dutch, Norwegian, Danish, Swedish, French, Spanish or Italian. Words in quotes are left alone, and the buttons below the line change what was understood.
+- **Hold an event** for its menu, or hold and drag it to another day or hour: in the list, the month and the week, and from the page of a day to the week at its top. With a mouse, drag right away, also between the list and the month or week beside it; the menu is on the right button, and Escape cancels.
+- **Two fingers** stretch the hours, and switch the month between waves and titles. **Turn the phone sideways** for the week across the whole screen.
+- **On a keyboard:** N for something new, / to search, T for today, D, W, M and Y for the views, and the arrows to move on.
 - **Subscribed calendars** (school, sports, bin days) can be added by link under *Calendars*, *Connect or import*.
 - **Alerts** are saved in the event, and the iPhone's own Calendar app rings them. Keep that app and its notifications on.
 - Not possible for a web app on iPhone: Home Screen widgets, an Apple Watch app, iCloud Reminders. To-dos in Eventide are ordinary all-day events with a tick box.

@@ -24,6 +24,7 @@
 .strip7 b { position: relative; font-size: 15px; font-weight: 560; line-height: 28px; min-width: 28px; text-align: center; border-radius: 50%; font-variant-numeric: tabular-nums; transition: background-color .3s, color .3s; }
 .strip7 .on b { background: var(--ink); color: var(--bg); }
 .strip7 .now:not(.on) b { box-shadow: inset 0 0 0 2px var(--today); }
+.strip7 .drop b { box-shadow: 0 0 0 2.5px var(--ink); }
 
 .hero { display: flex; align-items: center; gap: 16px; padding: calc(var(--st) + 66px) 20px 0; position: relative; }
 .hnum { font-family: var(--head-font), 'Familjen'; font-size: calc(126px * var(--head-size)); line-height: .82; letter-spacing: -.065em; margin-left: -7px; padding-right: 7px; font-variant-numeric: tabular-nums; display: block; }

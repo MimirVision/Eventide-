@@ -95,6 +95,45 @@ part('swiping between the views', async ({ page, f, check }) => {
   check('and on to the month', await until(async () => (await dock(page)) === 'Month'), await dock(page));
 });
 
+part('a month and a year aside', async ({ page, f, check }) => {
+  await page.keyboard.press('m');
+  await until(async () => (await dock(page)) === 'Month');
+  await sleep(600);
+  await f.drag([60, 420], [340, 424]);
+  check('right on a month goes to the year', await until(async () => (await dock(page)) === 'Year'), await dock(page));
+  await sleep(500);
+  await f.drag([330, 420], [60, 424]);
+  check('left on a year comes back', await until(async () => (await dock(page)) === 'Month'), await dock(page));
+  await sleep(500);
+  await f.drag([330, 420], [60, 424]);
+  check('and on to the days', await until(async () => (await dock(page)) === 'Days'), await dock(page));
+});
+
+part('interrupted between two views', async ({ page, f, check }) => {
+  const at = () => page.locator('.pager').evaluate((e) => e.scrollLeft / e.clientWidth);
+  // More than halfway to the month, then rest: nothing may move away from under the finger.
+  await f.drag([60, 500], [330, 502], { lift: false });
+  const a = await at();
+  await sleep(700);
+  const b = await at();
+  check('it stays under a finger that rests', a < 1.5 && Math.abs(a - b) < 0.03, `${a.toFixed(3)} -> ${b.toFixed(3)}`);
+  await f.send('touchEnd', []);
+  check('and arrives when that lifts', await until(async () => (await dock(page)) === 'Month' && Math.abs((await at()) - 1) < 0.01), `${await at()}`);
+  await sleep(500);
+  let worst = 0;
+  for (let i = 0; i < 4; i++) {
+    await f.drag([330, 420], [200, 424], { ms: 90 });
+    await sleep(i * 45);
+    await page.keyboard.press('Tab');
+    await sleep(1300);
+    const p = await at();
+    worst = Math.max(worst, Math.abs(p - Math.round(p)));
+    await page.keyboard.press('m');
+    await sleep(600);
+  }
+  check('it arrives even when the focus moves on meanwhile', worst < 0.004, String(worst));
+});
+
 part('scrolling the days', async ({ page, f, check }) => {
   const title = () => page.locator('.timeline .head-title').innerText();
   for (let i = 0; i < 4; i++) await f.drag([200, 700], [200, 120], { ms: 90 });
@@ -157,6 +196,65 @@ part('dragging an event to another day', async ({ page, f, check }) => {
   check('it is gone from today', (await page.locator('.timeline [data-day="20809"] [data-occ]', { hasText: 'Lunch with Maya' }).count()) === 0);
   await page.locator('.toast button').click();
   check('undo brings it back', await until(async () => (await page.locator('.timeline [data-day="20809"] [data-occ]', { hasText: 'Lunch with Maya' }).count()) === 1));
+  await sleep(300);
+  // Held at the lower edge the list moves on, for as long as it takes: past the days that were on the screen, and past today leaving the page.
+  const c = await middle(row);
+  await f.drag(c, [c[0], 748], { hold: 480, ms: 300, steps: 16, lift: false });
+  const far = () => page.locator('.timeline .drop').first().getAttribute('data-day').then(Number, () => 0);
+  check('held at the edge, the list scrolls on', await until(async () => (await far()) > 20816, 9000), String((await far()) - 20809));
+  await f.send('touchMove', [[c[0], 560]]);
+  await sleep(200);
+  const day = await far();
+  await f.send('touchEnd', []);
+  check('and it lands on the far day', await until(async () => /Lunch with Maya moved to/.test(await says(page))) && day > 20813 && (await until(async () => (await page.locator(`.timeline [data-day="${day}"] [data-occ]`, { hasText: 'Lunch with Maya' }).count()) === 1)), `${day - 20809} ${await says(page)}`);
+});
+
+part('days stay in place while others come and go', async ({ page, check }) => {
+  const kept = await page.evaluate(async () => {
+    const el = document.querySelector('.timeline .scroller');
+    const day = (d) => document.querySelector(`.timeline [data-day="${d}"]`);
+    const seen = [20811, 20812, 20813].map(day);
+    const first = document.querySelector('.timeline .band').dataset.day;
+    for (let i = 0; i < 26; i++) {
+      el.scrollTop += 16;
+      await new Promise(requestAnimationFrame);
+    }
+    await new Promise((r) => setTimeout(r, 120));
+    return { shifted: document.querySelector('.timeline .band').dataset.day !== first, same: seen.every((e, i) => e && e === day(20811 + i)) };
+  });
+  check('the days in the page have changed', kept.shifted);
+  check('the ones that stay are not drawn anew', kept.same);
+});
+
+part('carrying an event across a view', async ({ page, f, check }) => {
+  await page.keyboard.press('m');
+  await until(async () => (await dock(page)) === 'Month');
+  await sleep(700);
+  const day = (d) => page.locator(`.month .page:not([inert]) [data-day="${d}"]`).first();
+  await f.drag(await middle(page.locator('.panel li', { hasText: 'Lunch with' }).first()), await middle(day(20812)), { hold: 480, ms: 500, steps: 24, rest: 150 });
+  check('from the foot of the month up to a day', await until(async () => /Lunch with Maya moved to Friday/.test(await says(page))), await says(page));
+  await page.locator('.toast button').click();
+  await page.keyboard.press('w');
+  await sleep(900);
+  await page.locator('.week [role=radio]', { hasText: 'Cards' }).tap();
+  await sleep(700);
+  const card = (d) => page.locator(`.week .page:not([inert]) .wcard[data-day="${d}"]`).first();
+  await f.drag(await middle(card(20809).locator('li', { hasText: 'Lunch with' }).first()), await middle(card(20810)), { hold: 480, ms: 500, steps: 24, rest: 150 });
+  check('from card to card', await until(async () => /Lunch with Maya moved to Wednesday/.test(await says(page))), await says(page));
+  await page.locator('.toast button').click();
+  await sleep(300);
+  await page.locator('.week .page:not([inert]) .wcard[data-day="20809"] header button').first().tap();
+  await page.locator('.dayroom .page:not([inert]) .dcard').first().waitFor();
+  await sleep(900);
+  const lunch = page.locator('.dayroom .page:not([inert]) .dcard', { hasText: 'Lunch with' }).first();
+  await f.drag(await middle(lunch), await middle(page.locator('.strip7 [data-day="20813"]')), { hold: 480, ms: 500, steps: 24, rest: 150 });
+  check('from the page of a day to another in the week above', await until(async () => /Lunch with Maya moved to Saturday/.test(await says(page))), await says(page));
+  await page.locator('.toast button').click();
+  check('and Undo brings it back', await until(async () => (await lunch.count()) === 1));
+  await sleep(300);
+  await f.hold(await middle(lunch));
+  await page.locator('[role=menu]').waitFor();
+  check('a hold without moving still opens the menu', (await page.locator('.layer').count()) === 0);
 });
 
 part('holding an empty day', async ({ page, f, check }) => {
@@ -279,6 +377,48 @@ part('sheets by hand', async ({ page, f, check }) => {
   const b = await sheet.boundingBox();
   await f.drag([200, b.y + 40], [204, b.y + 340], { ms: 160 });
   check('pulling a sheet down closes it', await until(async () => !(await page.locator('.layer').count())));
+});
+
+part('closed by a slip', async ({ page, f, check }) => {
+  const words = page.locator('.quick textarea');
+  const toast = page.locator('.toast');
+  await page.keyboard.press('n');
+  await words.waitFor();
+  await page.keyboard.press('Escape');
+  await until(async () => !(await page.locator('.layer').count()));
+  check('an empty entry just closes', !(await says(page)), await says(page));
+  await page.keyboard.press('n');
+  await words.fill('Dinner with Kim tomorrow at 19');
+  await sleep(500);
+  await page.touchscreen.tap(200, 800);
+  check('what was typed is not lost', await until(async () => /Not added/.test(await says(page))), await says(page));
+  await toast.getByRole('button', { name: 'Keep writing' }).click();
+  check('and can be gone on with', await until(async () => (await words.inputValue({ timeout: 500 }).catch(() => '')) === 'Dinner with Kim tomorrow at 19'));
+  check('the message has done its work then', !(await says(page)), await says(page));
+  await page.keyboard.press('Enter');
+  check('once added there is nothing left over', await until(async () => /Added Dinner with Kim/.test(await says(page))), await says(page));
+
+  const title = page.locator('.editor .bigtitle');
+  await page.locator('.timeline [data-occ]', { hasText: 'Lunch with Maya' }).first().click();
+  await page.locator('.layer.event').getByRole('button', { name: 'Edit' }).click();
+  await title.waitFor();
+  await sleep(750);
+  await page.keyboard.press('Escape');
+  await until(async () => !(await title.count()));
+  check('an editor in which nothing was changed just closes', !/Not saved/.test(await says(page)));
+  await page.locator('.layer.event').getByRole('button', { name: 'Edit' }).click();
+  await title.waitFor();
+  await sleep(750);
+  await title.fill('Long lunch with Maya');
+  await title.blur();
+  await f.drag([200, 130], [200, 700], { ms: 220 });
+  check('changes in the editor are not lost either', await until(async () => /Not saved/.test(await says(page))), await says(page));
+  await until(async () => !(await title.count()));
+  await toast.getByRole('button', { name: 'Keep editing' }).click();
+  check('they are there again', await until(async () => (await title.inputValue({ timeout: 500 }).catch(() => '')) === 'Long lunch with Maya'));
+  await sleep(750);
+  await page.locator('.editor').getByRole('button', { name: 'Save' }).click();
+  check('and can be saved', await until(async () => (await page.locator('.timeline [data-occ]', { hasText: 'Long lunch with Maya' }).count()) === 1) && /Saved/.test(await says(page)), await says(page));
 });
 
 part('keys', async ({ page, check }) => {
@@ -582,6 +722,56 @@ part('with a mouse', async ({ page, check }) => {
   check('the wheel still scrolls the hours', (await page.locator('.right .page:not([inert]) .vscroll').evaluate((e) => e.scrollTop)) > s0 + 60);
   await page.mouse.wheel(120, 0);
   check('sideways turns the week', await until(async () => /Week 53/.test(await title())), await title());
+}, { viewport: { width: 1280, height: 800 }, hasTouch: false, isMobile: false });
+
+part('carrying with a mouse', async ({ page, check }) => {
+  const drag = async (a, b, { drop = true } = {}) => {
+    await page.mouse.move(...a);
+    await page.mouse.down();
+    await page.mouse.move(...b, { steps: 16 });
+    await sleep(60);
+    if (drop) await page.mouse.up();
+  };
+  const undo = async () => {
+    await page.locator('.toast button').click();
+    await sleep(500);
+  };
+  const inList = page.locator('.left [data-day="20809"] [data-occ]', { hasText: 'Lunch with' }).first();
+  const inWeek = page.locator('.right .page:not([inert]) .blk', { hasText: 'Lunch with' }).first();
+  const cell = (d) => page.locator(`.right .page:not([inert]) .cell[data-day="${d}"]`).first();
+  await sleep(600);
+  await drag(await middle(inList), await middle(cell(20815)));
+  check('from the list to a day of the month', await until(async () => /moved to Monday,? 28/.test(await says(page))), await says(page));
+  await undo();
+  await drag(await middle(cell(20809).locator('[data-occ]', { hasText: 'Lunch with' }).first()), await middle(cell(20803)));
+  check('from one day of the month to another', await until(async () => /moved to Wednesday,? 16/.test(await says(page))), await says(page));
+  await undo();
+  await drag(await middle(inList), await middle(cell(20815)), { drop: false });
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await sleep(400);
+  check('Escape puts it back', (await inList.count()) === 1 && !(await page.locator('.ghost, .drop, .lifted, .layer').count()));
+  await page.keyboard.press('w');
+  await sleep(1100);
+  const grid = await page.locator('.right .page:not([inert]) .hgrid').boundingBox();
+  const hour = async (h) => page.locator('.right .page:not([inert]) .hgrid').evaluate((e, h) => e.getBoundingClientRect().top + (h - Number(e.closest('.vscroll').dataset.from)) * parseFloat(getComputedStyle(e).getPropertyValue('--px')), h);
+  const col = (i) => grid.x + 36 + ((grid.width - 36) / 7) * (i + 0.5);
+  await drag(await middle(inList), [col(4), (await hour(15)) + 14]);
+  check('from the list to an hour of the week', await until(async () => /moved to Friday/.test(await says(page)) && /, 1[45]:\d\d/.test(await inWeek.getAttribute('aria-label'))), `${await says(page)} ${await inWeek.getAttribute('aria-label')}`);
+  await undo();
+  await drag(await middle(inWeek), await middle(page.locator('.left [data-day="20810"]')));
+  check('from the week to a day of the list, at the same time', await until(async () => /moved to Wednesday/.test(await says(page)) && /12:15/.test(await inWeek.getAttribute('aria-label'))), `${await says(page)} ${await inWeek.getAttribute('aria-label')}`);
+  await undo();
+  const b = await inWeek.boundingBox();
+  await drag([b.x + 40, b.y + b.height - 3], [b.x + 40, await hour(14.5)]);
+  check('its lower edge makes it longer', await until(async () => /now ends at 14:30/.test(await says(page))), await says(page));
+  await undo();
+  await page.mouse.click(col(5), (await hour(16)) + 4, { button: 'right' });
+  await page.getByLabel('Describe it').waitFor();
+  check('a right click on an empty hour starts something there', /16:00/.test(await page.locator('.layer').last().innerText()), (await page.locator('.layer').last().innerText()).replace(/\n/g, ' / '));
+  await page.keyboard.press('Escape');
+  await sleep(600);
+  check('and leaves nothing behind', !(await page.locator('.blk.hover').count()));
 }, { viewport: { width: 1280, height: 800 }, hasTouch: false, isMobile: false });
 
 // ---------------------------------------------------------------- run

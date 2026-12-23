@@ -9,6 +9,8 @@ export interface Point {
 export interface HoldOptions<T> {
   pick(target: Element, e: PointerEvent | MouseEvent): T | null;
   hold?(item: T, p: Point): void;
+  /** A right click. Without this it is the same as a hold. */
+  menu?(item: T, p: Point): void;
   /** Finger lifted after a hold without moving. */
   release?(item: T, p: Point): void;
   drag?: {
@@ -41,6 +43,7 @@ export function onHold<T>(el: HTMLElement, o: HoldOptions<T>): () => void {
     removeEventListener('pointermove', move);
     removeEventListener('pointerup', up);
     removeEventListener('pointercancel', cancel);
+    removeEventListener('keydown', key, true);
   };
   const begin = (p: Point): boolean => {
     if (!o.drag || item === null || o.drag.start(item, p) === false) return false;
@@ -70,6 +73,14 @@ export function onHold<T>(el: HTMLElement, o: HoldOptions<T>): () => void {
     if (dragging) o.drag!.cancel();
     reset();
   };
+  // Escape puts back what the mouse has picked up; letting go of the button afterwards is no click.
+  const key = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape' || !dragging) return;
+    e.stopPropagation();
+    addEventListener('pointerup', () => (swallow = performance.now()), { once: true });
+    o.drag!.cancel();
+    reset();
+  };
   const down = (e: PointerEvent) => {
     // A second finger means a pinch, not a hold.
     if (!e.isPrimary && pointer !== -1 && !dragging) reset();
@@ -83,6 +94,7 @@ export function onHold<T>(el: HTMLElement, o: HoldOptions<T>): () => void {
     addEventListener('pointermove', move);
     addEventListener('pointerup', up);
     addEventListener('pointercancel', cancel);
+    addEventListener('keydown', key, true);
     if (e.pointerType !== 'mouse')
       timer = window.setTimeout(() => {
         held = true;
@@ -104,7 +116,7 @@ export function onHold<T>(el: HTMLElement, o: HoldOptions<T>): () => void {
     const hit = o.pick(e.target as Element, e);
     if (hit === null) return;
     e.preventDefault();
-    if (!held && matchMedia('(pointer: fine)').matches) o.hold?.(hit, { x: e.clientX, y: e.clientY });
+    if (!held && matchMedia('(pointer: fine)').matches) (o.menu ?? o.hold)?.(hit, { x: e.clientX, y: e.clientY });
   };
   el.addEventListener('pointerdown', down);
   el.addEventListener('touchmove', touch, { passive: false });

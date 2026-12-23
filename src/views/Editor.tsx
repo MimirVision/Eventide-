@@ -1,7 +1,7 @@
 /** Every field, for when one line is not enough. */
-import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { DAY_MS, dow, fromDay, isoDate, parseIsoDate, type Day } from '../core/cal.ts';
-import { lastDay as endOf, untilOn } from '../core/event.ts';
+import { draftOf, lastDay as endOf, untilOn } from '../core/event.ts';
 import { span } from '../core/locale.ts';
 import { firstOn, formatRule, parseRule, WD, type RRule } from '../core/rrule.ts';
 import { asTodo, plainTitle, todoState } from '../core/store.ts';
@@ -12,7 +12,7 @@ import { Chip, Toggle } from '../ui/bits.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { clamp } from '../ui/motion.ts';
 import { Sheet } from '../ui/Sheet.tsx';
-import { addDraft, blankDraft, layers, names, pop, saveDraft, store, weekStart, writable, zone } from '../state.ts';
+import { addDraft, blankDraft, layers, names, pop, push, saveDraft, say, store, weekStart, writable, zone } from '../state.ts';
 import { alarmText, ruleText } from './actions.ts';
 import { toneOf } from './EventSheet.tsx';
 import { colorOf } from './rows.ts';
@@ -21,9 +21,13 @@ const day = (ms: number): Day => Math.floor(ms / DAY_MS);
 const mins = (ms: number) => Math.round((ms - day(ms) * DAY_MS) / 60_000);
 const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 
-export function Editor({ n: id, leaving, draft, occ }: { n: number; leaving?: boolean; draft: Draft; occ?: Occ }) {
-  const [d, setD] = useState<Draft>(() => ({ ...draft, title: todoState(draft.title) ? plainTitle(draft.title) : draft.title }));
-  const [todo, setTodo] = useState(!!todoState(draft.title));
+/** The box in front of a to-do is a switch here, not part of its title. */
+const unticked = (d: Draft): Draft => (todoState(d.title) ? { ...d, title: plainTitle(d.title) } : d);
+
+export function Editor({ n: id, leaving, draft, todo: ticked, occ }: { n: number; leaving?: boolean; draft: Draft; todo?: boolean; occ?: Occ }) {
+  const [d, setD] = useState<Draft>(() => unticked(draft));
+  const [todo, setTodo] = useState(ticked ?? !!todoState(draft.title));
+  const base = useMemo(() => occ && draftOf(occ), [occ]);
   const [placing, setPlacing] = useState(false);
   const title = useRef<HTMLTextAreaElement>(null);
   const up = (p: Partial<Draft>) => setD((x) => ({ ...x, ...p }));
@@ -50,15 +54,23 @@ export function Editor({ n: id, leaving, draft, occ }: { n: number; leaving?: bo
   };
   const save = async () => {
     // "Mondays" starts on a Monday. One event of a series may be moved anywhere, as long as the rule is left alone.
-    const wait = d.rule && (!draft.rule || !occ || formatRule(d.rule) !== formatRule(draft.rule)) ? (firstOn(d.rule, on) - on) * DAY_MS : 0;
+    const wait = d.rule && (!base?.rule || formatRule(d.rule) !== formatRule(base.rule)) ? (firstOn(d.rule, on) - on) * DAY_MS : 0;
     const out = { ...d, start: d.start + wait, end: d.end + wait, title: todo ? asTodo(d.title.trim() || 'To-do', !!occ && todoState(occ.ev.title) === 'done') : d.title.trim() || 'New event' };
     if (occ) {
       if (!(await saveDraft(occ, out))) return;
       const under = layers.value.find((l) => l.kind === 'event' && !l.leaving);
       if (under) pop(under.n);
     } else addDraft(out);
+    done.current = true;
     pop(id);
   };
+  // Closed by a slip of the finger: what was written here is still one tap away.
+  const done = useRef(false);
+  useEffect(() => {
+    if (!leaving || done.current) return;
+    const written = base ? JSON.stringify([d, todo]) !== JSON.stringify([unticked(base), !!todoState(base.title)]) : (d.title + d.place + d.notes + d.url).trim();
+    if (written) say('Not saved', { label: 'Keep editing', run: () => push({ kind: 'edit', draft: d, todo, occ }) });
+  }, [leaving]);
   const places = placing ? suggestPlaces(store, d.place) : [];
   // The title is as tall as its text, from the start and after the phone is turned.
   useLayoutEffect(() => {

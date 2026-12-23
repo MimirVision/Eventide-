@@ -1,3 +1,4 @@
+import { effect } from '@preact/signals';
 import { describe, expect, it } from 'vitest';
 import { briefing, gaps } from '../src/core/briefing.ts';
 import { DAY_MS, toDay } from '../src/core/cal.ts';
@@ -54,6 +55,36 @@ describe('store', () => {
     s.apply([{ calId: 'home', href: '/home/ny.ics', ics: createIcs({ ...draftOf(s.day(today)[0]), title: 'Skiing', allDay: true, start: toDay(2026, 12, 30) * DAY_MS, end: toDay(2027, 1, 3) * DAY_MS, rule: null }).ics }]);
     for (const d of [toDay(2026, 12, 30), toDay(2026, 12, 31), toDay(2027, 1, 1), toDay(2027, 1, 2)]) expect(s.day(d).some((o) => o.ev.title === 'Skiing')).toBe(true);
     expect(s.range(today, today + 20).filter((o) => o.ev.title === 'Skiing')).toHaveLength(1);
+  });
+});
+
+describe('whatever reads the calendar', () => {
+  it('hears of every change, also when it found nothing or a remembered answer', () => {
+    const s = fresh();
+    s.reset(DEMO_CALENDARS, []);
+    const empty = toDay(2031, 5, 14);
+    const seen = { day: 0, load: 0, hidden: 0, events: 0 };
+    s.load(empty);
+    const stop = [
+      effect(() => void (s.day(empty), seen.day++)),
+      effect(() => void (s.load(empty), seen.load++)),
+      effect(() => void (s.load(empty, null), seen.hidden++)),
+      effect(() => void ([...s.events()].length, seen.events++)),
+    ];
+    const { uid, ics } = createIcs({ title: 'Eclipse', calId: 'home', allDay: false, tz: 'Europe/Oslo', start: empty * DAY_MS + 600 * 60_000, end: empty * DAY_MS + 660 * 60_000, place: '', geo: null, notes: '', url: '', rule: null, alarms: [], travel: 0 });
+    const undo = s.apply([{ calId: 'home', href: `/home/${uid}.ics`, ics }]);
+    expect(s.day(empty)).toHaveLength(1);
+    expect(seen.day).toBeGreaterThan(1);
+    expect(seen.load).toBeGreaterThan(1);
+    expect(seen.events).toBeGreaterThan(1);
+    const was = { ...seen };
+    s.apply(undo);
+    expect(s.day(empty)).toHaveLength(0);
+    expect(seen.day).toBeGreaterThan(was.day);
+    const before = seen.hidden;
+    s.hidden.value = new Set(['home']);
+    expect(seen.hidden).toBeGreaterThan(before);
+    stop.forEach((f) => f());
   });
 });
 

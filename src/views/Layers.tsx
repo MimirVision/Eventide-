@@ -28,8 +28,8 @@ function One({ l }: { l: Placed }) {
   const p = { n: l.n, leaving: l.leaving };
   switch (l.kind) {
     case 'event': return <EventSheet {...p} occ={l.occ} />;
-    case 'edit': return <Editor {...p} draft={l.draft} occ={l.occ} />;
-    case 'quick': return <Quick {...p} text={l.text} day={l.day} from={l.from} to={l.to} todo={l.todo} />;
+    case 'edit': return <Editor {...p} draft={l.draft} todo={l.todo} occ={l.occ} />;
+    case 'quick': return <Quick {...p} text={l.text} day={l.day} from={l.from} to={l.to} todo={l.todo} set={l.set} />;
     case 'search': return <Search {...p} text={l.text} />;
     case 'menu': return <MenuSheet {...p} />;
     case 'settings': return <SettingsSheet {...p} />;

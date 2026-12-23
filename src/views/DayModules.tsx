@@ -15,7 +15,6 @@ import { ageOf, carried, colorOf, rowsFor, whose } from './rows.ts';
 
 export function Todos({ d }: { d: Day }) {
   const [text, setText] = useState('');
-  void store.version.value;
   const own = store.day(d).filter((o) => o.allDay && todoState(o.ev.title));
   const late = d === today.value ? carried() : [];
   const n = names.value;

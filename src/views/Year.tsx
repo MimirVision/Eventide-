@@ -67,8 +67,6 @@ function curve(y: number, m: number, one: string | null): number[] {
 }
 
 function Ridges({ y, w, h }: { y: number; w: number; h: number }) {
-  void store.version.value;
-  void store.hidden.value;
   const one = only.value;
   const t = today.value;
   const n = names.value;
@@ -135,8 +133,6 @@ function words(y: number, months: number[][], one: string | null): string {
 }
 
 function Dates({ y }: { y: number }) {
-  void store.version.value;
-  void store.hidden.value;
   const one = only.value;
   const n = names.value;
   const t = today.value;

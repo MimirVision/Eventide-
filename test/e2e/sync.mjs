@@ -1,6 +1,6 @@
 /** Two people, one shared calendar. Run with: npm run test:sync (needs Playwright). Give names of parts to run only those. */
 import { event } from './fake-icloud.mjs';
-import { calmPage, clear, connect, edit, found, front, line, menu, quick, remove, runAll, says, sleep, stored, syncNow, toast, until, ymd } from './kit.mjs';
+import { atRest, calmPage, clear, connect, edit, found, front, line, menu, open, quick, remove, runAll, says, sleep, stored, syncNow, toast, until, ymd } from './kit.mjs';
 
 const ADA = ['ada@example.com', 'aaaa-bbbb-cccc-dddd'];
 const BEN = ['ben@example.com', 'eeee-ffff-gggg-hhhh'];
@@ -165,6 +165,62 @@ part('a deletion against an edit', async ({ ada, a, b, check, family, has }) => 
   await a.getByRole('button', { name: 'Delete anyway' }).click();
   await until(() => !has(family, 'Ola'));
   check('unless the person insists', !has(family, 'Pizza') && (await found(a, 'pizza')).length === 0);
+});
+
+part('changed by the other while it is open here', async ({ a, b, check, family, ics, has, count }) => {
+  /** The phone looks for news by itself, whatever is open. */
+  const news = async (there) => {
+    await a.evaluate(() => dispatchEvent(new Event('online')));
+    return until(async () => there((await stored(a, 'resources')).map((r) => r.ics).join()));
+  };
+  const form = a.locator('.layer.editor');
+  const editing = async (title) => {
+    await open(a, title);
+    await a.locator('.layer.event').getByRole('button', { name: 'Edit' }).click();
+    await form.waitFor();
+    await atRest(a);
+  };
+  await editing('Pizza night');
+  await form.getByLabel('Place', { exact: true }).fill('Harbour hall');
+  await edit(b, 'Pizza night', { Title: 'Pizza evening', 'Start time': '18:15' });
+  await until(() => has(family, 'Pizza evening'));
+  check('the new version arrives under the editor', await news((all) => all.includes('Pizza evening')));
+  await form.getByRole('button', { name: 'Save' }).click();
+  await until(() => has(family, 'Harbour hall'));
+  const t = ics(family, 'Pizza');
+  check('saving keeps both changes', /SUMMARY:Pizza evening/.test(t) && /LOCATION:Harbour hall/.test(t) && /DTSTART[^\n]*T181500/.test(t) && count(family, 'Pizza') === 1, t);
+
+  await clear(a);
+  await editing('Swimming lesson');
+  await form.getByLabel('Notes', { exact: true }).fill('Bring goggles');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await a.getByRole('button', { name: 'Only this one' }).waitFor();
+  await edit(b, 'Swimming lesson', { Title: 'Swimming with Ola' }, 'All of them');
+  await until(() => has(family, 'with Ola'));
+  await news((all) => all.includes('with Ola'));
+  await a.getByRole('button', { name: 'Only this one' }).click();
+  await until(() => has(family, 'goggles'));
+  const s = ics(family, 'goggles');
+  check('also while it asks which ones are meant', (s.match(/SUMMARY:Swimming with Ola/g) ?? []).length === 2 && (s.match(/goggles/g) ?? []).length === 1, s);
+
+  await clear(a);
+  await open(a, 'Cabin weekend');
+  await edit(b, 'Cabin weekend', { Title: 'Cabin trip' });
+  await until(() => has(family, 'Cabin trip'));
+  await news((all) => all.includes('Cabin trip'));
+  check('a sheet that is open shows the new name', await until(async () => (await a.locator('.layer.event .etitle').innerText()) === 'Cabin trip'));
+  await a.locator('.layer.event').getByRole('button', { name: 'Edit' }).click();
+  await form.waitFor();
+  await atRest(a);
+  await form.getByLabel('Notes', { exact: true }).fill('Bring firewood');
+  await remove(b, 'Cabin trip');
+  await until(() => !has(family, 'Cabin'));
+  await news((all) => !all.includes('Cabin'));
+  check('the sheet below says that it is gone', /deleted just now/.test(await a.locator('.layer.event').innerText()));
+  await form.getByRole('button', { name: 'Save' }).click();
+  check('saving something deleted says so', await says(a, /Cabin trip had been deleted\. It is back/));
+  await until(() => has(family, 'firewood'));
+  check('and brings it back with what was written', count(family, 'Cabin') === 1 && /DTSTART;VALUE=DATE/.test(ics(family, 'firewood')), ics(family, 'firewood'));
 });
 
 part('undo', async ({ cloud, ada, a, check, family, has, count }) => {

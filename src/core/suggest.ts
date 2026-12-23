@@ -22,7 +22,7 @@ export interface Habit {
 let cache: { store: Store; version: number; list: Habit[]; places: string[] } | null = null;
 
 function learn(store: Store): { list: Habit[]; places: string[] } {
-  const v = store.version.peek();
+  const v = store.version.value;
   if (cache?.store === store && cache.version === v) return cache;
   const by = new Map<string, Habit & { starts: Map<number, number>; at: Map<string, number> }>();
   const places = new Map<string, number>();

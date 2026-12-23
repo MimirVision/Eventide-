@@ -1,5 +1,5 @@
 /** Bringing in a real calendar: iCloud, a link, or a file. */
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { many } from '../core/locale.ts';
 import type { Scope } from '../core/types.ts';
 import { account, remote, servers, sync } from '../data/account.ts';
@@ -182,12 +182,16 @@ export function Connect({ n, leaving }: { n: number; leaving?: boolean }) {
 }
 
 export function ScopeSheet({ n, leaving, verb, pick }: { n: number; leaving?: boolean; verb: string; pick: (s: Scope | null) => void }) {
-  const done = (s: Scope | null) => {
+  const done = (s: Scope) => {
     pick(s);
     pop(n);
   };
+  // Closed without an answer, in whichever way: none of them.
+  useEffect(() => {
+    if (leaving) pick(null);
+  }, [leaving]);
   return (
-    <Sheet n={n} leaving={leaving} title={`${verb} which ones?`} class="scope" onClose={() => done(null)}>
+    <Sheet n={n} leaving={leaving} title={`${verb} which ones?`} class="scope">
       <p>This event repeats.</p>
       <button class="choice" onClick={() => done('this')}>Only this one</button>
       <button class="choice" onClick={() => done('future')}>This one and all after it</button>

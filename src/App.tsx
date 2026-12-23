@@ -3,7 +3,7 @@ import { addMonths } from './core/cal.ts';
 import { calm, clamp, sideways, wide } from './ui/motion.ts';
 import { Add, Dock, dockAt, VIEWS } from './ui/Dock.tsx';
 import { Ghost, Menu, Toast } from './ui/Float.tsx';
-import { useFrame } from './ui/hooks.ts';
+import { useFrame, useRest } from './ui/hooks.ts';
 import { focus, goTo, layers, menu, openedDay, pop, push, show, today, view, type View } from './state.ts';
 import { DayLayer } from './views/Day.tsx';
 import { Layers } from './views/Layers.tsx';
@@ -16,21 +16,25 @@ import { YearView } from './views/Year.tsx';
 /** Phones: four views side by side, swiped or chosen in the dock. */
 function Slim() {
   const ref = useRef<HTMLDivElement>(null);
-  const settle = useRef(0);
   /** The view the app is scrolling to by itself; the ones it passes are not a choice. */
   const going = useRef<View | null>(null);
+  const send = (i: number) => ref.current!.scrollTo({ left: (going.current ? VIEWS.indexOf(going.current) : i) * ref.current!.clientWidth, behavior: calm.peek() ? 'auto' : 'smooth' });
+  const rest = useRest(ref, {
+    at: () => clamp(ref.current!.scrollLeft / ref.current!.clientWidth, 0, VIEWS.length - 1),
+    len: () => ref.current!.clientWidth,
+    arrive: (i) => {
+      const v = VIEWS[i];
+      if (going.current && going.current !== v) return send(i);
+      going.current = null;
+      if (v !== view.value) view.value = v;
+    },
+    send,
+  });
   const read = useFrame(() => {
     const el = ref.current;
     if (!el?.clientWidth) return;
-    const at = el.scrollLeft / el.clientWidth;
-    dockAt.value = at;
-    clearTimeout(settle.current);
-    settle.current = window.setTimeout(() => {
-      const v = VIEWS[Math.round(clamp(at, 0, VIEWS.length - 1))];
-      if (going.current && going.current !== v) return;
-      going.current = null;
-      if (v !== view.value) view.value = v;
-    }, 90);
+    dockAt.value = el.scrollLeft / el.clientWidth;
+    rest.moved();
   });
   // Something outside the pager changed the view.
   const v = view.value;
@@ -38,7 +42,7 @@ function Slim() {
   useLayoutEffect(() => {
     const el = ref.current!;
     const x = VIEWS.indexOf(v) * el.clientWidth;
-    clearTimeout(settle.current);
+    rest.stop();
     if (Math.abs(el.scrollLeft - x) > 2) {
       going.current = first.current || calm.value ? null : v;
       el.scrollTo({ left: x, behavior: going.current ? 'smooth' : 'auto' });

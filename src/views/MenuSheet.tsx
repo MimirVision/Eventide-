@@ -66,7 +66,6 @@ export function Stuck() {
 }
 
 export function MenuSheet({ n, leaving }: { n: number; leaving?: boolean }) {
-  void store.version.value;
   const cals = store.calendars.value;
   const hidden = settings.value.hidden;
   const drifting = contacts(store, settings.value.friends, today.value, now.value).filter((c) => c.drift > 1 && !c.next);

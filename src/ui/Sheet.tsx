@@ -21,16 +21,15 @@ export interface SheetProps {
   /** Colours of a day, when the sheet belongs to one. */
   tone?: { bg: string; ink: string };
   label?: string;
-  onClose?: () => void;
   class?: string;
 }
 
-export function Sheet({ n, leaving, title, side, children, footer, tall, tone, label, onClose, class: cls = '' }: SheetProps) {
+export function Sheet({ n, leaving, title, side, children, footer, tall, tone, label, class: cls = '' }: SheetProps) {
   const panel = useRef<HTMLDivElement>(null);
   const veil = useRef<HTMLDivElement>(null);
   const pulled = useRef(0);
   const back = useRef(typeof document === 'undefined' ? null : document.activeElement);
-  const close = () => (onClose ? onClose() : pop(n));
+  const close = () => pop(n);
 
   useLayoutEffect(() => {
     const el = panel.current!;

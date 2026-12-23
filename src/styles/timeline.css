@@ -55,11 +55,14 @@
 .ribbon { position: absolute; bottom: 0; width: 6px; margin-left: -1px; padding: 0 1px; background: linear-gradient(var(--p, transparent) var(--up, 0px), color-mix(in srgb, var(--ink) 22%, var(--bg)) 0); overflow: hidden; }
 .ribbon::after { content: ''; display: block; height: 100%; background: var(--c); }
 .ribbon.first, .ribbon.first::after { border-radius: 4px 4px 0 0; }
+/* Above today is the sky: a stay that began earlier comes up out of the water there. */
+.ribbon.rises { -webkit-mask: linear-gradient(transparent, #000 20px); mask: linear-gradient(transparent, #000 20px); }
 .ribbon.last { bottom: 24px; }
 .ribbon.last, .ribbon.last::after { border-radius: 0 0 4px 4px; }
 
 .band.gone .band-in { opacity: .8; }
-.band.drop::after { content: ''; position: absolute; inset: 2px 8px 8px; border-radius: 16px; border: 2.5px solid currentColor; pointer-events: none; }
+/* Where a carried event would land. */
+.band.drop::after, .wcard.drop::after { content: ''; position: absolute; inset: 2px 8px 8px; border-radius: 16px; border: 2.5px solid currentColor; pointer-events: none; }
 .band.drop .crest path { transform: scaleY(2.4); transition: transform .5s var(--glide); }
 @media (hover: hover) { .band:hover { filter: brightness(1.035); } }
 

@@ -17,6 +17,7 @@ import { Icon, WxIcon } from '../ui/Icon.tsx';
 import { Pager } from '../ui/Pager.tsx';
 import { Swell } from '../ui/swell.ts';
 import { dayBg, dayBlock, dayInk, fahrenheit, focus, forecast, goTo, names, nowMin, openDay, push, set, settings, splash, store, tintChrome, today, view, weekStart } from '../state.ts';
+import { carried, dropDay, holdEvents } from './drop.ts';
 import { colorOf, firstLines, rowsFor } from './rows.ts';
 import { HourGrid, hourPx, hourRange } from './HourGrid.tsx';
 import { sky, skyVars, Stars } from './Sky.tsx';
@@ -74,8 +75,6 @@ const BAR = 24;
 
 function Hours({ first, w, h }: { first: Day; w: number; h: number }) {
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => first + i), [first]);
-  void store.version.value;
-  void store.hidden.value;
   const n = names.value;
   const range = hourRange(days);
   const px = hourPx();
@@ -202,8 +201,6 @@ function allDay(days: Day[]): Bar[] {
 }
 
 function Cards({ first }: { first: Day }) {
-  void store.version.value;
-  void store.hidden.value;
   const n = names.value;
   const t = today.value;
   const s = settings.value;
@@ -217,8 +214,10 @@ function Cards({ first }: { first: Day }) {
   const free = Math.round((work.length ? work : left).reduce((a, d) => a + room.get(d)!, 0) / 60);
   const open = left.filter((d) => !store.day(d).some((o) => !o.ev.free));
   const best = left.reduce((a, d) => (room.get(d)! > room.get(a)! ? d : a));
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => holdEvents(root.current!, { empty: (day) => push({ kind: 'quick', day }) }), []);
   return (
-    <div class="wcards">
+    <div class="wcards" ref={root}>
       {Array.from({ length: 7 }, (_, i) => {
         const d = first + i;
         const rows = rowsFor(d);
@@ -227,7 +226,7 @@ function Cards({ first }: { first: Day }) {
         const isToday = d === t;
         const { show, more } = firstLines(rows, max, isToday);
         return (
-          <section key={d} class="wcard" style={`--bg:${dayBg(d)};--ink:${dayInk(d)}`} onClick={(e) => {
+          <section key={d} data-day={d} class={`wcard${dropDay.value === d ? ' drop' : ''}`} style={`--bg:${dayBg(d)};--ink:${dayInk(d)}`} onClick={(e) => {
             const node = (e.target as Element).closest<HTMLElement>('[data-occ]');
             const occ = node && store.occurrence(node.dataset.occ!, d);
             if (occ) push({ kind: 'event', occ });
@@ -240,7 +239,7 @@ function Cards({ first }: { first: Day }) {
             </header>
             <ul ref={i ? undefined : list}>
               {show.map((r, k) => (
-                <li key={r.key} data-occ={r.occ?.id} class={`${r.kind}${r.done ? ' done' : ''}`}>
+                <li key={r.key} data-occ={r.occ?.id} class={`${r.kind}${r.done ? ' done' : ''}${r.occ && carried.value === r.occ.id ? ' lifted' : ''}`}>
                   {r.occ && <s class="dot" style={`--c:${colorOf(r.occ)}`} />}
                   <span>{r.time && <time>{r.time}</time>}{r.text}</span>
                   {more > 0 && k === show.length - 1 && <em>+{more}</em>}

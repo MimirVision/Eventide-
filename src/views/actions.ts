@@ -1,5 +1,4 @@
 /** Menus and sharing for events, used from every view. */
-import { signal } from '@preact/signals';
 import { yearOf } from '../core/find.ts';
 import { span } from '../core/locale.ts';
 import { describeRule } from '../core/nlp.ts';
@@ -10,9 +9,6 @@ import type { Occ } from '../core/types.ts';
 import { canEdit, deleteOcc, duplicateOcc, menu, names, push, say, tickTodo, today, zone } from '../state.ts';
 import { draftOf, lastDay } from '../core/event.ts';
 import type { Point } from '../ui/press.ts';
-
-/** The event being dragged, following the finger. */
-export const ghost = signal<{ x: number; y: number; text: string; color: string; occ: Occ | null; note?: string } | null>(null);
 
 export function whenText(o: Occ, brief = false): string {
   const n = names.value;

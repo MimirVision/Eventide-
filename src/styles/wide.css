@@ -35,6 +35,9 @@
   .broad .tt.holiday { padding-left: 3px; }
   .broad .wkno { padding: 17px 0 0 4px; font-size: 12px; }
   .broad .month .cell.on:not(.now) b::before { opacity: 1; }
+  .broad .month .cell.drop:not(.on, .now) b::before { opacity: 0; }
+  .broad .month .cell.drop { outline: 2.5px solid currentColor; outline-offset: -4px; border-radius: 14px; }
+  .broad .dscroll.drop { outline: 2.5px solid currentColor; outline-offset: -9px; }
   .broad .tt[data-occ] { cursor: pointer; }
   .broad .tt[data-occ]:not(.bar):hover { background: color-mix(in srgb, currentColor 12%, transparent); border-radius: 4px; }
 

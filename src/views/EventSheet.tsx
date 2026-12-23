@@ -58,14 +58,14 @@ function there(o: Occ): string | null {
 }
 
 export function EventSheet({ n: id, leaving, occ: given }: { n: number; leaving?: boolean; occ: Occ }) {
-  void store.version.value;
-  // Keep showing the same occurrence after an edit; fall back to what was opened.
-  const o = store.occurrence(given.id, given.day) ?? given;
+  // As it is now, also when a newer version comes in while this is open; as it was, once it has been deleted.
+  const cur = store.current(given);
+  const o = cur ?? given;
   const n = names.value;
   const ev = o.ev;
   const cal = store.calendar(ev.calId);
   const t = today.value;
-  const edit = canEdit(o);
+  const edit = !!cur && canEdit(o);
   const todo = o.allDay ? todoState(ev.title) : null;
   const p = store.get(ev.key);
   const rule = p?.master?.rule;
@@ -103,6 +103,7 @@ export function EventSheet({ n: id, leaving, occ: given }: { n: number; leaving?
         {cal?.name}
         {cal?.shared && <em>{cal.owner ? `shared with ${cal.owner}` : 'shared'}</em>}
         {cal?.readOnly && <em>view only</em>}
+        {!cur && !leaving && <em>deleted just now</em>}
       </p>
       <h2 class="etitle">
         {todo && (

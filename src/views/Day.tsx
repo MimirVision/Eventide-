@@ -17,12 +17,11 @@ import { safe, useSize } from '../ui/hooks.ts';
 import { Icon, Moon } from '../ui/Icon.tsx';
 import { clamp, EASE, run } from '../ui/motion.ts';
 import { Pager } from '../ui/Pager.tsx';
-import { onHold } from '../ui/press.ts';
 import { onPull } from '../ui/pull.ts';
 import { surface } from '../ui/tone.ts';
 import { depthOf, forecast, goTo, holidayCountry, names, now, nowMin, openedDay, palette, place, push, set, settings, store, tintChrome, today, view, weekStart, zone, type ModuleId, type OpenDay } from '../state.ts';
-import { eventMenu } from './actions.ts';
 import { backOf, Birthdays, birthdaysNear, LookingBack, Todos, Weather } from './DayModules.tsx';
+import { carried, dropDay, holdEvents } from './drop.ts';
 import { HOUR, HourGrid, hourPx, hourRange } from './HourGrid.tsx';
 import { colorOf, nextUp, rowsFor, whereOf } from './rows.ts';
 
@@ -134,7 +133,7 @@ function DayRoom({ open, leaving, gone }: { open: OpenDay; leaving: boolean; gon
           {Array.from({ length: 7 }, (_, i) => {
             const d = week + i;
             return (
-              <button key={i} class={`${d === day ? 'on' : ''}${d === t ? ' now' : ''}`} aria-current={d === day ? 'date' : undefined} aria-label={n.full(d)} onClick={() => d !== day && (openedDay.value = { day: d, from: null, num: null }, goTo(d, false))}>
+              <button key={i} data-day={d} class={`${d === day ? 'on' : ''}${d === t ? ' now' : ''}${dropDay.value === d ? ' drop' : ''}`} aria-current={d === day ? 'date' : undefined} aria-label={n.full(d)} onClick={() => d !== day && (openedDay.value = { day: d, from: null, num: null }, goTo(d, false))}>
                 <i>{n.weekday(d, 'narrow')}</i>
                 <b>{fromDay(d).d}</b>
               </button>
@@ -147,8 +146,6 @@ function DayRoom({ open, leaving, gone }: { open: OpenDay; leaving: boolean; gon
 }
 
 function DayPage({ d, w, onBar }: { d: Day; w: number; onBar?: (b: Bar) => void }) {
-  void store.version.value;
-  void store.hidden.value;
   const t = today.value;
   const n = names.value;
   const isToday = d === t;
@@ -192,24 +189,12 @@ function DayPage({ d, w, onBar }: { d: Day; w: number; onBar?: (b: Bar) => void 
     if (next.k !== was.current.k || next.solid !== was.current.solid || next.sharp !== was.current.sharp) onBar((was.current = next));
   };
 
-  // Hold an event anywhere on the page for its menu.
-  useEffect(
-    () =>
-      onHold<{ occ: Occ; node: Element }>(scroll.current!, {
-        pick: (x) => {
-          if (x.closest('.hgrid, .tick')) return null;
-          const node = x.closest<HTMLElement>('[data-occ]');
-          const occ = node && (store.occurrence(node.dataset.occ!, d) ?? birthdaysNear(d).find((b) => b.o.id === node.dataset.occ)?.o);
-          return occ ? { occ, node: node! } : null;
-        },
-        hold: ({ occ, node }, p) => eventMenu(occ, p, node),
-      }),
-    [d],
-  );
+  // Hold an event anywhere on the page for its menu, or carry it to a day of the week above.
+  useEffect(() => holdEvents(scroll.current!, { find: (id) => store.occurrence(id, d) ?? birthdaysNear(d).find((b) => b.o.id === id)?.o }), [d]);
 
   const vars = (k: number) => surface(tones[k].bg, tones[k].ink);
   return (
-    <div class="dscroll" ref={scroll} onScroll={onScroll} style={`background:linear-gradient(${toHex(tones[0].bg)} 50%, ${toHex(tones[Math.max(0, list.length - 1)].bg)} 50%)`}>
+    <div class={`dscroll${dropDay.value === d && onBar ? ' drop' : ''}`} data-day={d} ref={scroll} onScroll={onScroll} style={`background:linear-gradient(${toHex(tones[0].bg)} 50%, ${toHex(tones[Math.max(0, list.length - 1)].bg)} 50%)`}>
       <section class="mod" style={vars(0)}>
         <div class="hero">
           <b class="hnum" style={`font-weight:${Math.round(430 + load * 270)}`}>{fromDay(d).d}</b>
@@ -314,7 +299,7 @@ function Schedule({ d }: { d: Day }) {
       {rows.length > 0 && (
         <div class="dayall">
           {rows.map((r) => (
-            <button key={r.key} class="chip" data-occ={r.occ!.id} onClick={() => push({ kind: 'event', occ: r.occ! })}>
+            <button key={r.key} class={`chip${carried.value === r.occ!.id ? ' lifted' : ''}`} data-occ={r.occ!.id} onClick={() => push({ kind: 'event', occ: r.occ! })}>
               {r.kind === 'birthday' ? <Icon name="cake-fill" size={15} /> : <s class="dot" style={`--c:${colorOf(r.occ!)}`} />}
               {r.text}
               {r.part && <em>{r.part[0]} of {r.part[1]}</em>}
@@ -387,7 +372,7 @@ function Cards({ d }: { d: Day }) {
                 Leave at {n.time(o.startMin - o.ev.travel)}, {span(o.ev.travel)} on the way
               </p>
             )}
-            <button class={`dcard${past ? ' past' : ''}${live ? ' live' : ''}${o.ev.status === 'tentative' ? ' maybe' : ''}`} data-occ={o.id} onClick={() => push({ kind: 'event', occ: o })} style={`--c:${colorOf(o)};min-height:${50 + Math.min(54, (mins / 60) * 11)}px`}>
+            <button class={`dcard${past ? ' past' : ''}${live ? ' live' : ''}${o.ev.status === 'tentative' ? ' maybe' : ''}${carried.value === o.id ? ' lifted' : ''}`} data-occ={o.id} onClick={() => push({ kind: 'event', occ: o })} style={`--c:${colorOf(o)};min-height:${50 + Math.min(54, (mins / 60) * 11)}px`}>
               <span class="dtime">
                 <time>{o.day < d ? '…' : n.time(o.startMin)}</time>
                 {o.end > o.start && <time>{o.endDay > d ? '…' : n.time(o.endMin)}</time>}
