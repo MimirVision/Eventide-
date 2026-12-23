@@ -12,8 +12,10 @@ export interface Queued {
   etag?: string;
   /** Its content, so that two people's changes can be told apart. */
   base?: string | null;
-  /** Counts edits, to notice when one was made during an upload. */
+  /** When it was last edited, to tell a newer edit from the one that was sent. */
   rev?: number;
+  /** What was tried before and may have arrived although no answer came. */
+  sent?: (string | null)[];
   /** Wait until this other entry has gone through. */
   after?: string;
   /** Attempts within one sending, to stop two devices from chasing each other. */
@@ -74,6 +76,13 @@ async function run<T>(ask: (db: IDBDatabase, ok: (v: T) => void, no: (e: unknown
   }
 }
 
+/** Nothing more will be asked. Said at once, it is kept even if the page is closed the next moment. */
+function finish(tx: IDBTransaction, ok: () => void, no: (e: unknown) => void): void {
+  tx.oncomplete = ok;
+  tx.onerror = tx.onabort = () => no(tx.error);
+  tx.commit();
+}
+
 const all = <T>(store: StoreName): Promise<T[]> =>
   run<T[]>(
     (db, ok, no) => {
@@ -92,8 +101,7 @@ const write = (store: StoreName, put: Row[], del: string[] = [], clear = false):
       if (clear) s.clear();
       for (const k of del) s.delete(k);
       for (const r of put) s.put(r);
-      tx.oncomplete = () => ok();
-      tx.onerror = tx.onabort = () => no(tx.error);
+      finish(tx, ok, no);
     },
     () => {
       if (clear) memory[store].clear();
@@ -112,8 +120,7 @@ const sweep = (gone: Partial<Record<StoreName, string[] | 'all'>>): Promise<void
         if (keys === 'all') tx.objectStore(s).clear();
         else for (const k of keys) tx.objectStore(s).delete(k);
       }
-      tx.oncomplete = () => ok();
-      tx.onerror = tx.onabort = () => no(tx.error);
+      finish(tx, ok, no);
     },
     () => {
       for (const s of STORES) {
@@ -154,6 +161,19 @@ export const db = {
   queue: () => all<Queued>('queue'),
   putQueue: (q: Queued[]) => write('queue', q as unknown as Row[]),
   deleteQueue: (keys: string[]) => write('queue', [], keys),
+  /** Takes an edit off the queue, unless another window has put a newer one in its place. */
+  doneQueue: (key: string, rev = 0) =>
+    run<void>(
+      (db, ok, no) => {
+        const tx = db.transaction('queue', 'readwrite');
+        const s = tx.objectStore('queue');
+        const r = s.get(key);
+        r.onsuccess = () => void (((r.result as Queued | undefined)?.rev ?? 0) <= rev && s.delete(key));
+        tx.oncomplete = () => ok();
+        tx.onerror = tx.onabort = () => no(tx.error);
+      },
+      () => void memory.queue.delete(key),
+    ),
   async meta<T>(key: string): Promise<T | undefined> {
     return (await all<{ key: string; value: T }>('meta')).find((r) => r.key === key)?.value;
   },

@@ -1,6 +1,7 @@
 import { render } from 'preact';
 import './styles/app.css';
 import { App } from './App.tsx';
+import { ready, start as connect } from './data/icloud.ts';
 import { boot } from './data/library.ts';
 import { PREVIEW, push, say, settings } from './state.ts';
 import { watchSafeArea } from './ui/hooks.ts';
@@ -8,13 +9,13 @@ import { keepPlace } from './ui/hot.ts';
 import { watchViewport } from './ui/keyboard.ts';
 
 async function start() {
-  await boot();
+  await boot(__PREVIEW__ ? undefined : ready);
   watchSafeArea();
   watchViewport();
   render(<App />, document.getElementById('app')!);
   shortcut();
   if (__PREVIEW__) keepPlace();
-  if (!__PREVIEW__) void import('./data/icloud.ts').then((m) => m.start());
+  if (!__PREVIEW__) void connect();
   if (!PREVIEW && import.meta.env.PROD && 'serviceWorker' in navigator) stayFresh(navigator.serviceWorker);
 }
 /** The app opens from the copy on the device. A newer version arrives behind it and is there the next time, or at once if asked. */

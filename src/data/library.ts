@@ -6,7 +6,7 @@ import { decodeIcs } from '../core/ics.ts';
 import { resKey, type Calendar, type Resource } from '../core/types.ts';
 import { layers, local, mode, outbox, PREVIEW, say, set, settings, store, today, zone } from '../state.ts';
 import { account, LEAVING, type Account } from './account.ts';
-import { db, type CalendarRow } from './db.ts';
+import { db, type CalendarRow, type Queued } from './db.ts';
 import { DEMO_CALENDARS, DEMO_FRIENDS, demoResources } from './demo.ts';
 
 export const COLORS = ['#ff6b5e', '#ff9234', '#ffb02e', '#e6c229', '#7bc043', '#2fb58f', '#22b8cf', '#3f9bf2', '#5b7cfa', '#9b6df2', '#d65db1', '#f2679b', '#a07855', '#8a97a6'];
@@ -49,23 +49,30 @@ export function begin(): void {
   });
 }
 
-/** Extra steps for changes that also have to reach a server. */
-export const relay: { queue?: (c: Change[], before: Change[]) => void; early: [Change[], Change[]][] } = { early: [] };
+/** What one open window tells the others: events that changed or went, edits that wait to be sent, and edits that got there. */
+export interface News {
+  put?: Resource[];
+  gone?: string[];
+  wait?: Queued[];
+  done?: { key: string; rev?: number }[];
+}
+/** The queue for what also has to reach a server. It is icloud.ts that fills this in; the preview goes without. */
+export const relay: { queue?: (c: Change[], before: Change[]) => void; heard?: (n: News) => void } = {};
 
-/** The other open windows of the app: they hear of every edit, and start over when calendars come or go. */
-type News = { put: Resource[]; gone: string[] } | 'anew';
+/** When calendars come or go, the others start over: 'anew'. */
 let others: BroadcastChannel | undefined;
-export const tell = (news: News): void => void others?.postMessage(news);
+export const tell = (news: News | 'anew'): void => void others?.postMessage(news);
 function listen(): void {
   if (PREVIEW || typeof BroadcastChannel === 'undefined') return;
   const stale = signal(false);
   others = new BroadcastChannel('eventide');
-  others.onmessage = ({ data }: MessageEvent<News>) => {
+  others.onmessage = ({ data }: MessageEvent<News | 'anew'>) => {
     if (data === 'anew') stale.value = true;
     else if (mode.peek() !== 'sample') {
       batch(() => {
-        store.remove(data.gone.filter((k) => store.resource(k)));
-        store.add(data.put.filter((r) => store.calendar(r.calId)));
+        store.remove((data.gone ?? []).filter((k) => store.resource(k)));
+        store.add((data.put ?? []).filter((r) => store.calendar(r.calId) && store.resource(resKey(r.calId, r.href))?.ics !== r.ics));
+        relay.heard?.(data);
       });
     }
   };
@@ -78,23 +85,22 @@ function keep(changes: Change[], before: Change[]): void {
   const gone = changes.filter((c) => c.ics === null).map((c) => resKey(c.calId, c.href));
   const kept = changes.filter((c) => c.ics !== null).map((c) => store.resource(resKey(c.calId, c.href)) ?? { calId: c.calId, href: c.href, ics: c.ics! });
   // The queue first: after a sudden stop it is what tells an unsent edit from an old copy.
-  if (relay.queue) relay.queue(changes, before);
-  else relay.early.push([changes, before]);
-  Promise.all([db.deleteResources(gone), db.putResources(kept)]).then(
-    () => tell({ put: kept, gone }),
-    () => say('This device could not keep that change. Its storage may be full', undefined, 6500),
-  );
+  relay.queue?.(changes, before);
+  tell({ put: kept, gone });
+  Promise.all([db.deleteResources(gone), db.putResources(kept)]).catch(() => say('This device could not keep that change. Its storage may be full', undefined, 6500));
 }
 
-export async function boot(): Promise<Account | null> {
+/** Reads what is on this device. `ready` hears of it before anything is shown. */
+export async function boot(ready?: (rows: CalendarRow[], waiting: Queued[]) => void): Promise<void> {
   let cals: CalendarRow[] = [];
   let res: Resource[] = [];
+  let waiting: Queued[] = [];
   let acc: Account | undefined;
   let cut = false;
   try {
     // Signed out, but closed before everything was gone: that comes first, so that nothing of it is shown again.
     cut = !!local.get<boolean>(LEAVING) && (await db.leave());
-    [cals, res, acc] = await Promise.all([db.calendars(), db.resources(), db.meta<Account>('account')]);
+    [cals, res, waiting, acc] = await Promise.all([db.calendars(), db.resources(), db.queue(), db.meta<Account>('account')]);
   } catch {
     /* storage is blocked: start clean */
   }
@@ -104,17 +110,17 @@ export async function boot(): Promise<Account | null> {
     const c = store.calendar(id);
     return c?.source === 'icloud' && c.url ? c.url : `/${id}/`;
   };
-  if (!cals.length && !acc) {
-    if (cut) set(BLANK);
-    showSample();
-    return null;
-  }
   batch(() => {
-    store.reset(sortCals(cals).map(dressed), res);
-    account.value = acc ?? null;
-    mode.value = acc ? 'icloud' : 'local';
+    if (!cals.length && !acc) {
+      if (cut) set(BLANK);
+      showSample();
+    } else {
+      store.reset(sortCals(cals).map(dressed), res);
+      account.value = acc ?? null;
+      mode.value = acc ? 'icloud' : 'local';
+    }
+    ready?.(cals, waiting);
   });
-  return acc ?? null;
 }
 
 export const sortCals = <T extends Calendar>(c: T[]): T[] => [...c].sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));

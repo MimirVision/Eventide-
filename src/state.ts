@@ -1,7 +1,7 @@
 /** App-wide state. Views read signals; every action lives here so all views behave alike. */
 import { batch, computed, effect, signal } from '@preact/signals';
 import { DAY_MS, dow, toDay, type Day } from './core/cal.ts';
-import { createIcs, draftOf, rebase, removeOcc, saveEdit, setHomeZone, type Change } from './core/event.ts';
+import { createIcs, draftOf, rebase, removeOcc, saveEdit, setHomeZone, withUid, type Change } from './core/event.ts';
 import { detectLocale, homeAfter, Names, type Home } from './core/locale.ts';
 import { merge3 } from './core/merge.ts';
 import type { Friend } from './core/people.ts';
@@ -369,10 +369,11 @@ export const menu = signal<{ x: number; y: number; top: number; title: string; s
 
 // ---------------------------------------------------------------- changing things
 
-/** Replaced by the sync engine when a real calendar is connected. */
-export const outbox: { push: (c: Change[], before: Change[]) => void; collection: (calId: string) => string } = {
+/** Replaced by the sync engine when a real calendar is connected. `moved`: events that had to be given another id, and so another address. */
+export const outbox: { push: (c: Change[], before: Change[]) => void; collection: (calId: string) => string; moved: Map<string, { href: string; uid: string }> } = {
   push: () => undefined,
   collection: (calId) => `/${calId}/`,
+  moved: new Map(),
 };
 
 const settle = (changes: Change[], from: string): Change[] =>
@@ -393,9 +394,11 @@ function enact(changes: Change[]): () => void {
     // If someone else changed it in the meantime, only our part is taken back.
     const back = before.map((u) => {
       const key = resKey(u.calId, u.href);
-      const cur = store.resource(key)?.ics;
-      const ours = after.get(key);
-      return u.ics && cur && ours && cur !== ours ? { ...u, ics: merge3(ours, u.ics, cur).ics } : u;
+      const to = outbox.moved.get(key);
+      const own = (ics?: string | null) => (ics && to ? withUid(ics, to.uid) : (ics ?? null));
+      const href = to?.href ?? u.href;
+      const [ics, ours, cur] = [own(u.ics), own(after.get(key)), store.resource(resKey(u.calId, href))?.ics];
+      return { ...u, href, ics: ics && cur && ours && cur !== ours ? merge3(ours, ics, cur).ics : ics };
     });
     outbox.push(back, store.apply(back));
   };

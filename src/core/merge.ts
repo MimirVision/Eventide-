@@ -38,11 +38,23 @@ function times(c: Comp | undefined): string {
 export const essence = (c: Comp): string => [times(c), lines(c.props.filter((p) => !HOUSEKEEPING.has(p.name) && GROUP[p.name] !== 'time')), ...c.comps.filter((x) => x.name === 'VALARM').map(alarm).sort()].join('\n');
 const alarm = (a: Comp): string => lines(a.props.filter((p) => ['TRIGGER', 'ACTION'].includes(p.name)));
 
+/** Says nothing that would not hold without it. */
+const USUAL = new Set(['TRANSP:OPAQUE', 'STATUS:CONFIRMED', 'CLASS:PUBLIC', 'PRIORITY:0']);
+/** Parameters that change what a line means; the rest is small print. */
+const TELLING: Record<string, string> = { ATTENDEE: 'PARTSTAT', EXDATE: 'TZID', RDATE: 'TZID', TRIGGER: 'RELATED' };
+/** The same without what servers add or rewrite on their own: private marks, parameters, the order of things. */
+function gist(c: Comp): string {
+  const put = (p: Prop) => `${p.name}${p.params[TELLING[p.name] ?? '']?.map((v) => `;${v}`) ?? ''}:${p.name === 'RRULE' ? p.value.split(';').sort().join(';') : p.value}`;
+  const own = c.props.filter((p) => !HOUSEKEEPING.has(p.name) && GROUP[p.name] !== 'time' && (GROUP[p.name] || !p.name.startsWith('X-')));
+  const alarms = c.comps.filter((x) => x.name === 'VALARM').map((a) => a.props.filter((p) => ['TRIGGER', 'ACTION'].includes(p.name)).map(put).sort().join());
+  return [times(c), ...own.map(put).filter((x) => !USUAL.has(x)).sort(), ...alarms.sort()].join('\n');
+}
 /** True when two versions say the same thing, whatever the server did to the formatting. */
 export function sameEvent(a: string, b: string): boolean {
+  if (a === b) return true;
   const x = events(calendar(a));
   const y = events(calendar(b));
-  return x.size === y.size && [...x].every(([id, c]) => !!y.get(id) && essence(c) === essence(y.get(id)!));
+  return x.size === y.size && [...x].every(([id, c]) => !!y.get(id) && gist(c) === gist(y.get(id)!));
 }
 
 function mergeEvent(base: Comp | undefined, mine: Comp, theirs: Comp, clash: Set<string>): Comp {

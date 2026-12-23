@@ -266,6 +266,22 @@ part('answers that get lost', async ({ cloud, a, check, family, ics, has, count 
   const said = await says(a, /another device/, 2500);
   await until(() => /LOCATION:Garage/.test(ics(family, 'Bike')));
   check('a new version number alone is not called a change by somebody else', said !== true && /LOCATION:Garage/.test(ics(family, 'Bike')) && count(family, 'Bike') === 1, String(said));
+  // It got there, only nobody said so. What is done to it next builds on that.
+  await sent(a);
+  cloud.tricks.breakAnswer = 1;
+  await edit(a, 'Bike repair', { Notes: 'Ask for a bell' });
+  await until(() => has(family, 'Ask for a bell'));
+  await a.getByRole('button', { name: 'Undo' }).click();
+  await until(() => !has(family, 'Ask for a bell'));
+  check('taking it back takes it back there, too', !has(family, 'Ask for a bell') && count(family, 'Bike') === 1 && (await found(a, 'bike')).length === 1);
+  await sent(a);
+  cloud.tricks.breakAnswer = 1;
+  await edit(a, 'Bike repair', { Title: 'Bike sale' });
+  await until(() => has(family, 'Bike sale'));
+  const kept = says(a, /another device|was kept/, 2500);
+  await remove(a, 'Bike sale');
+  await until(() => !has(family, 'Bike'));
+  check('and deleting it deletes it', !has(family, 'Bike') && (await kept) !== true);
 }, 'ada');
 
 part('moving to another calendar', async ({ cloud, a, check, family, home, ics, has }) => {
@@ -316,6 +332,10 @@ part('an id that is already used', async ({ cloud, ada, a, check, family, home, 
   check('gets a new one and is saved', count(family, 'Collision') === 1);
   await sent(a);
   check('and is on the phone once', (await found(a, 'collision')).length === 1);
+  await clear(a);
+  await a.keyboard.press('Control+z');
+  await until(() => !has(family, 'Collision'));
+  check('undo finds it under its new id', !has(family, 'Collision') && !(await found(a, 'collision')).length);
 }, 'ada');
 
 part('quick edits on a slow line', async ({ cloud, a, check, family, ics, has, count }) => {
@@ -772,22 +792,34 @@ part('two windows at once', async ({ w, cloud, ada, a, check, family, has, count
   await clear(two);
   await ada.ctx.setOffline(true);
   await quick(two, 'Left behind in 5 days at 9 in Family');
-  await until(async () => (await stored(a, 'queue')).length === 1);
   await two.close();
-  // A while later.
-  await a.evaluate(() => new Promise((ok) => {
-    const r = indexedDB.open('eventide', 1);
-    r.onsuccess = () => {
-      const tx = r.result.transaction('queue', 'readwrite');
-      const all = tx.objectStore('queue').getAll();
-      all.onsuccess = () => all.result.forEach((q) => tx.objectStore('queue').put({ ...q, at: q.at - 300_000 }));
-      tx.oncomplete = () => { r.result.close(); ok(); };
-    };
-  }));
   await ada.ctx.setOffline(false);
   await syncNow(a);
-  check('what a closed window could not send is sent by the one that is left', has(family, 'Left behind') && count(family, 'Left behind') === 1 && !(await stored(a, 'queue')).length);
+  await until(() => has(family, 'Left behind'));
+  check('what a closed window could not send is sent by the one that is left', count(family, 'Left behind') === 1 && !(await stored(a, 'queue')).length);
 }, 'ada');
+
+part('two windows and somebody else', async ({ w, ada, a, b, check, family, ics, count }) => {
+  const two = await ada.ctx.newPage();
+  w.watch(two, 'second window');
+  await two.goto(w.url);
+  await two.locator('.dock').waitFor();
+  await ada.ctx.setOffline(true);
+  await edit(a, 'Pizza night', { Place: 'Harbour hall' });
+  await edit(two, 'Pizza night', { Notes: 'Bring a cake' });
+  await edit(a, 'Pizza night', { Link: 'pizza.example' });
+  check('both know of one edit that waits', (await stored(a, 'queue')).length === 1);
+  await edit(b, 'Pizza night', { Title: 'Pizza evening' });
+  await until(() => /Pizza evening/.test(ics(family, 'Pizza')));
+  await ada.ctx.setOffline(false);
+  await until(() => /Bring a cake/.test(ics(family, 'Pizza')));
+  await syncNow(a);
+  await syncNow(two);
+  const t = ics(family, 'Pizza');
+  check('everything all three did is in', /Pizza evening/.test(t) && /Harbour hall/.test(t) && /Bring a cake/.test(t) && /pizza\.example/.test(t) && count(family, 'Pizza') === 1, t);
+  check('and both show it', (await found(a, 'pizza evening')).length === 1 && (await found(two, 'pizza evening')).length === 1);
+  check('nothing waits any more', !(await stored(a, 'queue')).length);
+});
 
 part('the phone lets go of the storage', async ({ a, check }) => {
   const spoil = (name, times) =>

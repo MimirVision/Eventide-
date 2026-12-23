@@ -346,6 +346,20 @@ describe('editing a weekly series', () => {
     expect(moved('FREQ=MONTHLY;BYMONTHDAY=22', tue22, toDay(2027, 1, 5))).toBe('MONTHLY;BYMONTHDAY=5');
     expect(moved('FREQ=MONTHLY;BYDAY=4TU', tue22, tue22)).toBe('MONTHLY;BYDAY=4TU');
   });
+  it('keeps one date in every month when a monthly series is moved', () => {
+    const moved = (rule: string, a: Day, b: Day, nth = 0, scope: 'all' | 'future' = 'all') => {
+      const p = make({ start: a * DAY_MS + 18 * 3_600_000, end: a * DAY_MS + 19 * 3_600_000, rule: parseRule(rule) });
+      const o = list(p, a, a + 400)[nth];
+      const cs = saveEdit(p, o, { ...draftOf(o), start: b * DAY_MS + 18 * 3_600_000, end: b * DAY_MS + 19 * 3_600_000 }, scope, NOW);
+      agree(apply(cs), cs);
+      return list(apply(cs), a - 40, a + 220).map((x) => new Date(x.day * DAY_MS).toISOString().slice(5, 10)).join(' ');
+    };
+    // The rent, a day before the first. Not every month has a 31st.
+    expect(moved('FREQ=MONTHLY', toDay(2027, 1, 1), toDay(2026, 12, 31))).toBe('12-31 01-31 02-28 03-31 04-30 05-31 06-30 07-31');
+    expect(moved('FREQ=MONTHLY;BYMONTHDAY=1', toDay(2027, 1, 1), toDay(2027, 2, 28), 2, 'future')).toBe('01-01 02-01 02-28 03-31 04-30 05-31 06-30 07-31');
+    // The second Wednesday can come before the second Tuesday.
+    expect(moved('FREQ=MONTHLY;BYDAY=2TU', toDay(2027, 9, 14), toDay(2027, 10, 13), 1)).toBe('09-08 10-13 11-10 12-08 01-12 02-09 03-08 04-12');
+  });
   it('moves every other week along when it falls on two days', () => {
     const p = make({ start: wall(2026, 12, 7, 18), end: wall(2026, 12, 7, 19), rule: parseRule('FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,FR') });
     const o = list(p, from, to)[0];

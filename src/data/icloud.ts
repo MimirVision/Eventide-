@@ -13,20 +13,23 @@ import { many } from '../core/locale.ts';
 import { merge3, sameEvent } from '../core/merge.ts';
 import { plainTitle } from '../core/store.ts';
 import { resKey, type Calendar, type Resource } from '../core/types.ts';
-import { local, mode, say, store } from '../state.ts';
+import { local, mode, outbox, say, store } from '../state.ts';
 import { account, LEAVING, remote, servers, setSync, stuck, sync } from './account.ts';
 import { api, bodyOf, changesSince, del, fetchBetween, fetchEvents, icsOf, listAll, listCalendars, pathOf, put, stop, Trouble, type Listed, type Remote, type Shelf } from './dav.ts';
 import { db, later, noRoom, type CalendarRow, type Queued } from './db.ts';
-import { begin, COLORS, dressed, forgetAll, putCalendar, relay, removeCalendar, sortCals, tell } from './library.ts';
+import { begin, COLORS, dressed, forgetAll, putCalendar, relay, removeCalendar, sortCals, tell, type News } from './library.ts';
 
 const DAY = 86_400_000;
 const rows = new Map<string, CalendarRow>();
 /** The version of each event the server last told us about. */
 const etags = new Map<string, string>();
+/** Edits that still have to go. All open windows share them: each change goes to the storage and to the others. */
 const queue = new Map<string, Queued>();
-/** Uploads on their way right now. */
-const flying = new Set<string>();
+/** Edits the storage had no room for. */
+const loose = new Set<string>();
 let clock = 0;
+/** The time, but never the same twice. */
+const tick = (): number => (clock = Math.max(Date.now(), clock + 1));
 
 const titleOf = (ics: string | null | undefined): string => {
   const ev = ics && parseICS(ics).flatMap((c) => c.comps).find((c) => c.name === 'VEVENT');
@@ -44,13 +47,68 @@ function report(): void {
   setSync({ waiting: all.length });
   stuck.value = all.filter((q) => q.error).map((q) => ({ key: q.key, title: titleOf(q.ics ?? q.base), why: q.error! }));
 }
+function hold(list: Queued[]): void {
+  if (!list.length) return;
+  for (const q of list) queue.set(q.key, q);
+  db.putQueue(list).then(
+    () => list.forEach((q) => loose.delete(q.key)),
+    (e) => (console.warn('Not stored:', e), list.forEach((q) => loose.add(q.key))),
+  );
+  tell({ wait: list });
+  report();
+}
+function drop(keys: string[]): void {
+  if (!keys.length) return;
+  const done = keys.map((key) => ({ key, rev: queue.get(key)?.rev }));
+  for (const k of keys) queue.delete(k);
+  later(db.deleteQueue(keys));
+  tell({ done });
+  report();
+}
+/** Edits from the storage, which hears of everything at once: this window goes by them, too. */
+function adopt(list: Iterable<Queued>): void {
+  for (const q of list) {
+    if ((queue.get(q.key)?.rev ?? 0) > (q.rev ?? 0) || loose.has(q.key)) continue;
+    queue.set(q.key, q);
+    if (q.etag) etags.set(q.key, q.etag);
+    if ((store.resource(q.key)?.ics ?? null) === q.ics) continue;
+    if (q.ics === null) store.remove([q.key]);
+    else store.add([{ calId: q.calId, href: q.href, etag: q.etag, ics: q.ics }]);
+  }
+  report();
+}
+/** Takes over what a window left behind when it was closed, and forgets what another one has sent. */
+async function align(): Promise<void> {
+  const from = tick();
+  const saved = await db.queue().catch(() => null);
+  if (!saved || !account.peek()) return;
+  const there = new Map(saved.map((q) => [q.key, q]));
+  for (const [k, q] of queue) if (!there.has(k) && !loose.has(k) && (q.rev ?? 0) < from) queue.delete(k);
+  batch(() => adopt(there.values()));
+}
+let watch: ReturnType<typeof setTimeout> | undefined;
+/** What another window says. */
+function heard({ put: got = [], wait = [], done = [] }: News): void {
+  for (const { calId, href, etag } of got) {
+    const have = etag && store.resource(resKey(calId, href));
+    if (have) have.etag = etag;
+    if (etag) etags.set(resKey(calId, href), etag);
+  }
+  for (const q of wait) if ((queue.get(q.key)?.rev ?? 0) <= (q.rev ?? 0)) queue.set(q.key, q);
+  for (const { key, rev = 0 } of done) if ((queue.get(key)?.rev ?? 0) <= rev) queue.delete(key);
+  report();
+  if (!wait.length) return;
+  // It will send them itself, unless it is closed before.
+  clearTimeout(watch);
+  watch = setTimeout(() => void (queue.size && now()), 6000);
+}
 /** The oldest edit that can go now. One that waits for another stays back until that one is through. */
 const next = (): Queued | undefined => [...queue.values()].sort((a, b) => a.at - b.at).find((x) => !x.error && !(x.after && queue.has(x.after)));
 
 function enqueue(changes: Change[], before: Change[]): void {
   const was = new Map(before.map((b) => [resKey(b.calId, b.href), b.ics]));
   const add: Queued[] = [];
-  const drop: string[] = [];
+  const settled: string[] = [];
   const between = new Set(changes.map((c) => c.calId)).size > 1;
   let copy: string | undefined;
   for (const c of changes) {
@@ -59,25 +117,22 @@ function enqueue(changes: Change[], before: Change[]): void {
     const old = queue.get(key);
     const base = old ? (old.base ?? null) : (was.get(key) ?? null);
     const etag = old ? old.etag : etags.get(key);
-    const settled = !flying.has(key) && (c.ics === null ? !!old && !old.etag && !old.tries : !!etag && c.ics === base);
-    if (settled) {
+    if (!old?.tries && (c.ics === null ? old && !old.etag : etag && c.ics === base)) {
       // Back where the server already is, or it never got there: nothing to send. It is still the version the server knows it by.
       const have = etag && store.resource(key);
       if (have) have.etag = etag;
-      queue.delete(key);
-      drop.push(key);
+      settled.push(key);
       continue;
     }
-    const q: Queued = { key, calId: c.calId, href: c.href, ics: c.ics, etag, base, tries: old?.tries ?? 0, at: old?.at ?? (clock = Math.max(Date.now(), clock + 1)), rev: (old?.rev ?? 0) + 1 };
+    const rev = tick();
+    const q: Queued = { key, calId: c.calId, href: c.href, ics: c.ics, etag, base, sent: old?.sent, tries: old?.tries ?? 0, at: old?.at ?? rev, rev };
     // When an event moves between calendars, the original goes only once the copy has arrived.
     if (between && copy && c.ics === null) q.after = copy;
     if (between && c.ics !== null) copy ??= key;
-    queue.set(key, q);
     add.push(q);
   }
-  later(db.putQueue(add));
-  later(db.deleteQueue(drop));
-  report();
+  hold(add);
+  drop(settled.filter((k) => queue.has(k)));
   if (add.length) soon(400);
 }
 
@@ -88,30 +143,29 @@ function settle(q: Queued, got: { ics?: string; etag?: string } | null): void {
   const cur = queue.get(q.key);
   if (cur && cur.rev !== q.rev) {
     // Edited again while the last version was on its way: that edit now builds on what was just saved.
-    cur.etag = got?.etag;
-    cur.base = got ? (got.ics ?? q.ics) : null;
-    later(db.putQueue([cur]));
+    return hold([{ ...cur, etag: got?.etag, base: got ? (got.ics ?? q.ics) : null, sent: undefined, tries: 0 }]);
+  }
+  queue.delete(q.key);
+  later(db.doneQueue(q.key, q.rev));
+  const done = [{ key: q.key, rev: q.rev }];
+  if (got) {
+    const r: Resource = { calId: q.calId, href: q.href, etag: got.etag, ics: got.ics ?? q.ics! };
+    const have = store.resource(q.key);
+    if (have?.ics === r.ics) have.etag = r.etag;
+    else store.add([r]);
+    later(db.putResources([r]));
+    tell({ done, put: [r] });
   } else {
-    queue.delete(q.key);
-    later(db.deleteQueue([q.key]));
-    if (got) {
-      const r: Resource = { calId: q.calId, href: q.href, etag: got.etag, ics: got.ics ?? q.ics! };
-      const have = store.resource(q.key);
-      if (have?.ics === r.ics) have.etag = r.etag;
-      else store.add([r]);
-      later(db.putResources([r]));
-    }
+    if (store.resource(q.key)) store.remove([q.key]);
+    later(db.deleteResources([q.key]));
+    tell({ done, gone: [q.key] });
   }
   report();
 }
 
 /** Keeps the edit on the device and asks the person, instead of throwing away what they wrote. */
 function refuse(q: Queued, why: string): void {
-  const cur = queue.get(q.key) ?? q;
-  cur.error = why;
-  queue.set(q.key, cur);
-  later(db.putQueue([cur]));
-  report();
+  hold([{ ...(queue.get(q.key) ?? q), error: why }]);
   say(why, undefined, 6500);
 }
 function reason(q: Queued, status: number): string {
@@ -129,8 +183,13 @@ async function theirsAt(href: string): Promise<Remote | null> {
   return got[0] ?? null;
 }
 
+/** Is that what we sent ourselves, and only the answer got lost? */
+const ours = (q: Queued, theirs: Remote | null): boolean => !!q.sent?.some((x) => (theirs ? x !== null && sameEvent(theirs.ics, x) : x === null));
+
 async function send(q: Queued): Promise<void> {
   if ((q.rounds = (q.rounds ?? 0) + 1) > 5) throw new Trouble('busy', 'An event keeps changing on the server.');
+  const cur = queue.get(q.key) ?? q;
+  if (navigator.onLine) hold([{ ...cur, tries: cur.tries + 1, sent: [...(cur.sent ?? []), q.ics].slice(-6) }]);
   if (q.ics === null) {
     const r = await del(q.href, q.etag);
     if (r.status < 300 || r.status === 404 || r.status === 410) return settle(q, null);
@@ -138,18 +197,21 @@ async function send(q: Queued): Promise<void> {
     const theirs = await theirsAt(q.href);
     if (!theirs) return settle(q, null);
     // Same event under a new version number is nothing a person would call a change.
-    if (q.base && sameEvent(q.base, theirs.ics)) return send({ ...q, etag: theirs.etag });
+    if ((q.base && sameEvent(q.base, theirs.ics)) || ours(q, theirs)) return send({ ...q, etag: theirs.etag, base: theirs.ics });
     settle({ ...q, rev: queue.get(q.key)?.rev ?? q.rev }, theirs);
     say(`${quoted(theirs.ics)} was just changed on another device, so it was kept`, {
       label: 'Delete anyway',
       run: () => {
         const change = [{ calId: q.calId, href: q.href, ics: null }];
-        const before = store.apply(change);
-        enqueue(change, before);
-        later(db.deleteResources([q.key]));
+        outbox.push(change, store.apply(change));
       },
     });
     return;
+  }
+  // Taken back, but it may have gone out before that.
+  if (q.etag && q.ics === q.base) {
+    const theirs = await theirsAt(q.href);
+    return theirs?.etag === q.etag ? settle(q, theirs) : reconcile(q, theirs);
   }
 
   const r = await put(q.href, q.ics, q.etag);
@@ -161,34 +223,38 @@ async function send(q: Queued): Promise<void> {
   }
   const taken = !q.etag && (r.status === 409 || /no-uid-conflict/.test(r.text));
   const missing = !!q.etag && (r.status === 404 || r.status === 410);
-  if (r.status === 412 || taken || missing) return reconcile(q);
+  if (r.status === 412 || taken || missing) return reconcile(q, await theirsAt(q.href));
   return refuse(q, reason(q, r.status));
 }
 
 /** The server has something other than what this edit was made from. */
-async function reconcile(q: Queued): Promise<void> {
-  const theirs = await theirsAt(q.href);
+async function reconcile(q: Queued, theirs: Remote | null): Promise<void> {
   const cur = queue.get(q.key);
-  if (cur) Object.assign(cur, { etag: theirs?.etag, base: theirs?.ics ?? null });
   if (cur?.ics === null) return; // deleted here in the meantime; that goes out next
   const mine = cur?.ics ?? q.ics!;
+  const now: Queued = { ...q, ...cur, ics: mine, etag: theirs?.etag, base: theirs?.ics ?? null, sent: undefined };
+  const go = (n: Queued) => {
+    hold([n]);
+    return send({ ...n, rounds: q.rounds });
+  };
+  if (theirs && sameEvent(theirs.ics, mine)) return settle(now, theirs); // our own upload; only its answer got lost
+  if (ours(q, theirs)) return go(now);
   if (!theirs) {
-    if (!q.etag) return q.renamed ? refuse(q, reason(q, 412)) : rename(q); // the address is free, so the id must be in use elsewhere
+    if (!q.etag) return q.renamed ? refuse(q, reason(q, 412)) : rename(now); // the address is free, so the id must be in use elsewhere
+    if (mine === q.base) return settle(now, null); // nothing was changed here after all
     say(`${quoted(mine)} had been deleted on another device. Your change brought it back`);
-    return send({ ...q, ics: mine, rev: cur?.rev ?? q.rev, etag: undefined, base: null });
+    return go(now);
   }
-  if (sameEvent(theirs.ics, mine)) return settle({ ...q, rev: cur?.rev ?? q.rev }, theirs); // our own upload; only its answer got lost
   // Same event under a new version number is nothing a person would call a change.
-  if (q.base && sameEvent(theirs.ics, q.base)) return send({ ...q, ics: mine, rev: cur?.rev ?? q.rev, etag: theirs.etag, base: theirs.ics });
+  if (q.base && sameEvent(theirs.ics, q.base)) return go(now);
   const m = merge3(q.base, mine, theirs.ics);
-  const entry: Queued = { ...q, ...cur, ics: m.ics, etag: theirs.etag, base: theirs.ics };
+  if (sameEvent(m.ics, theirs.ics)) return settle(now, theirs); // everything of ours is in there already
   const r: Resource = { calId: q.calId, href: q.href, etag: theirs.etag, ics: m.ics };
-  queue.set(q.key, entry);
   store.add([r]);
-  later(db.putQueue([entry]));
   later(db.putResources([r]));
+  tell({ put: [r] });
   say(m.clash.length ? `${quoted(m.ics)} was also changed on another device. Your ${list(m.clash)} was kept` : `${quoted(m.ics)} was also changed on another device. Both changes are in`);
-  return send({ ...entry, rounds: q.rounds });
+  return go({ ...now, ics: m.ics });
 }
 
 async function rename(q: Queued): Promise<void> {
@@ -200,11 +266,10 @@ async function rename(q: Queued): Promise<void> {
     store.remove([q.key]);
     store.add([r]);
   });
-  for (const o of queue.values()) if (o.after === q.key) o.after = entry.key;
-  queue.delete(q.key);
-  queue.set(entry.key, entry);
-  await db.putQueue([...queue.values()]);
-  await db.deleteQueue([q.key]);
+  hold([entry, ...[...queue.values()].filter((o) => o.after === q.key).map((o) => ({ ...o, after: entry.key }))]);
+  drop([q.key]);
+  outbox.moved.set(q.key, { href, uid });
+  tell({ put: [r], gone: [q.key] });
   await db.putResources([r]);
   await db.deleteResources([q.key]);
   return send({ ...entry });
@@ -213,16 +278,11 @@ async function rename(q: Queued): Promise<void> {
 async function push(): Promise<void> {
   // Oldest first, for as long as there are any: more may arrive while this runs.
   for (let q = next(), guard = 0; q && guard < 1000; q = next(), guard++) {
-    flying.add(q.key);
-    q.tries++;
-    later(db.putQueue([q]));
     try {
       await send({ ...q, rounds: 0 });
     } catch (e) {
       if (!(e instanceof Trouble) || e.kind !== 'server') throw e;
       refuse(q, reason(q, e.status)); // only this one; the others can still go
-    } finally {
-      flying.delete(q.key);
     }
   }
 }
@@ -311,12 +371,10 @@ async function take({ list: found, unclear }: Shelf): Promise<void> {
     // Deleted, or no longer shared with this person.
     const lost = [...queue.keys()].filter((k) => k.startsWith(`${id}\n`));
     if (lost.length) say(`${store.calendar(id)?.name ?? 'A calendar'} is no longer there. ${many(lost.length, 'change')} could not be sent`, undefined, 6500);
-    for (const k of lost) queue.delete(k);
+    drop(lost);
     for (const h of known(id)) etags.delete(resKey(id, h));
     rows.delete(id);
-    await db.deleteQueue(lost);
     await removeCalendar(id);
-    report();
   }
   if (changed) show();
 }
@@ -402,8 +460,7 @@ function now(byHand = false): Promise<void> {
   if (!account.peek() || local.get<boolean>(LEAVING)) return Promise.resolve();
   if (byHand) {
     hand = true;
-    for (const q of queue.values()) q.error = undefined;
-    report();
+    hold([...queue.values()].filter((q) => q.error).map((q) => ({ ...q, error: undefined })));
     setSync({ phase: 'working', note: '' }); // at once, even if another window has its turn first
   }
   again = true;
@@ -428,8 +485,7 @@ async function round(byHand: boolean): Promise<void> {
   began = Date.now();
   setSync({ phase: 'working', note: '' });
   try {
-    // What another window could not send before it was closed. If it is still open after all, the same thing sent twice does no harm.
-    for (const q of await db.queue()) if (!queue.has(q.key) && !q.error && began - q.at > 120_000) queue.set(q.key, q);
+    await align();
     await push();
     const found = await look(acc.home);
     if (!found.list.length && [...rows.keys()].some((k) => k.startsWith('ic:'))) throw new Trouble('server', 'The calendar server sent no calendars.');
@@ -455,7 +511,7 @@ async function round(byHand: boolean): Promise<void> {
 
 // ---------------------------------------------------------------- signing in and out
 
-async function adopt(user: string, home: string, server?: string): Promise<number> {
+async function enter(user: string, home: string, server?: string): Promise<number> {
   const found = await look(pathOf(home)); // first, so that a failure changes nothing here
   if (!found.list.length) throw new Trouble('server', 'You are signed in, but this account has no calendars yet.');
   const before = account.peek();
@@ -483,7 +539,7 @@ async function connect(user: string, password: string, server?: string): Promise
     throw e;
   });
   const me = JSON.parse(await bodyOf(r)) as { user: string; home: string };
-  const n = await adopt(me.user, me.home, server);
+  const n = await enter(me.user, me.home, server);
   tell('anew');
   return n;
 }
@@ -495,6 +551,8 @@ async function leave(): Promise<void> {
     rows.clear();
     etags.clear();
     queue.clear();
+    loose.clear();
+    clearTimeout(watch);
     again = false;
   };
   drop();
@@ -527,59 +585,44 @@ async function disconnect(): Promise<void> {
 function retry(key: string): void {
   const q = queue.get(key);
   if (!q) return;
-  q.error = undefined;
-  report();
+  hold([{ ...q, error: undefined }]);
   void now();
 }
 /** Gives up on an edit and shows the server's version again. */
 function putBack(key: string): void {
-  const all = [key, ...[...queue.values()].filter((q) => q.after === key).map((q) => q.key)];
+  const all = [key, ...[...queue.values()].filter((q) => q.after === key).map((q) => q.key)].flatMap((k) => queue.get(k) ?? []);
+  const put = all.filter((q) => q.base).map((q): Resource => ({ calId: q.calId, href: q.href, etag: q.etag, ics: q.base! }));
+  const gone = all.filter((q) => !q.base).map((q) => q.key);
   batch(() => {
-    for (const k of all) {
-      const q = queue.get(k);
-      if (!q) continue;
-      queue.delete(k);
-      if (q.base) {
-        const r: Resource = { calId: q.calId, href: q.href, etag: q.etag, ics: q.base };
-        store.add([r]);
-        later(db.putResources([r]));
-      } else {
-        store.remove([k]);
-        later(db.deleteResources([k]));
-      }
-      // News about this event was set aside while the edit waited, so compare everything once.
-      const row = rows.get(q.calId);
-      if (row) row.ctag = row.token = undefined;
-    }
+    store.remove(gone);
+    store.add(put);
+    drop(all.map((q) => q.key));
   });
-  later(db.deleteQueue(all));
-  report();
+  // News about these events was set aside while the edits waited, so compare everything once.
+  for (const q of all) {
+    const row = rows.get(q.calId);
+    if (row) row.ctag = row.token = undefined;
+  }
+  later(db.putResources(put));
+  later(db.deleteResources(gone));
+  tell({ put, gone });
   void now();
 }
 
-export async function start(): Promise<void> {
+/** What was on this device when the app was opened: which calendars come from where, and which edits still have to go. */
+export function ready(saved: CalendarRow[], waiting: Queued[]): void {
   Object.assign(remote, { connect, disconnect, now, subscribe, retry, putBack });
-  try {
-    for (const r of await db.calendars()) if (r.source === 'icloud' || r.source === 'feed') rows.set(r.id, r);
-    for (const q of await db.queue()) queue.set(q.key, q);
-    setSync({ last: (await db.meta<number>('last')) ?? null });
-  } catch {
-    /* no storage: everything is fetched again */
-  }
+  for (const r of saved) if (r.source === 'icloud' || r.source === 'feed') rows.set(r.id, r);
   for (const r of store.resources()) if (r.etag) etags.set(resKey(r.calId, r.href), r.etag);
   // The queue is saved before the calendar, so after a sudden stop it knows best.
-  batch(() => {
-    for (const q of queue.values()) {
-      if (q.etag) etags.set(q.key, q.etag);
-      const have = store.resource(q.key)?.ics ?? null;
-      if (have === q.ics) continue;
-      if (q.ics === null) store.remove([q.key]);
-      else store.add([{ calId: q.calId, href: q.href, etag: q.etag, ics: q.ics }]);
-    }
-  });
+  adopt(waiting);
   relay.queue = enqueue;
-  for (const [changes, before] of relay.early.splice(0)) enqueue(changes, before); // edits made while this was loading
-  report();
+  relay.heard = heard;
+}
+
+export async function start(): Promise<void> {
+  const last = await db.meta<number>('last').catch(() => null);
+  if (last && !sync.peek().last) setSync({ last });
 
   // A subscription that is removed elsewhere in the app is not refreshed again.
   effect(() => {
@@ -613,7 +656,7 @@ export async function start(): Promise<void> {
   try {
     const me = (await (await api('me')).json()) as { user?: string | null; home?: string; server?: string; servers?: string[] };
     servers.value = me.servers ?? [];
-    if (me.user && me.home) await adopt(me.user, me.home, me.server);
+    if (me.user && me.home) await enter(me.user, me.home, me.server);
   } catch {
     /* no server, or offline */
   }

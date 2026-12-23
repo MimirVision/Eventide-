@@ -104,7 +104,11 @@ describe('the same event changed in two places', () => {
     const b = base();
     const back = b.replace('PRODID:-//Eventide//Calendar 1.0//EN', 'PRODID:-//Apple Inc.//iOS//EN').replace(/DTSTAMP:.*/, 'DTSTAMP:20300101T000000Z').replace(/\r\n/g, '\n');
     expect(sameEvent(b, back)).toBe(true);
-    expect(sameEvent(b, edit(b, { title: 'Other' }))).toBe(false);
+    const marked = back.replace('SUMMARY:', 'X-APPLE-CREATOR-IDENTITY:com.apple.mobilecal\nX-APPLE-CREATOR-TEAM-IDENTITY:0000000000\nTRANSP:OPAQUE\nSUMMARY;LANGUAGE=en:');
+    expect(marked).not.toBe(back);
+    expect(sameEvent(b, marked)).toBe(true);
+    // Whatever a person can see is a change.
+    for (const c of [{ title: 'Other' }, { travel: 20 }, { alarms: [-10] }, { place: 'There' }, { notes: 'n' }, { url: 'https://a.example' }, { end: at(8, 21) }, { rule: parseRule('FREQ=WEEKLY') }]) expect(sameEvent(b, edit(b, c)), JSON.stringify(c)).toBe(false);
   });
   it('always writes files that read back to what it meant', () => {
     // Every pair of small edits must give a valid event, with each side's lone change present.

@@ -2,7 +2,7 @@
 import { DAY_MS, daysInMonth, dow, fromDay, type Day } from './cal.ts';
 import { cloneComp, escapeText, formatDuration, parseDuration, parseICS, prop, readWhen, serialize, setProp, stamp, text, type Comp, type Prop } from './ics.ts';
 import { essence, follow, single } from './merge.ts';
-import { countBefore, expandRule, formatRule, parseRule, type RRule } from './rrule.ts';
+import { countBefore, expandRule, firstOn, formatRule, parseRule, type RRule } from './rrule.ts';
 import { deviceZoneId, UTC, utcToWall, vtimezone, wallDay, wallMinutes, wallToUtc, zoneFor, type Zone } from './tz.ts';
 import type { Alarm, CalEvent, Draft, Occ, Person, Scope, When } from './types.ts';
 
@@ -552,7 +552,8 @@ function lend(d: Draft, was: Draft, usual: Draft): Draft {
   return { ...out, start, end: start + length, tz: usual.tz };
 }
 
-const rhythm = (r: RRule | null) => (r ? formatRule({ ...r, count: undefined, until: undefined }) : '');
+/** How often it repeats, whatever its end. */
+export const rhythm = (r: RRule | null): string => (r ? formatRule({ ...r, count: undefined, until: undefined }) : '');
 const SERIES = new Set(['RRULE', 'EXRULE', 'EXDATE', 'RDATE', 'RECURRENCE-ID']);
 /** One date of a series as an event of its own, with everything that is attached to it. */
 function alone(o: Occ, d: Draft, now: number, vtz: Zones): Comp {
@@ -587,16 +588,20 @@ function saveSeries(p: Parsed, o: Occ, d: Draft, whole: boolean, now: number, ui
   const days = wallDay(all.start) - wallDay(usual.start);
   const time = all.start - wallDay(all.start) * DAY_MS;
   const shift = all.start - usual.start;
-  const start = !whole ? all.start : recast ? (plan.first + days) * DAY_MS + time : (m.allDay ? m.start.ms : utcToWall(zone, m.startUtc)) + shift;
-  const first = wallDay(start);
+  let start = !whole ? all.start : recast ? (plan.first + days) * DAY_MS + time : (m.allDay ? m.start.ms : utcToWall(zone, m.startUtc)) + shift;
   const from = whole ? plan.first : plan.day(o.rid);
+  // Left as it was, the rhythm moves along: "the second Tuesday" may become the third Friday.
+  const along = m.rule && moveRule(m.rule, wallDay(usual.start), wallDay(all.start));
+  const kept = [m.rule, along].some((r) => rhythm(r) === rhythm(d.rule));
+  const rule = d.rule && { ...(kept ? along! : d.rule), count: d.rule.count, until: d.rule.until };
+  // "Mondays" start on a Monday, and the second Wednesday is not in every month the day after the second Tuesday.
+  const lead = wallDay(start);
+  if (rule && (!kept || firstOn(m.rule!, plan.first) === plan.first)) start += ((kept ? nearest(rule, lead) : firstOn(rule, lead)) - lead) * DAY_MS;
+  const first = wallDay(start);
 
   const c = whole ? at(m.comp) : cloneComp(m.comp);
   if (!whole) c.props = c.props.filter((x) => x.name !== 'EXDATE' && x.name !== 'RDATE');
   applyDraft(c, { ...all, start, end: start + (all.end - all.start) }, now, vtz);
-  // Left as it was, the rhythm moves along: "the second Tuesday" may become the third Friday.
-  const kept = rhythm(d.rule) === rhythm(m.rule);
-  const rule = d.rule && (kept ? moveRule(d.rule, wallDay(usual.start), wallDay(all.start)) : { ...d.rule });
   if (!whole && rule?.count && rule.count === m.rule?.count) rule.count = Math.max(1, rule.count - countBefore(m.rule, plan.first, from));
   const write = (r: RRule | null) => {
     ruleProp(c, all, r);
@@ -706,23 +711,32 @@ export function moveRule(was: RRule, oldDay: Day, newDay: Day): RRule {
   if (!shift) return rule;
   const nd = fromDay(newDay);
   const od = fromDay(oldDay);
-  if (rule.byday.length) {
-    const by = (wd: number) => (((wd + shift) % 7) + 7) % 7;
-    if (rule.freq === 'WEEKLY') {
-      rule.byday = rule.byday.map((b) => ({ n: 0, wd: by(b.wd) }));
-      // Every other week on two days: the week itself moves along, or the two would fall into different ones.
-      if (rule.interval > 1 && rule.byday.length > 1) rule.wkst = by(rule.wkst);
-    }
-    else if (rule.byday.length === 1) {
-      // Not every month has a fifth Friday, but each has a last one.
-      const last = nd.d + 7 > daysInMonth(nd.y, nd.m);
-      const n = rule.byday[0].n;
-      rule.byday = [{ n: n === 0 ? 0 : (n < 0 && last) || nd.d > 28 ? -1 : Math.ceil(nd.d / 7), wd: dow(newDay) }];
-    }
+  const by = (wd: number) => (((wd + shift) % 7) + 7) % 7;
+  if (rule.byday.length === 1 && rule.freq !== 'WEEKLY') {
+    // Not every month has a fifth Friday, but each has a last one.
+    const last = nd.d + 7 > daysInMonth(nd.y, nd.m);
+    const n = rule.byday[0].n;
+    rule.byday = [{ n: n === 0 ? 0 : (n < 0 && last) || nd.d > 28 ? -1 : Math.ceil(nd.d / 7), wd: dow(newDay) }];
+  } else if (rule.byday.length && !rule.bysetpos.length) {
+    rule.byday = rule.byday.map((b) => ({ n: b.n, wd: by(b.wd) }));
+    // Every other week on two days: the week itself moves along, or the two would fall into different ones.
+    if (rule.freq === 'WEEKLY' && rule.interval > 1 && rule.byday.length > 1) rule.wkst = by(rule.wkst);
   }
-  if (rule.bymonthday.length === 1 && rule.bymonthday[0] === od.d) rule.bymonthday = [nd.d];
+  if (rule.bymonthday.length === 1 || (rule.freq === 'MONTHLY' && !rule.bymonthday.length && !rule.byday.length)) {
+    const [d = od.d] = rule.bymonthday;
+    // The last day of the month, two days earlier: the third to last.
+    if (d < 0 && d + shift < 0) rule.bymonthday = [d + shift];
+    // The first of the month, a day earlier: the last one, whichever that is. Not every month has a 31st.
+    else if (rule.freq === 'MONTHLY' && d === od.d && d + shift < 1) rule.bymonthday = [nd.d - daysInMonth(nd.y, nd.m) - 1];
+    else if (rule.bymonthday.length && (d === od.d || d < 0)) rule.bymonthday = [nd.d];
+  }
   if (rule.bymonth.length === 1 && rule.bymonth[0] === od.m) rule.bymonth = [nd.m];
   return rule;
+}
+/** The day next to this one on which the rule falls. */
+function nearest(r: RRule, day: Day): Day {
+  for (let i = 0; i <= 200; i++) for (const d of [day + i, day - i]) if (firstOn(r, d) === d) return d;
+  return day;
 }
 
 export function removeOcc(p: Parsed, o: Occ, scope: Scope, now = Date.now()): Change[] {
