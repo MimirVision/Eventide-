@@ -35,7 +35,7 @@ export function fakeICloud({ main = 5401, pod = 5402 } = {}) {
   const uidOf = (ics) => /^UID:(.+?)\r?$/m.exec(ics)?.[1];
 
   const seen = []; // every request, for the tests to look at
-  const tricks = { etagOnPut: false, breakAnswer: 0, fail: [], wait: 0, absolute: true, redirectTo: null };
+  const tricks = { etagOnPut: false, breakAnswer: 0, fail: [], wait: 0, absolute: true, redirectTo: null, twist: null }; // twist: (request, answer) => another body
 
   const find = (id, slug) => cals.find((c) => c.slug[id] === slug);
   const own = (id, c) => `/${id}/calendars/${c.slug[id]}/`;
@@ -162,6 +162,7 @@ export function fakeICloud({ main = 5401, pod = 5402 } = {}) {
         return void res.writeHead(f.status, f.headers ?? {}).end();
       }
       const out = handle(host, req.method, path, req.headers, body);
+      out.body = tricks.twist?.({ method: req.method, path, body }, out.body) || out.body;
       if (tricks.breakAnswer > 0 && (req.method === 'PUT' || req.method === 'DELETE')) {
         tricks.breakAnswer--;
         return void req.socket.destroy(); // done, but the answer never arrives

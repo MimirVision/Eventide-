@@ -1,10 +1,10 @@
 /** Calendars on this device: the sample, imported files, and the kept copy of what a server holds. */
-import { batch } from '@preact/signals';
+import { batch, effect, signal } from '@preact/signals';
 import { joinIcs, splitIcs } from '../core/bundle.ts';
 import type { Change } from '../core/event.ts';
 import { decodeIcs } from '../core/ics.ts';
 import { resKey, type Calendar, type Resource } from '../core/types.ts';
-import { local, mode, outbox, set, settings, store, today, zone } from '../state.ts';
+import { layers, local, mode, outbox, PREVIEW, say, set, settings, store, today, zone } from '../state.ts';
 import { account, LEAVING, type Account } from './account.ts';
 import { db, type CalendarRow } from './db.ts';
 import { DEMO_CALENDARS, DEMO_FRIENDS, demoResources } from './demo.ts';
@@ -25,6 +25,7 @@ export function dressed(c: Calendar): Calendar {
 export function dress(id: string, look: { name?: string; color?: string }): void {
   set({ looks: { ...settings.value.looks, [id]: { ...settings.value.looks[id], ...look } } });
   store.calendars.value = store.calendars.value.map((c) => (c.id === id ? { ...c, ...Object.fromEntries(Object.entries(look).filter(([, v]) => v)) } : c));
+  tell('anew');
 }
 
 /** What the settings remember about someone's calendars. */
@@ -51,6 +52,26 @@ export function begin(): void {
 /** Extra steps for changes that also have to reach a server. */
 export const relay: { queue?: (c: Change[], before: Change[]) => void; early: [Change[], Change[]][] } = { early: [] };
 
+/** The other open windows of the app: they hear of every edit, and start over when calendars come or go. */
+type News = { put: Resource[]; gone: string[] } | 'anew';
+let others: BroadcastChannel | undefined;
+export const tell = (news: News): void => void others?.postMessage(news);
+function listen(): void {
+  if (PREVIEW || typeof BroadcastChannel === 'undefined') return;
+  const stale = signal(false);
+  others = new BroadcastChannel('eventide');
+  others.onmessage = ({ data }: MessageEvent<News>) => {
+    if (data === 'anew') stale.value = true;
+    else if (mode.peek() !== 'sample') {
+      batch(() => {
+        store.remove(data.gone.filter((k) => store.resource(k)));
+        store.add(data.put.filter((r) => store.calendar(r.calId)));
+      });
+    }
+  };
+  effect(() => void (stale.value && !layers.value.length && location.reload())); // not under someone's hands
+}
+
 /** Keeps a copy of every edit on the device, then passes it on. */
 function keep(changes: Change[], before: Change[]): void {
   if (mode.peek() === 'sample') return;
@@ -59,8 +80,10 @@ function keep(changes: Change[], before: Change[]): void {
   // The queue first: after a sudden stop it is what tells an unsent edit from an old copy.
   if (relay.queue) relay.queue(changes, before);
   else relay.early.push([changes, before]);
-  void db.deleteResources(gone);
-  void db.putResources(kept);
+  Promise.all([db.deleteResources(gone), db.putResources(kept)]).then(
+    () => tell({ put: kept, gone }),
+    () => say('This device could not keep that change. Its storage may be full', undefined, 6500),
+  );
 }
 
 export async function boot(): Promise<Account | null> {
@@ -76,6 +99,7 @@ export async function boot(): Promise<Account | null> {
     /* storage is blocked: start clean */
   }
   outbox.push = keep;
+  listen();
   outbox.collection = (id) => {
     const c = store.calendar(id);
     return c?.source === 'icloud' && c.url ? c.url : `/${id}/`;
@@ -140,12 +164,14 @@ export async function importFiles(files: File[]): Promise<Imported[]> {
     await putCalendar({ id, name, color, source: 'local', readOnly: false, shared: false, order: 100 + store.calendars.value.length }, o.resources);
     out.push({ name, count: o.resources.length, skipped: o.skipped });
   }
+  tell('anew');
   return out;
 }
 
 export async function newCalendar(name: string, color: string): Promise<string> {
   const id = `own-${Date.now().toString(36)}`;
   await putCalendar({ id, name, color, source: 'local', readOnly: false, shared: false, order: 100 + store.calendars.value.length }, []);
+  tell('anew');
   return id;
 }
 
@@ -158,6 +184,7 @@ export async function removeCalendar(id: string): Promise<void> {
   });
   if (mode.peek() === 'sample') return;
   await db.deleteCalendar(id, keys);
+  tell('anew');
   if (!store.calendars.value.length && !account.peek()) showSample();
 }
 
@@ -169,6 +196,7 @@ export async function forgetAll(): Promise<void> {
     showSample();
   });
   await db.wipe();
+  tell('anew');
 }
 
 export function backup(): { name: string; text: string; count: number } {

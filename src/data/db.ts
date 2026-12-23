@@ -32,6 +32,8 @@ const STORES = ['resources', 'calendars', 'queue', 'meta'] as const;
 type StoreName = (typeof STORES)[number];
 
 let opening: Promise<IDBDatabase | null> | null = null;
+/** It has worked before, so memory is no substitute: that would be gone with the next start. */
+let had = false;
 const memory: Record<StoreName, Map<string, unknown>> = { resources: new Map(), calendars: new Map(), queue: new Map(), meta: new Map() };
 
 function open(): Promise<IDBDatabase | null> {
@@ -43,6 +45,8 @@ function open(): Promise<IDBDatabase | null> {
       };
       r.onsuccess = () => {
         r.result.onversionchange = () => r.result.close();
+        r.result.onclose = () => (opening = null);
+        had = true;
         ok(r.result);
       };
       r.onerror = r.onblocked = () => ok(null);
@@ -52,57 +56,77 @@ function open(): Promise<IDBDatabase | null> {
   }));
 }
 
-async function all<T>(store: StoreName): Promise<T[]> {
-  const db = await open();
-  if (!db) return [...memory[store].values()] as T[];
-  return new Promise((ok, no) => {
-    const r = db.transaction(store).objectStore(store).getAll();
-    r.onsuccess = () => ok(r.result as T[]);
-    r.onerror = () => no(r.error);
-  });
+/**
+ * One transaction, or the same in memory. While the app sleeps in the background, iOS may drop the connection to the
+ * storage: whatever is asked next fails, so it is opened again and asked once more.
+ */
+async function run<T>(ask: (db: IDBDatabase, ok: (v: T) => void, no: (e: unknown) => void) => void, inMemory: () => T): Promise<T> {
+  for (let go = 0; ; go++) {
+    const db = await open();
+    if (!db && !had) return inMemory();
+    try {
+      if (!db) throw new Error('The storage of this device cannot be opened.');
+      return await new Promise<T>((ok, no) => ask(db, ok, no));
+    } catch (e) {
+      opening = null;
+      if (go || noRoom(e)) throw e;
+    }
+  }
 }
 
-async function write(store: StoreName, put: Row[], del: string[] = [], clear = false): Promise<void> {
-  const db = await open();
-  if (!db) {
-    if (clear) memory[store].clear();
-    for (const k of del) memory[store].delete(k);
-    for (const r of put) memory[store].set(r.key, r);
-    return;
-  }
-  return new Promise((ok, no) => {
-    const tx = db.transaction(store, 'readwrite');
-    const s = tx.objectStore(store);
-    if (clear) s.clear();
-    for (const k of del) s.delete(k);
-    for (const r of put) s.put(r);
-    tx.oncomplete = () => ok();
-    tx.onerror = tx.onabort = () => no(tx.error);
-  });
-}
+const all = <T>(store: StoreName): Promise<T[]> =>
+  run<T[]>(
+    (db, ok, no) => {
+      const r = db.transaction(store).objectStore(store).getAll();
+      r.onsuccess = () => ok(r.result as T[]);
+      r.onerror = () => no(r.error);
+    },
+    () => [...memory[store].values()] as T[],
+  );
+
+const write = (store: StoreName, put: Row[], del: string[] = [], clear = false): Promise<void> =>
+  run<void>(
+    (db, ok, no) => {
+      const tx = db.transaction(store, 'readwrite');
+      const s = tx.objectStore(store);
+      if (clear) s.clear();
+      for (const k of del) s.delete(k);
+      for (const r of put) s.put(r);
+      tx.oncomplete = () => ok();
+      tx.onerror = tx.onabort = () => no(tx.error);
+    },
+    () => {
+      if (clear) memory[store].clear();
+      for (const k of del) memory[store].delete(k);
+      for (const r of put) memory[store].set(r.key, r);
+    },
+  );
 
 /** Deletes from several stores in one go: all of it goes, or nothing does. */
-async function sweep(gone: Partial<Record<StoreName, string[] | 'all'>>): Promise<void> {
-  const db = await open();
-  if (!db) {
-    for (const s of STORES) {
-      const keys = gone[s] ?? [];
-      if (keys === 'all') memory[s].clear();
-      else for (const k of keys) memory[s].delete(k);
-    }
-    return;
-  }
-  return new Promise((ok, no) => {
-    const tx = db.transaction(STORES, 'readwrite');
-    for (const s of STORES) {
-      const keys = gone[s] ?? [];
-      if (keys === 'all') tx.objectStore(s).clear();
-      else for (const k of keys) tx.objectStore(s).delete(k);
-    }
-    tx.oncomplete = () => ok();
-    tx.onerror = tx.onabort = () => no(tx.error);
-  });
-}
+const sweep = (gone: Partial<Record<StoreName, string[] | 'all'>>): Promise<void> =>
+  run<void>(
+    (db, ok, no) => {
+      const tx = db.transaction(STORES, 'readwrite');
+      for (const s of STORES) {
+        const keys = gone[s] ?? [];
+        if (keys === 'all') tx.objectStore(s).clear();
+        else for (const k of keys) tx.objectStore(s).delete(k);
+      }
+      tx.oncomplete = () => ok();
+      tx.onerror = tx.onabort = () => no(tx.error);
+    },
+    () => {
+      for (const s of STORES) {
+        const keys = gone[s] ?? [];
+        if (keys === 'all') memory[s].clear();
+        else for (const k of keys) memory[s].delete(k);
+      }
+    },
+  );
+
+/** For what nobody waits for: a failure is noted and goes no further. */
+export const later = (p: Promise<unknown>): void => void p.catch((e) => console.warn('Not stored:', e));
+export const noRoom = (e: unknown): boolean => (e as DOMException | null)?.name === 'QuotaExceededError';
 
 const row = (r: Resource): Row => ({ key: resKey(r.calId, r.href), ...r });
 
@@ -115,6 +139,8 @@ export interface CalendarRow extends Calendar {
   full?: boolean;
   /** Last time the whole list was compared, ms. */
   checked?: number;
+  /** The last answer left something out, or called it empty although it was not. Said twice, it is believed. */
+  doubt?: boolean;
 }
 
 export const db = {

@@ -92,6 +92,8 @@ export function set(patch: Partial<Settings>): void {
   settings.value = { ...settings.value, ...patch };
   local.set(KEY, settings.value);
 }
+// Changed in another open window: without this, the next change made here would undo that one.
+if (typeof window !== 'undefined') addEventListener('storage', (e) => void (e.key === KEY && e.newValue && (settings.value = { ...DEFAULTS, ...local.get<Partial<Settings>>(KEY) })));
 
 // ---------------------------------------------------------------- time, place, words
 

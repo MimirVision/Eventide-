@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
-import preact from '@preact/preset-vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 import { SECURITY } from './server/headers.ts';
 
@@ -58,7 +57,7 @@ export default defineConfig(({ mode }) => {
   if (mode === 'server') return { publicDir: false, build: { ssr: 'server/node.ts', outDir: 'dist-server', target: 'node20', emptyOutDir: true } };
   const preview = mode === 'preview';
   return {
-    plugins: [preact(), ...(preview ? [onePage(), viteSingleFile()] : [shell()])],
+    plugins: preview ? [onePage(), viteSingleFile()] : [shell()],
     define: { __PREVIEW__: JSON.stringify(preview) },
     publicDir: preview ? false : 'public',
     build: {

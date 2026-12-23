@@ -9,14 +9,15 @@ import { batch, effect } from '@preact/signals';
 import { splitIcs } from '../core/bundle.ts';
 import { asLink, newUid, withUid, type Change } from '../core/event.ts';
 import { parseICS, text } from '../core/ics.ts';
+import { many } from '../core/locale.ts';
 import { merge3, sameEvent } from '../core/merge.ts';
 import { plainTitle } from '../core/store.ts';
 import { resKey, type Calendar, type Resource } from '../core/types.ts';
 import { local, mode, say, store } from '../state.ts';
 import { account, LEAVING, remote, servers, setSync, stuck, sync } from './account.ts';
-import { api, bodyOf, changesSince, del, fetchBetween, fetchEvents, icsOf, listAll, listCalendars, pathOf, put, stop, Trouble, type Listed, type Remote } from './dav.ts';
-import { db, type CalendarRow, type Queued } from './db.ts';
-import { begin, COLORS, dressed, forgetAll, putCalendar, relay, removeCalendar, sortCals } from './library.ts';
+import { api, bodyOf, changesSince, del, fetchBetween, fetchEvents, icsOf, listAll, listCalendars, pathOf, put, stop, Trouble, type Listed, type Remote, type Shelf } from './dav.ts';
+import { db, later, noRoom, type CalendarRow, type Queued } from './db.ts';
+import { begin, COLORS, dressed, forgetAll, putCalendar, relay, removeCalendar, sortCals, tell } from './library.ts';
 
 const DAY = 86_400_000;
 const rows = new Map<string, CalendarRow>();
@@ -72,8 +73,8 @@ function enqueue(changes: Change[], before: Change[]): void {
     queue.set(key, q);
     add.push(q);
   }
-  void db.putQueue(add);
-  void db.deleteQueue(drop);
+  later(db.putQueue(add));
+  later(db.deleteQueue(drop));
   report();
   if (add.length) soon(400);
 }
@@ -87,16 +88,16 @@ function settle(q: Queued, got: { ics?: string; etag?: string } | null): void {
     // Edited again while the last version was on its way: that edit now builds on what was just saved.
     cur.etag = got?.etag;
     cur.base = got ? (got.ics ?? q.ics) : null;
-    void db.putQueue([cur]);
+    later(db.putQueue([cur]));
   } else {
     queue.delete(q.key);
-    void db.deleteQueue([q.key]);
+    later(db.deleteQueue([q.key]));
     if (got) {
       const r: Resource = { calId: q.calId, href: q.href, etag: got.etag, ics: got.ics ?? q.ics! };
       const have = store.resource(q.key);
       if (have?.ics === r.ics) have.etag = r.etag;
       else store.add([r]);
-      void db.putResources([r]);
+      later(db.putResources([r]));
     }
   }
   report();
@@ -107,7 +108,7 @@ function refuse(q: Queued, why: string): void {
   const cur = queue.get(q.key) ?? q;
   cur.error = why;
   queue.set(q.key, cur);
-  void db.putQueue([cur]);
+  later(db.putQueue([cur]));
   report();
   say(why, undefined, 6500);
 }
@@ -119,13 +120,20 @@ function reason(q: Queued, status: number): string {
   return `${name} could not be saved: the calendar server said no (${status})`;
 }
 
+/** What the server has at this address now, or null for nothing. */
+async function theirsAt(href: string): Promise<Remote | null> {
+  const { got, unclear } = await fetchEvents(dir(href), [href]);
+  if (unclear.length) throw new Trouble('server', 'The calendar server could not say.', unclear[0].status); // no reason to take it for deleted
+  return got[0] ?? null;
+}
+
 async function send(q: Queued): Promise<void> {
   if ((q.rounds = (q.rounds ?? 0) + 1) > 5) throw new Trouble('busy', 'An event keeps changing on the server.');
   if (q.ics === null) {
     const r = await del(q.href, q.etag);
     if (r.status < 300 || r.status === 404 || r.status === 410) return settle(q, null);
     if (r.status !== 412) return refuse(q, reason(q, r.status));
-    const [theirs] = await fetchEvents(dir(q.href), [q.href]);
+    const theirs = await theirsAt(q.href);
     if (!theirs) return settle(q, null);
     // Same event under a new version number is nothing a person would call a change.
     if (q.base && sameEvent(q.base, theirs.ics)) return send({ ...q, etag: theirs.etag });
@@ -136,7 +144,7 @@ async function send(q: Queued): Promise<void> {
         const change = [{ calId: q.calId, href: q.href, ics: null }];
         const before = store.apply(change);
         enqueue(change, before);
-        void db.deleteResources([q.key]);
+        later(db.deleteResources([q.key]));
       },
     });
     return;
@@ -146,8 +154,8 @@ async function send(q: Queued): Promise<void> {
   if (r.status < 300) {
     if (r.etag && !r.etag.startsWith('W/')) return settle(q, { etag: r.etag });
     // No version number back means the server may have changed something: read what it made of it.
-    const [saved] = await fetchEvents(dir(q.href), [q.href]);
-    return settle(q, saved ?? { etag: r.etag });
+    const { got } = await fetchEvents(dir(q.href), [q.href]);
+    return settle(q, got[0] ?? { etag: r.etag });
   }
   const taken = !q.etag && (r.status === 409 || /no-uid-conflict/.test(r.text));
   const missing = !!q.etag && (r.status === 404 || r.status === 410);
@@ -157,7 +165,7 @@ async function send(q: Queued): Promise<void> {
 
 /** The server has something other than what this edit was made from. */
 async function reconcile(q: Queued): Promise<void> {
-  const [theirs] = await fetchEvents(dir(q.href), [q.href]);
+  const theirs = await theirsAt(q.href);
   const cur = queue.get(q.key);
   if (cur) Object.assign(cur, { etag: theirs?.etag, base: theirs?.ics ?? null });
   if (cur?.ics === null) return; // deleted here in the meantime; that goes out next
@@ -173,8 +181,8 @@ async function reconcile(q: Queued): Promise<void> {
   const r: Resource = { calId: q.calId, href: q.href, etag: theirs.etag, ics: m.ics };
   queue.set(q.key, entry);
   store.add([r]);
-  void db.putQueue([entry]);
-  void db.putResources([r]);
+  later(db.putQueue([entry]));
+  later(db.putResources([r]));
   say(m.clash.length ? `${quoted(m.ics)} was also changed on another device. Your ${list(m.clash)} was kept` : `${quoted(m.ics)} was also changed on another device. Both changes are in`);
   return send({ ...entry, rounds: q.rounds });
 }
@@ -203,7 +211,7 @@ async function push(): Promise<void> {
   for (let q = next(), guard = 0; q && guard < 1000; q = next(), guard++) {
     flying.add(q.key);
     q.tries++;
-    void db.putQueue([q]);
+    later(db.putQueue([q]));
     try {
       await send({ ...q, rounds: 0 });
     } catch (e) {
@@ -229,27 +237,31 @@ function keep(calId: string, got: Remote[], gone: string[] = []): void {
     store.remove(away.filter((k) => store.resource(k)));
     store.add(fresh);
   });
-  void db.putResources(fresh);
-  void db.deleteResources(away);
+  later(db.putResources(fresh));
+  later(db.deleteResources(away));
 }
 
 const BATCH = 60;
-async function collect(row: CalendarRow, hrefs: string[]): Promise<void> {
+/** Fetches these events and says how many the server neither sent nor called gone. */
+async function collect(row: CalendarRow, hrefs: string[]): Promise<number> {
   const parts: string[][] = [];
   for (let i = 0; i < hrefs.length; i += BATCH) parts.push(hrefs.slice(i, i + BATCH));
   let at = 0;
   let done = 0;
+  let open = 0;
   const lane = async () => {
     while (at < parts.length) {
       const p = parts[at++];
-      const got = await fetchEvents(row.url!, p);
-      const have = new Set(got.map((g) => g.href));
-      keep(row.id, got, p.filter((h) => !have.has(h)));
+      const { got, gone } = await fetchEvents(row.url!, p);
+      keep(row.id, got, gone);
+      const told = new Set([...gone, ...got.map((g) => g.href)]);
+      open += p.filter((h) => !told.has(h)).length;
       done += p.length;
       if (hrefs.length > BATCH) setSync({ note: `${row.name}: ${done} of ${hrefs.length}` });
     }
   };
   await Promise.all([lane(), lane(), lane()]);
+  return open;
 }
 
 const known = (calId: string): string[] => [...etags.keys()].filter((k) => k.startsWith(`${calId}\n`)).map((k) => k.slice(calId.length + 1));
@@ -258,17 +270,22 @@ async function pull(row: CalendarRow, seen: Listed, thorough: boolean): Promise<
   const url = row.url!;
   const news = (all: Map<string, string>) => [...all].filter(([h, e]) => etags.get(resKey(row.id, h)) !== e).map(([h]) => h);
   const quick = !thorough && row.full && row.token ? await changesSince(url, row.token) : null;
+  /** Something is missing from the answer, or a full calendar is suddenly empty. That is believed when it is still so the next time. */
+  let odd: boolean;
   if (quick) {
-    await collect(row, news(quick.changed));
+    odd = (await collect(row, news(quick.changed))) > 0;
     keep(row.id, [], quick.gone);
   } else {
     if (!row.full) keep(row.id, (await fetchBetween(url, Date.now() - 45 * DAY, Date.now() + 120 * DAY)) ?? []);
     const all = await listAll(url);
-    keep(row.id, [], known(row.id).filter((h) => !all.has(h)));
-    await collect(row, news(all));
+    const lost = known(row.id).filter((h) => !all.has(h));
+    const bare = !all.size && lost.length > 0;
+    if (!bare || row.doubt) keep(row.id, [], lost);
+    odd = (await collect(row, news(all))) > 0 || bare;
   }
-  // The markers are saved last: if anything above failed, the next round starts from the old ones.
-  Object.assign(row, { full: true, token: quick ? quick.token : seen.token, ctag: seen.ctag, checked: quick ? row.checked : Date.now() });
+  // The markers are saved last: if anything above failed, the next round starts from the old ones. In doubt there are none, and it compares everything.
+  const doubt = odd && !row.doubt;
+  Object.assign(row, { full: true, doubt, token: doubt ? undefined : quick ? quick.token : seen.token, ctag: doubt ? undefined : seen.ctag, checked: quick ? row.checked : Date.now() });
   if (rows.has(row.id)) await db.putCalendars([row]);
 }
 
@@ -276,7 +293,7 @@ const plain = ({ id, name, color, source, url, readOnly, shared, owner, order }:
 const show = () => (store.calendars.value = sortCals([...store.calendars.value.filter((c) => !rows.has(c.id)), ...[...rows.values()].map((r) => dressed(plain(r)))]));
 
 /** Brings the list of calendars in line with what the server said. */
-async function take(found: Listed[]): Promise<void> {
+async function take({ list: found, unclear }: Shelf): Promise<void> {
   let changed = false;
   for (const { cal } of found) {
     const old = rows.get(cal.id);
@@ -286,9 +303,10 @@ async function take(found: Listed[]): Promise<void> {
     await db.putCalendars([row]);
     changed = true;
   }
-  for (const id of [...rows.keys()].filter((k) => k.startsWith('ic:') && !found.some((f) => f.cal.id === k))) {
+  for (const id of [...rows.keys()].filter((k) => k.startsWith('ic:') && !found.some((f) => f.cal.id === k) && !unclear.includes(k.slice(3)))) {
     // Deleted, or no longer shared with this person.
     const lost = [...queue.keys()].filter((k) => k.startsWith(`${id}\n`));
+    if (lost.length) say(`${store.calendar(id)?.name ?? 'A calendar'} is no longer there. ${many(lost.length, 'change')} could not be sent`, undefined, 6500);
     for (const k of lost) queue.delete(k);
     for (const h of known(id)) etags.delete(resKey(id, h));
     rows.delete(id);
@@ -323,15 +341,17 @@ async function pullAll(found: Listed[], byHand: boolean): Promise<void> {
 
 // ---------------------------------------------------------------- calendars that are only links
 
-async function readFeed(row: CalendarRow): Promise<string> {
+async function readFeed(row: CalendarRow, first = false): Promise<string> {
   const r = await api('feed', { method: 'POST', body: JSON.stringify({ url: row.url, etag: row.ctag ?? '' }), headers: { 'content-type': 'application/json' } });
+  const off = () => !first && !rows.has(row.id); // taken off the list while it was being read
   if (r.status === 304) {
     row.checked = Date.now();
-    await db.putCalendars([row]);
+    if (!off()) await db.putCalendars([row]);
     return row.name;
   }
   if (!r.ok) throw new Trouble('server', 'That link could not be read.', r.status);
   const o = splitIcs(await icsOf(r), row.id, row.name);
+  if (off()) return row.name;
   const cal = { ...plain(row), name: row.id.startsWith('feed-') && o.name ? o.name : row.name };
   const entry: CalendarRow = { ...row, ...cal, ctag: r.headers.get('x-feed-etag') ?? undefined, checked: Date.now() };
   rows.set(row.id, entry);
@@ -354,7 +374,9 @@ async function subscribe(link: string): Promise<string> {
   if (here) throw new Error(`You already have that one. It is called ${store.calendar(here.id)?.name ?? here.name}.`);
   const id = `feed-${Date.now().toString(36)}`;
   const used = new Set(store.calendars.value.map((c) => c.color));
-  return readFeed({ id, key: id, name: 'Subscribed calendar', color: COLORS.find((c, i) => i % 2 && !used.has(c)) ?? COLORS[9], source: 'feed', url, readOnly: true, shared: false, order: 200 + rows.size });
+  const name = await readFeed({ id, key: id, name: 'Subscribed calendar', color: COLORS.find((c, i) => i % 2 && !used.has(c)) ?? COLORS[9], source: 'feed', url, readOnly: true, shared: false, order: 200 + rows.size }, true);
+  tell('anew');
+  return name;
 }
 
 // ---------------------------------------------------------------- when to do it
@@ -378,6 +400,7 @@ function now(byHand = false): Promise<void> {
     hand = true;
     for (const q of queue.values()) q.error = undefined;
     report();
+    setSync({ phase: 'working', note: '' }); // at once, even if another window has its turn first
   }
   again = true;
   running ??= (async () => {
@@ -403,17 +426,18 @@ async function round(byHand: boolean): Promise<void> {
   try {
     await push();
     const found = await look(acc.home);
+    if (!found.list.length && [...rows.keys()].some((k) => k.startsWith('ic:'))) throw new Trouble('server', 'The calendar server sent no calendars.');
     await take(found);
-    await pullAll(found, byHand);
+    await pullAll(found.list, byHand);
     await feeds(byHand);
     trouble = 0;
     const last = Date.now();
-    setSync({ phase: 'idle', last, note: '' });
-    void db.setMeta('last', last);
     if (next()) again = true;
+    setSync({ phase: again ? 'working' : 'idle', last, note: '' });
+    later(db.setMeta('last', last));
   } catch (e) {
-    const t = e instanceof Trouble ? e : new Trouble('server', 'Something went wrong while syncing.');
-    if (!(e instanceof Trouble)) console.error(e);
+    const t = e instanceof Trouble ? e : new Trouble('server', noRoom(e) ? 'This device has no room left for the calendars.' : 'Something went wrong while syncing.');
+    if (!(e instanceof Trouble) && !noRoom(e)) console.error(e);
     if (t.kind === 'signin') setSync({ phase: 'signin', note: t.message });
     else {
       trouble++;
@@ -427,7 +451,7 @@ async function round(byHand: boolean): Promise<void> {
 
 async function adopt(user: string, home: string, server?: string): Promise<number> {
   const found = await look(pathOf(home)); // first, so that a failure changes nothing here
-  if (!found.length) throw new Trouble('server', 'You are signed in, but this account has no calendars yet.');
+  if (!found.list.length) throw new Trouble('server', 'You are signed in, but this account has no calendars yet.');
   const before = account.peek();
   if (before && before.user !== user) await leave();
   begin();
@@ -441,7 +465,7 @@ async function adopt(user: string, home: string, server?: string): Promise<numbe
   setSync({ phase: 'idle', note: '' });
   void navigator.storage?.persist?.().catch(() => undefined);
   void now();
-  return found.length;
+  return found.list.length;
 }
 async function connect(user: string, password: string, server?: string): Promise<number> {
   // A sign-out the server is still to hear of must not take the new sign-in with it.
@@ -453,19 +477,24 @@ async function connect(user: string, password: string, server?: string): Promise
     throw e;
   });
   const me = JSON.parse(await bodyOf(r)) as { user: string; home: string };
-  return adopt(me.user, me.home, server);
+  const n = await adopt(me.user, me.home, server);
+  tell('anew');
+  return n;
 }
 
 /** Takes everything that came from the server off this device. Calendars made from files stay. */
 async function leave(): Promise<void> {
-  clearTimeout(timer);
-  rows.clear();
-  etags.clear();
-  queue.clear();
-  again = false;
+  const drop = () => {
+    clearTimeout(timer);
+    rows.clear();
+    etags.clear();
+    queue.clear();
+    again = false;
+  };
+  drop();
   stop();
   await running?.catch(() => undefined);
-  clearTimeout(timer);
+  drop(); // what a round under way still put there would pass for a calendar already fetched at the next sign-in
   stuck.value = [];
   setSync({ phase: 'idle', last: null, waiting: 0, note: '' });
   const cals = store.calendars.peek();
@@ -507,17 +536,17 @@ function putBack(key: string): void {
       if (q.base) {
         const r: Resource = { calId: q.calId, href: q.href, etag: q.etag, ics: q.base };
         store.add([r]);
-        void db.putResources([r]);
+        later(db.putResources([r]));
       } else {
         store.remove([k]);
-        void db.deleteResources([k]);
+        later(db.deleteResources([k]));
       }
       // News about this event was set aside while the edit waited, so compare everything once.
       const row = rows.get(q.calId);
       if (row) row.ctag = row.token = undefined;
     }
   });
-  void db.deleteQueue(all);
+  later(db.deleteQueue(all));
   report();
   void now();
 }

@@ -354,6 +354,64 @@ part('calendars that come and go', async ({ cloud, a, check }) => {
   check('a removed one goes, with its events', (await found(a, 'match')).length === 0 && !(await stored(a, 'resources')).some((r) => r.ics.includes('Match')));
 }, 'ada');
 
+part('a server that stumbles', async ({ cloud, a, check, family, home, ics }) => {
+  const names = async () => (await menu(a), a.locator('.cals').innerText());
+  const again = async () => (await clear(a), syncNow(a));
+  const cut = (item) => item.replace(/<propstat>.*?<\/propstat>/s, '<propstat><prop><resourcetype/></prop><status>HTTP/1.1 500 Internal Server Error</status></propstat>');
+  const each = (body, run) => body.replace(/<response>.*?<\/response>/gs, run);
+
+  cloud.tricks.twist = ({ path, method }, out) => method === 'PROPFIND' && path === '/1001/calendars/' && each(out, (r) => (r.includes('F4A1-family') ? cut(r) : r));
+  await again();
+  check('a calendar it cannot describe right now stays', /Family/.test(await names()) && (await found(a, 'cabin')).length === 1);
+
+  cloud.tricks.twist = ({ path, method }, out) => method === 'PROPFIND' && path === '/1001/calendars/' && each(out, (r) => (/calendars\/(inbox|outbox)?\/?</.test(r) ? r : ''));
+  await again();
+  check('no calendars at all is taken for a slip', /Family/.test(await names()) && (await found(a, 'cabin')).length === 1);
+  const state = await line(a);
+  check('and the app says that something is wrong', /sent no calendars/.test(state), state);
+
+  family.rev++; // something changed, and the server no longer knows from where on
+  family.oldest = family.rev;
+  cloud.tricks.twist = ({ path, method }, out) => method === 'PROPFIND' && path.includes('F4A1-family') && each(out, (r) => (r.includes('.ics') ? '' : r));
+  await again();
+  check('a full calendar that is suddenly empty is not emptied here', (await found(a, 'cabin')).length === 1);
+  await again();
+  check('but it is when the server stands by it', (await found(a, 'cabin')).length === 0);
+  cloud.tricks.twist = null;
+  family.rev++;
+  family.oldest = family.rev;
+  await again();
+  check('and it comes back with the server', (await found(a, 'cabin')).length === 1);
+
+  cloud.save(family, 'PIZZA.ics', event({ uid: 'PIZZA', title: 'Pizza and a film', start: `${ymd(1)}T190000`, end: `${ymd(1)}T220000` }));
+  cloud.tricks.twist = ({ body }, out) => /multiget/.test(body) && each(out, (r) => (r.includes('PIZZA') ? r.replace(/<propstat>.*<\/propstat>/s, '<status>HTTP/1.1 500 Internal Server Error</status>') : r));
+  await again();
+  check('an event it cannot read right now is not taken for deleted', (await found(a, 'pizza night')).length === 1);
+  cloud.tricks.twist = null;
+  await again();
+  check('and is read the next time', (await found(a, 'pizza and a film')).length === 1 && (await found(a, 'pizza night')).length === 0);
+
+  cloud.save(home, 'DENT-1.ics', event({ uid: 'DENT-1', title: 'Dentist, moved', start: `${ymd(2)}T100000`, end: `${ymd(2)}T104500` }));
+  cloud.tricks.twist = ({ body }, out) => /multiget/.test(body) && each(out, (r) => (r.includes('DENT-1') ? r.replace(/<propstat>.*<\/propstat>/s, '<status>HTTP/1.1 500 Internal Server Error</status>') : r));
+  await edit(a, 'Dentist', { Notes: 'Bring the card' });
+  await until(async () => (await stored(a, 'queue')).some((q) => q.error));
+  check('an edit it cannot judge right now is kept', (await stored(a, 'queue')).length === 1 && !/Bring the card/.test(ics(home, 'DENT-1')));
+  cloud.tricks.twist = null;
+  await again();
+  check('and goes out later, together with the other change', await until(() => /Bring the card/.test(ics(home, 'DENT-1')) && /Dentist\\?, moved/.test(ics(home, 'DENT-1'))), ics(home, 'DENT-1').slice(-400));
+
+  cloud.tricks.fail.push({ method: 'PUT', status: 503, times: 99 });
+  await edit(a, 'Cabin weekend', { Notes: 'Take the sledge' });
+  await until(async () => (await stored(a, 'queue')).length === 1);
+  cloud.cals.splice(cloud.cals.indexOf(family), 1);
+  cloud.tricks.fail.length = 0;
+  await menu(a);
+  await a.getByRole('button', { name: 'Check iCloud now' }).click();
+  check('a calendar that is really gone, with an edit still waiting, does not go in silence', await says(a, /Family is no longer there\. 1 change could not be sent/));
+  await until(async () => !(await a.locator('.syncline .spin').count()));
+  check('and nothing of it is left behind', !/Family/.test(await names()) && (await stored(a, 'queue')).length === 0 && (await found(a, 'cabin')).length === 0);
+}, 'ada');
+
 part('opening without a connection', async ({ ada, a, check, family, has, count }) => {
   await a.evaluate(() => navigator.serviceWorker.ready);
   await until(() => a.evaluate(async () => (await caches.keys()).length > 0 && !!(await caches.match('/'))));
@@ -667,7 +725,7 @@ part('the icon\'s own menu', async ({ w, a, check }) => {
   check('before the first use it shows the welcome instead', await fresh.page.getByRole('button', { name: 'Connect my calendar' }).isVisible());
 }, 'ada');
 
-part('two windows at once', async ({ w, ada, a, check, family, has, count }) => {
+part('two windows at once', async ({ w, cloud, ada, a, check, family, has, count }) => {
   const two = await ada.ctx.newPage();
   w.watch(two, 'second window');
   await two.goto(w.url);
@@ -678,6 +736,52 @@ part('two windows at once', async ({ w, ada, a, check, family, has, count }) => 
   await syncNow(two);
   check('both send, once each', count(family, 'window') === 2);
   check('and see each other\'s events', (await found(a, 'window')).length === 2 && (await found(two, 'window')).length === 2);
+  const n = cloud.seen.length;
+  await quick(a, 'Seen at once in 4 days at 9 in Family');
+  const told = await until(async () => (await found(two, 'seen at once')).length === 1, 3000);
+  check('an edit in one shows in the other without asking the server', told && !cloud.seen.slice(n).some((x) => x.method === 'PROPFIND' && x.path.includes('family')));
+  await clear(two);
+  const flip = async (page, name) => {
+    await menu(page);
+    await page.locator('.menusheet').getByRole('button', { name: 'Settings' }).click();
+    await atRest(page);
+    await page.getByRole('switch', { name }).click();
+    await clear(page);
+  };
+  await flip(a, 'Week numbers');
+  await flip(two, 'New and full moons');
+  const now = await a.evaluate(() => JSON.parse(localStorage.getItem('eventide.settings')));
+  check('a setting made in one is not undone by the other', now.weekNumbers === false && now.moon === false, JSON.stringify([now.weekNumbers, now.moon]));
+  await menu(a);
+  await a.getByRole('button', { name: /^New calendar/ }).click();
+  await a.getByLabel('Name of the calendar').fill('Allotment');
+  await a.keyboard.press('Enter');
+  await until(async () => (await stored(a, 'calendars')).some((c) => c.name === 'Allotment'));
+  await sleep(1500);
+  await two.locator('.dock').waitFor();
+  await menu(two);
+  check('a new calendar turns up in the other', /Allotment/.test(await two.locator('.cals').innerText()));
+}, 'ada');
+
+part('the phone lets go of the storage', async ({ a, check }) => {
+  const spoil = (name, times) =>
+    a.evaluate(([name, times]) => {
+      window.__real ??= IDBDatabase.prototype.transaction;
+      let n = times;
+      IDBDatabase.prototype.transaction = function (...x) {
+        if (n-- > 0) {
+          this.close();
+          throw new DOMException('Connection to Indexed Database server lost.', name);
+        }
+        return window.__real.apply(this, x);
+      };
+    }, [name, times]);
+  await spoil('UnknownError', 1);
+  await quick(a, 'Kept all the same in 4 days at 9 in Family');
+  check('it is opened again and the edit is kept', await until(async () => (await stored(a, 'resources')).some((r) => r.ics.includes('Kept all the same'))));
+  await spoil('QuotaExceededError', 99);
+  await quick(a, 'No room for this in 4 days at 11 in Family');
+  check('a full one is said aloud', await says(a, /could not keep that change/));
 }, 'ada');
 
 await runAll(parts, { only: process.argv.slice(2) });

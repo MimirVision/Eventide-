@@ -114,6 +114,7 @@ export function multistatus(text: string): { items: Item[]; token?: string } {
   return { items, token: kids(root, D, 'sync-token')[0]?.textContent?.trim() || undefined };
 }
 const etagOf = (i: Item) => i.prop(D, 'getetag')?.textContent?.trim() || undefined;
+const isGone = (i: Item) => i.status === 404 || i.status === 410;
 
 // ---------------------------------------------------------------- calendars
 
@@ -161,7 +162,12 @@ export function readCalendar(i: Item, home: string, n: number, fallback: string)
   };
 }
 
-export async function listCalendars(home: string, color: (n: number) => string): Promise<Listed[]> {
+/** The calendars, and the addresses the server had nothing to say about this time: those are not gone, only unclear. */
+export interface Shelf {
+  list: Listed[];
+  unclear: string[];
+}
+export async function listCalendars(home: string, color: (n: number) => string): Promise<Shelf> {
   const r = await dav(
     'PROPFIND',
     home,
@@ -169,9 +175,11 @@ export async function listCalendars(home: string, color: (n: number) => string):
     XML('1'),
   );
   if (r.status !== 207) throw new Trouble('server', `The calendar server would not list the calendars (${r.status}).`, r.status);
-  return multistatus(r.text)
-    .items.map((i, n) => readCalendar(i, pathOf(home), n, color(n)))
-    .filter((x): x is Listed => !!x);
+  const { items } = multistatus(r.text);
+  return {
+    list: items.map((i, n) => readCalendar(i, pathOf(home), n, color(n))).filter((x): x is Listed => !!x),
+    unclear: items.filter((i) => !i.prop(D, 'resourcetype') && !isGone(i)).map((i) => i.href),
+  };
 }
 
 // ---------------------------------------------------------------- events
@@ -197,12 +205,13 @@ export async function changesSince(url: string, token: string): Promise<{ change
         if (i.status === 507) more = true; // the server cut the list short
         continue; // Apple lists the calendar itself as well
       }
-      if (i.status === 404 || i.status === 410) {
+      if (isGone(i)) {
         gone.push(i.href);
         changed.delete(i.href);
       } else {
         const e = etagOf(i);
-        if (e) changed.set(i.href, e);
+        if (!e) return null; // something happened to it, but what? The full list will tell
+        changed.set(i.href, e);
       }
     }
     if (!m.token) return null;
@@ -212,27 +221,36 @@ export async function changesSince(url: string, token: string): Promise<{ change
   return null;
 }
 
-/** Every event's address and version. */
+/** Every event's address and version. One the server is unsure about has an empty version: it is there, and has to be asked for. */
 export async function listAll(url: string): Promise<Map<string, string>> {
   const r = await dav('PROPFIND', url, `${HEAD}<d:propfind ${NS}><d:prop><d:getetag/><d:resourcetype/></d:prop></d:propfind>`, XML('1'));
   if (r.status !== 207) throw new Trouble('server', `The calendar server would not list the events (${r.status}).`, r.status);
   const out = new Map<string, string>();
   for (const i of multistatus(r.text).items) {
-    const e = etagOf(i);
-    if (e && !i.href.endsWith('/') && !i.prop(D, 'resourcetype')?.children.length) out.set(i.href, e);
+    if (!isGone(i) && !i.href.endsWith('/') && !i.prop(D, 'resourcetype')?.children.length) out.set(i.href, etagOf(i) ?? '');
   }
   return out;
 }
 
-const read = (text: string): Remote[] =>
-  multistatus(text).items.flatMap((i) => {
+/** What came, what is known to be gone, and what the server could not say just now. */
+export interface Fetched {
+  got: Remote[];
+  gone: string[];
+  unclear: Item[];
+}
+function read(text: string): Fetched {
+  const out: Fetched = { got: [], gone: [], unclear: [] };
+  for (const i of multistatus(text).items) {
     const ics = i.prop(C, 'calendar-data')?.textContent;
     const etag = etagOf(i);
-    return ics && etag ? [{ href: i.href, etag, ics }] : [];
-  });
+    if (ics && etag) out.got.push({ href: i.href, etag, ics });
+    else if (isGone(i)) out.gone.push(i.href);
+    else if (i.status >= 400) out.unclear.push(i);
+  }
+  return out;
+}
 
-export async function fetchEvents(url: string, hrefs: string[]): Promise<Remote[]> {
-  if (!hrefs.length) return [];
+export async function fetchEvents(url: string, hrefs: string[]): Promise<Fetched> {
   const r = await dav('REPORT', url, `${HEAD}<c:calendar-multiget ${NS}><d:prop><d:getetag/><c:calendar-data/></d:prop>${hrefs.map((h) => `<d:href>${h}</d:href>`).join('')}</c:calendar-multiget>`, XML('1'));
   if (r.status !== 207) throw new Trouble('server', `The calendar server would not send the events (${r.status}).`, r.status);
   return read(r.text);
@@ -247,7 +265,7 @@ export async function fetchBetween(url: string, from: number, to: number): Promi
     `${HEAD}<c:calendar-query ${NS}><d:prop><d:getetag/><c:calendar-data/></d:prop><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT"><c:time-range start="${day(from)}" end="${day(to)}"/></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>`,
     XML('1'),
   );
-  return r.status === 207 ? read(r.text) : null;
+  return r.status === 207 ? read(r.text).got : null;
 }
 
 /** Saves one event. Without an etag it must not exist yet; with one, it must still be that version. */
