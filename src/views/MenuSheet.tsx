@@ -3,7 +3,7 @@ import { useState } from 'preact/hooks';
 import { toHex } from '../core/color.ts';
 import { many, relativeDay } from '../core/locale.ts';
 import { contacts } from '../core/people.ts';
-import { account, remote, stuck, sync } from '../data/account.ts';
+import { account, links, remote, stuck, sync } from '../data/account.ts';
 import { COLORS, dress, freshColor, newCalendar, removeCalendar } from '../data/library.ts';
 import { Toggle } from '../ui/bits.tsx';
 import { Icon, type IconName } from '../ui/Icon.tsx';
@@ -14,6 +14,12 @@ import { mode, now, palette, pop, push, say, set, settings, store, today, toggle
 export const ago = (t: number): string => {
   const m = Math.round((now.value - t) / 60_000);
   return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : relativeDay(Math.floor(t / 86_400_000), Math.floor(now.value / 86_400_000)).toLowerCase();
+};
+
+/** One missed answer is nothing to worry about, an hour of them is. */
+const silent = (id: string): string => {
+  const l = links.value[id];
+  return l?.mute && now.value - l.read > 3_600_000 ? `the link does not answer, last read ${ago(l.read)}` : '';
 };
 
 const sentence = (parts: string[]) => {
@@ -109,7 +115,7 @@ export function MenuSheet({ n, leaving }: { n: number; leaving?: boolean }) {
                 </span>
                 <span class="cname">
                   <b>{c.name}</b>
-                  <em>{sentence([c.shared ? (c.owner ? `shared with ${c.owner}` : 'shared') : '', c.source === 'feed' ? 'subscribed' : c.readOnly ? 'view only' : '', c.id === defaultCalendar.value?.id ? 'new events go here' : ''])}</em>
+                  <em>{sentence([c.shared ? (c.owner ? `shared with ${c.owner}` : 'shared') : '', c.source === 'feed' ? silent(c.id) || 'subscribed' : c.readOnly ? 'view only' : '', c.id === defaultCalendar.value?.id ? 'new events go here' : ''])}</em>
                 </span>
               </label>
               <button class="round" onClick={() => go({ kind: 'calendar', id: c.id })} aria-label={`Options for ${c.name}`}>
@@ -164,7 +170,7 @@ export function CalendarSheet({ n, leaving, id }: { n: number; leaving?: boolean
     <Sheet n={n} leaving={leaving} title="Calendar" class="calsheet">
       <input class="bigname" value={c.name} aria-label="Name" onChange={(e) => dress(id, { name: e.currentTarget.value.trim() || c.name })} />
       <p class="sub">
-        {[c.shared ? (c.owner ? `Shared with ${c.owner}.` : 'Shared.') : '', `${many(count, 'entry', 'entries')}.`, c.readOnly ? 'You can look, not change.' : ''].filter(Boolean).join(' ')}
+        {[c.shared ? (c.owner ? `Shared with ${c.owner}.` : 'Shared.') : '', `${many(count, 'entry', 'entries')}.`, c.readOnly ? 'You can look, not change.' : '', silent(id) ? `${sentence([silent(id)])}.` : links.value[id] ? `Last read ${ago(links.value[id].read)}.` : ''].filter(Boolean).join(' ')}
       </p>
       <div class="swatches" role="radiogroup" aria-label="Colour">
         {[...new Set([...COLORS, c.color])].map((x) => (

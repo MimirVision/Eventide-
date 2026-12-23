@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import ICAL from 'ical.js';
 import { DAY_MS, toDay, type Day } from '../src/core/cal.ts';
-import { again, asLink, createIcs, draftOf, endAt, lastDay, moveRule, newRhythm, occurrences, parseResource, rebase, removeOcc, saveEdit, setHomeZone, untilOn, type Change, type Parsed } from '../src/core/event.ts';
+import { calendarLink, again, asLink, createIcs, draftOf, endAt, lastDay, moveRule, newRhythm, occurrences, parseResource, rebase, removeOcc, saveEdit, setHomeZone, untilOn, type Change, type Parsed } from '../src/core/event.ts';
 import { firstOn, formatRule, parseRule } from '../src/core/rrule.ts';
 import { zoneFor } from '../src/core/tz.ts';
 import type { Draft, Occ } from '../src/core/types.ts';
@@ -486,5 +486,15 @@ describe('an end that is typed', () => {
           const e = endAt(min, a, a + was * 60_000);
           if (e <= a || (e / 60_000) % 1440 !== min) throw new Error(`${from} ${was} ${min}`);
         }
+  });
+});
+
+describe('links to calendars', () => {
+  it('takes the page Outlook offers for the file beside it, and leaves other pages alone', () => {
+    expect(calendarLink(' https://outlook.office365.com/owa/calendar/a@b.example/c/calendar.html ')).toBe('https://outlook.office365.com/owa/calendar/a@b.example/c/calendar.ics');
+    expect(calendarLink('outlook.live.com/owa/calendar/a/b/cid-1/index.html')).toBe('https://outlook.live.com/owa/calendar/a/b/cid-1/index.ics');
+    expect(calendarLink('https://club.example/calendar.html')).toBe('https://club.example/calendar.html');
+    expect(calendarLink('https://outlook.office365.com.club.example/calendar.html')).toBe('https://outlook.office365.com.club.example/calendar.html');
+    expect(calendarLink('webcal://club.example/plan.ics')).toBe('webcal://club.example/plan.ics');
   });
 });

@@ -146,6 +146,9 @@ export interface CalendarRow extends Calendar {
   full?: boolean;
   /** Last time the whole list was compared, ms. */
   checked?: number;
+  /** A link: when it last answered, ms, and whether it has failed since. */
+  read?: number;
+  mute?: boolean;
   /** The last answer left something out, or called it empty although it was not. Said twice, it is believed. */
   doubt?: boolean;
 }

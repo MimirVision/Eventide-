@@ -726,6 +726,13 @@ export function asLink(s: string): string {
   return /^(?:[\p{L}\d](?:[\p{L}\d-]*[\p{L}\d])?\.)+\p{L}{2,}(?::\d+)?(?:[/?#]\S*)?$/u.test(t) ? `https://${t}` : t;
 }
 
+/** Outlook gives two links to a published calendar, a page to look at and a file to read. Either will do: they differ in the last word. */
+export function calendarLink(s: string): string {
+  const url = asLink(s);
+  return isOutlook(url) ? url.replace(/\.html(?=$|[?#])/i, '.ics') : url;
+}
+export const isOutlook = (url: string): boolean => /^(?:https?|webcals?):\/\/(?:[\w-]+\.)*(?:outlook\.(?:com|office\.com|office365\.com|live\.com)|office365\.(?:com|us)|outlook\.cn)\//i.test(url);
+
 /** The rule of a series that is moved from one day to another: "the second Tuesday" may become the third Friday. */
 export function moveRule(was: RRule, oldDay: Day, newDay: Day): RRule {
   const rule = { ...was };

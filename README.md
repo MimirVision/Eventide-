@@ -45,6 +45,12 @@ Apple does not let other apps use your normal password, so you make a separate o
 
 Every calendar in your iCloud appears, the ones others share with you too. Each person connects with their own Apple Account.
 
+### A work calendar from Outlook
+
+It can be added to look at, not to change. In Outlook in the browser, go to **Settings**, **Calendar**, **Shared calendars**, and under **Publish a calendar** choose yours and press **Publish**. Copy the **ICS** link. In Eventide, open *Calendars*, *Connect or import*, and paste it there; each phone needs it once.
+
+Anyone who has that link can read the calendar, so ask at work whether you may. If there is nothing to publish, your employer has turned it off. Eventide reads the link again every 15 minutes while it is open, but Outlook itself can take longer to update it. Alerts for these events come from Outlook.
+
 If you ever change your Apple Account password, Apple cancels all app-specific passwords. Eventide then asks for a new one.
 
 ## If Cloudflare cannot reach Apple
@@ -81,7 +87,7 @@ Signing out removes the iCloud calendars from the device. To cut off access comp
 - Not possible for a web app on iPhone: Home Screen widgets, an Apple Watch app, iCloud Reminders. To-dos in Eventide are ordinary all-day events with a tick box.
 - Not included: inviting people to an event, and creating or sharing an iCloud calendar. Do those in Apple's Calendar and they show up here.
 - New events go into your first calendar that is *not* shared, until you choose another in **Calendars**.
-- Changes made elsewhere arrive when you open the app, and about every 90 seconds while it is open.
+- Changes made elsewhere arrive when you open the app, and about every 90 seconds while it is open. Subscribed calendars are read again every 15 minutes.
 
 ## Settings for the server
 

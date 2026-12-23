@@ -686,6 +686,59 @@ part('links to subscribe to', async ({ ada, a, check }) => {
   check('unsubscribing removes it and nothing else', (await found(a, 'match')).length === 0 && (await found(a, 'cabin')).length === 1);
 }, 'ada');
 
+part('a work calendar from Outlook', async ({ ada, a, check }) => {
+  // Written the way Exchange writes them. The answer to the link is made up, since Microsoft is out of reach here.
+  const zone = ';TZID=W. Europe Standard Time';
+  const one = (uid, title, lines) => `BEGIN:VEVENT\r\n${lines}\r\nUID:0400000082${uid}\r\nSUMMARY;LANGUAGE=nb-NO:${title}\r\nCLASS:PUBLIC\r\nDTSTAMP:20261223T120000Z\r\nTRANSP:OPAQUE\r\nSTATUS:CONFIRMED\r\nX-MICROSOFT-CDO-BUSYSTATUS:BUSY\r\nEND:VEVENT\r\n`;
+  const file = `BEGIN:VCALENDAR\r\nMETHOD:PUBLISH\r\nPRODID:Microsoft Exchange Server 2010\r\nVERSION:2.0\r\nX-WR-CALNAME:Kalender\r\n${one('01', 'Ukesmøte', `RRULE:FREQ=WEEKLY;INTERVAL=1;WKST=MO\r\nDTSTART${zone}:${ymd(1)}T090000\r\nDTEND${zone}:${ymd(1)}T100000\r\nLOCATION:Microsoft Teams-møte\r\nDESCRIPTION:Bli med: https://teams.microsoft.com/meet/123?p=abc`)}${one('01', 'Ukesmøte flyttet', `RECURRENCE-ID${zone}:${ymd(8)}T090000\r\nDTSTART${zone}:${ymd(9)}T130000\r\nDTEND${zone}:${ymd(9)}T140000`)}${one('02', 'Avklaring', `DTSTART;TZID=tzone://Microsoft/Utc:${ymd(2)}T110000\r\nDTEND;TZID=tzone://Microsoft/Utc:${ymd(2)}T113000`)}END:VCALENDAR\r\n`;
+  const asked = [];
+  let up = true;
+  await ada.ctx.route('**/api/feed', (r) => {
+    asked.push(r.request().postDataJSON().url);
+    return up ? r.fulfill({ contentType: 'text/calendar; charset=utf-8', body: file }) : r.fulfill({ status: 502, contentType: 'application/json', body: '{"error":"link","message":"That link did not answer."}' });
+  });
+  await menu(a);
+  await a.getByRole('button', { name: 'Connect or import' }).click();
+  await a.getByRole('button', { name: /from Outlook/ }).click();
+  check('it says where to find the link', await a.getByText('Publish a calendar').first().isVisible());
+  await a.getByLabel('Link to a public calendar').fill('https://outlook.office365.com/owa/calendar/abc@work.example/def/calendar.html');
+  await a.getByRole('button', { name: 'Subscribe', exact: true }).click();
+  check('the link to the page will do, and it gets a name of its own', await says(a, /Subscribed to Outlook/), asked.join());
+  check('the file is asked for', asked[0]?.endsWith('/calendar.ics'), asked.join());
+  await clear(a);
+  check('a moved meeting is moved', (await found(a, 'Ukesmøte flyttet')).length === 1);
+  check('one in the zone without quotes is there', (await found(a, 'Avklaring')).length === 1);
+  await open(a, 'Avklaring');
+  const sheet = a.getByRole('dialog', { name: 'Avklaring' });
+  check('at the right hour', /1[23]:00/.test(await sheet.innerText()), await sheet.innerText());
+  check('and is only to look at', (await sheet.getByRole('button', { name: 'Edit' }).count()) === 0);
+  await clear(a);
+  const row = () => a.locator('.cals li', { hasText: 'Outlook' }).innerText();
+  up = false;
+  await syncNow(a);
+  await menu(a);
+  check('one missed answer alarms nobody', /subscribed/i.test(await row()), await row());
+  await clear(a);
+  await a.evaluate(async () => {
+    for (const { name } of await indexedDB.databases()) {
+      const d = await new Promise((ok) => (indexedDB.open(name).onsuccess = (e) => ok(e.target.result)));
+      if (!d.objectStoreNames.contains('calendars')) continue;
+      const s = d.transaction('calendars', 'readwrite').objectStore('calendars');
+      await new Promise((ok) => (s.getAll().onsuccess = (e) => { for (const c of e.target.result) if (c.mute) s.put({ ...c, read: Date.now() - 3 * 3_600_000 }); s.transaction.oncomplete = ok; }));
+    }
+  });
+  await a.reload();
+  await a.locator('.dock').waitFor();
+  await menu(a);
+  check('hours of silence are told', await until(async () => /does not answer, last read 3 h ago/.test(await row())), await row());
+  await clear(a);
+  check('and what was there stays', (await found(a, 'Avklaring')).length === 1);
+  up = true;
+  await syncNow(a);
+  await menu(a);
+  check('until it answers again', await until(async () => /subscribed/i.test(await row())), await row());
+}, 'ada');
+
 part('a link in an older alphabet', async ({ ada, a, check }) => {
   const asked = [];
   await ada.ctx.route('**/api/feed', (r) => {

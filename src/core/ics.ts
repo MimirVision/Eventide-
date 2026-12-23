@@ -73,7 +73,8 @@ function parseLine(line: string): Prop | null {
           values.push(line.slice(j + 1, end));
           j = end + 1;
         } else {
-          let k = j;
+          // Exchange forgets the quotes around the one name with a colon in it: TZID=tzone://Microsoft/Utc:20270107T110000
+          let k = line.startsWith('tzone://', j) ? j + 8 : j;
           while (k < line.length && line[k] !== ',' && line[k] !== ';' && line[k] !== ':') k++;
           values.push(line.slice(j, k));
           j = k;

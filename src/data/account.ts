@@ -34,6 +34,9 @@ export interface Stuck {
 }
 export const stuck = signal<Stuck[]>([]);
 
+/** For each subscribed calendar when its link last answered, and whether it still does. */
+export const links = signal<Record<string, { read: number; mute: boolean }>>({});
+
 /** Calendar servers besides Apple's that this installation accepts. */
 export const servers = signal<string[]>([]);
 

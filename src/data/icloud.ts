@@ -7,14 +7,14 @@
  */
 import { batch, effect } from '@preact/signals';
 import { splitIcs } from '../core/bundle.ts';
-import { asLink, newUid, withUid, type Change } from '../core/event.ts';
+import { calendarLink, isOutlook, newUid, withUid, type Change } from '../core/event.ts';
 import { parseICS, text } from '../core/ics.ts';
 import { many } from '../core/locale.ts';
 import { merge3, sameEvent } from '../core/merge.ts';
 import { plainTitle } from '../core/store.ts';
 import { resKey, type Calendar, type Resource } from '../core/types.ts';
 import { local, mode, outbox, say, store } from '../state.ts';
-import { account, LEAVING, remote, servers, setSync, stuck, sync } from './account.ts';
+import { account, LEAVING, links, remote, servers, setSync, stuck, sync } from './account.ts';
 import { api, bodyOf, changesSince, del, fetchBetween, fetchEvents, icsOf, listAll, listCalendars, pathOf, put, stop, Trouble, type Listed, type Remote, type Shelf } from './dav.ts';
 import { db, later, noRoom, type CalendarRow, type Queued } from './db.ts';
 import { begin, COLORS, dressed, forgetAll, putCalendar, relay, removeCalendar, sortCals, tell, type News } from './library.ts';
@@ -403,35 +403,51 @@ async function pullAll(found: Listed[], byHand: boolean): Promise<void> {
 
 // ---------------------------------------------------------------- calendars that are only links
 
+const FEED_EVERY = 15 * 60_000;
+const heardOf = (row: CalendarRow) => (links.value = { ...links.peek(), [row.id]: { read: row.read ?? row.checked ?? 0, mute: !!row.mute } });
+/** What Outlook calls everybody's calendar says nothing beside others. */
+const nameless = /^(?:calendar|kalender|calendrier|calendario|agenda|kalenteri)$/i;
+
 async function readFeed(row: CalendarRow, first = false): Promise<string> {
   const r = await api('feed', { method: 'POST', body: JSON.stringify({ url: row.url, etag: row.ctag ?? '' }), headers: { 'content-type': 'application/json' } });
   const off = () => !first && !rows.has(row.id); // taken off the list while it was being read
   if (r.status === 304) {
-    row.checked = Date.now();
-    if (!off()) await db.putCalendars([row]);
+    row.checked = row.read = Date.now();
+    row.mute = undefined;
+    if (!off()) {
+      heardOf(row);
+      await db.putCalendars([row]);
+    }
     return row.name;
   }
   if (!r.ok) throw new Trouble('server', 'That link could not be read.', r.status);
   const o = splitIcs(await icsOf(r), row.id, row.name);
   if (off()) return row.name;
-  const cal = { ...plain(row), name: row.id.startsWith('feed-') && o.name ? o.name : row.name };
-  const entry: CalendarRow = { ...row, ...cal, ctag: r.headers.get('x-feed-etag') ?? undefined, checked: Date.now() };
+  const cal = { ...plain(row), name: !row.id.startsWith('feed-') || !o.name ? row.name : nameless.test(o.name) && isOutlook(row.url!) ? 'Outlook' : o.name };
+  const entry: CalendarRow = { ...row, ...cal, ctag: r.headers.get('x-feed-etag') ?? undefined, checked: Date.now(), read: Date.now(), mute: undefined };
   rows.set(row.id, entry);
+  heardOf(entry);
   await putCalendar(cal, o.resources, { ctag: entry.ctag, checked: entry.checked });
   return cal.name;
 }
 async function feeds(byHand: boolean): Promise<void> {
-  for (const row of [...rows.values()].filter((r) => r.source === 'feed' && r.url && (byHand || Date.now() - (r.checked ?? 0) > 2 * 3_600_000))) {
+  for (const row of [...rows.values()].filter((r) => r.source === 'feed' && r.url && (byHand || Date.now() - (r.checked ?? 0) > FEED_EVERY))) {
     try {
       await readFeed(row);
     } catch (e) {
       if (e instanceof Trouble && (e.kind === 'offline' || e.kind === 'signin')) throw e;
-      row.checked = Date.now(); // a dead link must not hold up the rest
+      // A dead link must not hold up the rest, but nobody should take an old calendar for a new one.
+      row.read ??= row.checked;
+      row.checked = Date.now();
+      row.mute = true;
+      if (!rows.has(row.id)) continue;
+      heardOf(row);
+      await db.putCalendars([row]);
     }
   }
 }
 async function subscribe(link: string): Promise<string> {
-  const url = asLink(link);
+  const url = calendarLink(link);
   const here = [...rows.values()].find((r) => r.source === 'feed' && r.url === url);
   if (here) throw new Error(`You already have that one. It is called ${store.calendar(here.id)?.name ?? here.name}.`);
   const id = `feed-${Date.now().toString(36)}`;
@@ -624,6 +640,7 @@ export async function start(): Promise<void> {
   const last = await db.meta<number>('last').catch(() => null);
   if (last && !sync.peek().last) setSync({ last });
 
+  for (const r of rows.values()) if (r.source === 'feed') heardOf(r);
   // A subscription that is removed elsewhere in the app is not refreshed again.
   effect(() => {
     const ids = new Set(store.calendars.value.map((c) => c.id));

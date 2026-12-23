@@ -50,6 +50,8 @@ describe('time zones', () => {
   });
   it('understands Outlook names, prefixed names and private VTIMEZONEs', () => {
     expect(zoneFor('W. Europe Standard Time')!.id).toBe('Europe/Berlin');
+    expect(zoneFor('tzone://Microsoft/Utc')!.id).toBe('UTC');
+    expect(zoneFor('Iran Standard Time')!.id).toBe('Asia/Tehran');
     expect(zoneFor('/citadel.org/20210210_1/Europe/Oslo')!.id).toBe('Europe/Oslo');
     const custom = vtimezone('Europe/Oslo', 2026)!;
     const z = zoneFor('My Odd Zone', custom)!;

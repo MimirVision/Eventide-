@@ -110,6 +110,7 @@ function Subscribe() {
   const [url, setUrl] = useState('');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
+  const [outlook, setOutlook] = useState(false);
   return (
     <form class="signin" onSubmit={async (e) => {
       e.preventDefault();
@@ -132,6 +133,17 @@ function Subscribe() {
       </label>
       {note && <p class="oops" role="alert"><Icon name="warning-circle" size={17} />{note}</p>}
       {url.trim() && <button class="primary small" disabled={busy}>{busy ? 'Fetching' : 'Subscribe'}</button>}
+      <button type="button" class="linkish" aria-expanded={outlook} onClick={() => setOutlook(!outlook)}>How to add a work calendar from Outlook</button>
+      {outlook && (
+        <>
+          <ol class="steps">
+            <li><span>Open <a href="https://outlook.office.com/calendar" target="_blank" rel="noopener noreferrer">Outlook in the browser</a>, on a computer if you can. Go to <b>Settings</b>, <b>Calendar</b>, <b>Shared calendars</b>.</span></li>
+            <li><span>Under <b>Publish a calendar</b>, choose yours and how much of it to show, and press <b>Publish</b>.</span></li>
+            <li><span>Copy the <b>ICS</b> link and paste it above.</span></li>
+          </ol>
+          <p class="fine">You can look at it here, and change it in Outlook. Anyone who has the link can read that calendar, so keep it to yourself and ask at work whether you may. Without <b>Publish a calendar</b> in the list, your employer has turned it off.</p>
+        </>
+      )}
     </form>
   );
 }
