@@ -178,6 +178,8 @@ async function reconcile(q: Queued): Promise<void> {
     return send({ ...q, ics: mine, rev: cur?.rev ?? q.rev, etag: undefined, base: null });
   }
   if (sameEvent(theirs.ics, mine)) return settle({ ...q, rev: cur?.rev ?? q.rev }, theirs); // our own upload; only its answer got lost
+  // Same event under a new version number is nothing a person would call a change.
+  if (q.base && sameEvent(theirs.ics, q.base)) return send({ ...q, ics: mine, rev: cur?.rev ?? q.rev, etag: theirs.etag, base: theirs.ics });
   const m = merge3(q.base, mine, theirs.ics);
   const entry: Queued = { ...q, ...cur, ics: m.ics, etag: theirs.etag, base: theirs.ics };
   const r: Resource = { calId: q.calId, href: q.href, etag: theirs.etag, ics: m.ics };
@@ -426,6 +428,8 @@ async function round(byHand: boolean): Promise<void> {
   began = Date.now();
   setSync({ phase: 'working', note: '' });
   try {
+    // What another window could not send before it was closed. If it is still open after all, the same thing sent twice does no harm.
+    for (const q of await db.queue()) if (!queue.has(q.key) && !q.error && began - q.at > 120_000) queue.set(q.key, q);
     await push();
     const found = await look(acc.home);
     if (!found.list.length && [...rows.keys()].some((k) => k.startsWith('ic:'))) throw new Trouble('server', 'The calendar server sent no calendars.');

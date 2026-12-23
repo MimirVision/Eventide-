@@ -258,6 +258,14 @@ part('answers that get lost', async ({ cloud, a, check, family, ics, has, count 
   for (let i = 0; i < 3; i++) await syncNow(a);
   await until(() => /LOCATION:Shop/.test(ics(family, 'Bike')), 20_000);
   check('a busy server is tried again', /LOCATION:Shop/.test(ics(family, 'Bike')));
+  // Servers now and then store the same thing once more: another version number, nothing else.
+  await sent(a);
+  const [name] = [...family.files].find(([, f]) => f.ics.includes('Bike repair'));
+  cloud.save(family, name, ics(family, 'Bike'));
+  await edit(a, 'Bike repair', { Place: 'Garage' });
+  const said = await says(a, /another device/, 2500);
+  await until(() => /LOCATION:Garage/.test(ics(family, 'Bike')));
+  check('a new version number alone is not called a change by somebody else', said !== true && /LOCATION:Garage/.test(ics(family, 'Bike')) && count(family, 'Bike') === 1, String(said));
 }, 'ada');
 
 part('moving to another calendar', async ({ cloud, a, check, family, home, ics, has }) => {
@@ -761,6 +769,24 @@ part('two windows at once', async ({ w, cloud, ada, a, check, family, has, count
   await two.locator('.dock').waitFor();
   await menu(two);
   check('a new calendar turns up in the other', /Allotment/.test(await two.locator('.cals').innerText()));
+  await clear(two);
+  await ada.ctx.setOffline(true);
+  await quick(two, 'Left behind in 5 days at 9 in Family');
+  await until(async () => (await stored(a, 'queue')).length === 1);
+  await two.close();
+  // A while later.
+  await a.evaluate(() => new Promise((ok) => {
+    const r = indexedDB.open('eventide', 1);
+    r.onsuccess = () => {
+      const tx = r.result.transaction('queue', 'readwrite');
+      const all = tx.objectStore('queue').getAll();
+      all.onsuccess = () => all.result.forEach((q) => tx.objectStore('queue').put({ ...q, at: q.at - 300_000 }));
+      tx.oncomplete = () => { r.result.close(); ok(); };
+    };
+  }));
+  await ada.ctx.setOffline(false);
+  await syncNow(a);
+  check('what a closed window could not send is sent by the one that is left', has(family, 'Left behind') && count(family, 'Left behind') === 1 && !(await stored(a, 'queue')).length);
 }, 'ada');
 
 part('the phone lets go of the storage', async ({ a, check }) => {
