@@ -2,6 +2,7 @@
 import { fromDay, type Day } from '../core/cal.ts';
 import { holidayOn } from '../core/holidays.ts';
 import { plainTitle, todoState } from '../core/store.ts';
+import { BIRTHDAY } from '../core/talk.ts';
 import type { Occ } from '../core/types.ts';
 import { holidayCountry, names, now, store, today } from '../state.ts';
 
@@ -20,7 +21,11 @@ export interface Row {
 
 export const colorOf = (o: Occ): string => store.calendar(o.ev.calId)?.color ?? '#888';
 
-const isBirthday = (o: Occ) => store.calendar(o.ev.calId)?.source === 'birthdays' || (o.ev.allDay && /\b(birthday|bursdag|födelsedag|fødselsdag|geburtstag|anniversaire)\b/i.test(o.ev.title));
+const NAMED = new RegExp(`(?<!\\p{L})(?:${BIRTHDAY})(?!\\p{L})`, 'iu');
+/** "Mia’s birthday" and "Bursdag Mia" are both about Mia. */
+export const whose = (title: string): string =>
+  title.replace(new RegExp(`(?:[’']s?)?\\s+(?:${BIRTHDAY})$`, 'i'), '').replace(new RegExp(`^(?:${BIRTHDAY})\\s+(?:(?:of|de|di|van|von|til|for)\\s+)?(?=\\S)`, 'i'), '');
+const isBirthday = (o: Occ) => store.calendar(o.ev.calId)?.source === 'birthdays' || (o.ev.allDay && NAMED.test(o.ev.title));
 
 /** Age on this occurrence, when the series began in the birth year. */
 export function ageOf(o: Occ): number | null {

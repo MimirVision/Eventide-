@@ -393,7 +393,9 @@ export function addDraft(d: Draft, text?: string): void {
   commit([{ calId: d.calId, href: `${outbox.collection(d.calId)}${uid}.ics`, ics }], text ?? `Added ${plainTitle(d.title)}, ${when}`, { day });
 }
 
-const askScope = (verb: string): Promise<Scope | null> => new Promise((pick) => push({ kind: 'scope', verb, pick }));
+const askScope = (verb: string): Promise<Scope | null> =>
+  // The question is open already: a second tap is not a second question.
+  layers.value.some((l) => l.kind === 'scope' && !l.leaving) ? Promise.resolve(null) : new Promise((pick) => push({ kind: 'scope', verb, pick }));
 
 export async function saveDraft(o: Occ, d: Draft, text = 'Saved'): Promise<boolean> {
   const p = store.get(o.ev.key);

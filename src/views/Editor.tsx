@@ -1,19 +1,20 @@
 /** Every field, for when one line is not enough. */
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { DAY_MS, dow, fromDay, isoDate, parseIsoDate, type Day } from '../core/cal.ts';
-import { stamp } from '../core/event.ts';
+import { lastDay as endOf, untilOn } from '../core/event.ts';
 import { span } from '../core/locale.ts';
-import { formatRule, parseRule, WD, type RRule } from '../core/rrule.ts';
+import { firstOn, formatRule, parseRule, WD, type RRule } from '../core/rrule.ts';
 import { asTodo, plainTitle, todoState } from '../core/store.ts';
 import { suggestPlaces } from '../core/suggest.ts';
-import { utcToWall, wallDay, wallToUtc, zoneFor } from '../core/tz.ts';
+import { zoneFor } from '../core/tz.ts';
 import type { Draft, Occ } from '../core/types.ts';
 import { Chip, Toggle } from '../ui/bits.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { clamp } from '../ui/motion.ts';
 import { Sheet } from '../ui/Sheet.tsx';
 import { addDraft, layers, names, pop, saveDraft, settings, store, weekStart, writable, zone } from '../state.ts';
-import { alarmText, toneOf } from './EventSheet.tsx';
+import { alarmText, ruleText } from './actions.ts';
+import { toneOf } from './EventSheet.tsx';
 import { colorOf } from './rows.ts';
 
 const day = (ms: number): Day => Math.floor(ms / DAY_MS);
@@ -31,17 +32,26 @@ export function Editor({ n: id, leaving, draft, occ }: { n: number; leaving?: bo
   const lastDay = d.allDay ? day(d.end - 1) : day(d.end);
   const away = !d.allDay && d.tz !== zone.value.id;
 
+  /** As it was with a time, in case "all day" is switched on by mistake. */
+  const timed = useRef<Draft | null>(null);
+
   const start = (ms: number) => up({ start: ms, end: ms + len });
   const allDay = (v: boolean) => {
-    if (v) up({ allDay: true, start: on * DAY_MS, end: (Math.max(on, day(d.end - 1)) + 1) * DAY_MS, alarms: [], travel: 0 });
-    else {
-      const from = on * DAY_MS + 9 * 3_600_000;
-      up({ allDay: false, start: from, end: from + settings.value.length * 60_000 });
+    if (v) {
+      timed.current = d;
+      up({ allDay: true, start: on * DAY_MS, end: (Math.max(on, day(d.end - 1)) + 1) * DAY_MS, alarms: [], travel: 0 });
+    } else {
+      const was = timed.current;
+      const from = on * DAY_MS + (was ? was.start - day(was.start) * DAY_MS : 9 * 3_600_000);
+      const { alert, length } = settings.value;
+      up({ allDay: false, start: from, end: from + (was ? was.end - was.start : length * 60_000), alarms: was?.alarms ?? (alert === null ? [] : [alert]), travel: was?.travel ?? 0 });
       setTodo(false);
     }
   };
   const save = async () => {
-    const out = { ...d, title: todo ? asTodo(d.title.trim() || 'To-do', !!occ && todoState(occ.ev.title) === 'done') : d.title.trim() || 'New event' };
+    // "Mondays" starts on a Monday. One event of a series may be moved anywhere, as long as the rule is left alone.
+    const wait = d.rule && (!draft.rule || !occ || formatRule(d.rule) !== formatRule(draft.rule)) ? (firstOn(d.rule, on) - on) * DAY_MS : 0;
+    const out = { ...d, start: d.start + wait, end: d.end + wait, title: todo ? asTodo(d.title.trim() || 'To-do', !!occ && todoState(occ.ev.title) === 'done') : d.title.trim() || 'New event' };
     if (occ) {
       if (!(await saveDraft(occ, out))) return;
       const under = layers.value.find((l) => l.kind === 'event' && !l.leaving);
@@ -149,8 +159,8 @@ export function Editor({ n: id, leaving, draft, occ }: { n: number; leaving?: bo
           <span>Alert</span>
           <span class="chosen">
             {d.alarms.map((a) => (
-              <button key={a} class="chip" onClick={() => up({ alarms: d.alarms.filter((x) => x !== a) })} aria-label={`Remove alert ${alarmText(a)}`}>
-                {alarmText(a)}
+              <button key={a} class="chip" onClick={() => up({ alarms: d.alarms.filter((x) => x !== a) })} aria-label={`Remove alert ${alarmText(a, d.allDay)}`}>
+                {alarmText(a, d.allDay)}
                 <Icon name="x" size={12} />
               </button>
             ))}
@@ -159,8 +169,8 @@ export function Editor({ n: id, leaving, draft, occ }: { n: number; leaving?: bo
               {!d.alarms.length && 'Add'}
               <select value="" aria-label="Add an alert" onChange={(e) => { const v = Number(e.currentTarget.value); if (e.currentTarget.value && !d.alarms.includes(v)) up({ alarms: [...d.alarms, v].sort((a, b) => a - b) }); e.currentTarget.value = ''; }}>
                 <option value="">Add an alert</option>
-                {(d.allDay ? [540, -900, -1440 + 540, -2880 + 540, -10080 + 540] : [0, -5, -10, -15, -30, -60, -120, -1440, -2880, -10080]).map((m) => (
-                  <option key={m} value={m}>{d.allDay ? allDayAlarm(m) : alarmText(m)}</option>
+                {(d.allDay ? [540, -1440 + 540, -2880 + 540, -10080 + 540] : [0, -5, -10, -15, -30, -60, -120, -1440, -2880, -10080]).map((m) => (
+                  <option key={m} value={m}>{alarmText(m, d.allDay)}</option>
                 ))}
               </select>
             </span>
@@ -199,12 +209,6 @@ export function Editor({ n: id, leaving, draft, occ }: { n: number; leaving?: bo
     </Sheet>
   );
 }
-
-const allDayAlarm = (m: number): string => {
-  const d = Math.ceil(-m / 1440);
-  const at = names.value.time(((m % 1440) + 1440) % 1440);
-  return m >= 0 ? `That morning, ${at}` : d === 1 ? `The day before, ${at}` : `${d} days before, ${at}`;
-};
 
 /** The day at a glance; slide the block to a gap. */
 function Fit({ d, occ, move }: { d: Draft; occ?: Occ; move: (ms: number) => void }) {
@@ -272,13 +276,8 @@ function RepeatField({ d, up }: { d: Draft; up: (p: Partial<Draft>) => void }) {
   };
   const r = d.rule;
   const z = zoneFor(d.tz) ?? zone.value;
-  const untilDay = (): Day => {
-    const m = /^(\d{4})(\d\d)(\d\d)(T(\d\d)(\d\d)(\d\d)(Z)?)?/.exec(r?.until ?? '');
-    if (!m) return on + 90;
-    const ms = Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[5] ?? 0), +(m[6] ?? 0));
-    return m[8] ? wallDay(utcToWall(z, ms)) : day(ms);
-  };
-  const until = (v: Day) => (d.allDay ? stamp(v * DAY_MS, true) : `${stamp(wallToUtc(z, (v + 1) * DAY_MS - 1000))}Z`);
+  const untilDay = (): Day => (r?.until && endOf(r.until, z)) || on + 90;
+  const until = (v: Day) => untilOn(v, d.allDay, z);
   const end = r?.until ? 'date' : r?.count ? 'count' : 'never';
   return (
     <>
@@ -317,6 +316,7 @@ function RepeatField({ d, up }: { d: Draft; up: (p: Partial<Draft>) => void }) {
           )}
         </>
       )}
+      {now === 'custom' && r && (r.freq === 'MONTHLY' || r.freq === 'YEARLY') && (r.byday.length > 0 || r.bymonthday.length > 0) && <p class="fine">{ruleText({ ...r, until: undefined, count: undefined })}</p>}
       {r && (
         <div class="line">
           <span>Until</span>

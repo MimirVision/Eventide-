@@ -1,18 +1,18 @@
 /** Everything about one event, on the colour of its day. */
 import type { ComponentChildren } from 'preact';
-import { hoursOf } from '../core/briefing.ts';
+import { endWords, hoursOf } from '../core/briefing.ts';
 import { dow } from '../core/cal.ts';
 import { toHex } from '../core/color.ts';
 import { draftOf } from '../core/event.ts';
 import { relativeDay, span } from '../core/locale.ts';
-import { describeRule } from '../core/nlp.ts';
 import { plainTitle, todoState } from '../core/store.ts';
+import { utcToWall, wallDay, wallMinutes, zoneFor } from '../core/tz.ts';
 import type { Occ } from '../core/types.ts';
 import { showTemp, SKY_NAME } from '../core/weather.ts';
 import { Icon, WxIcon, type IconName } from '../ui/Icon.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
 import { canEdit, deleteOcc, duplicateOcc, fahrenheit, forecast, names, now, openDay, openedDay, palette, pop, push, store, tickTodo, today, zone } from '../state.ts';
-import { eventText, shareText, whenText } from './actions.ts';
+import { alarmText, eventText, ruleText, shareText, whenText } from './actions.ts';
 import { ageOf } from './rows.ts';
 
 export const toneOf = (day: number) => {
@@ -47,7 +47,15 @@ const Fact = ({ icon, children, action }: { icon: IconName | ComponentChildren; 
   </li>
 );
 
-export const alarmText = (min: number): string => (min === 0 ? 'At the start' : min < 0 ? `${span(-min)} before` : `${span(min)} after`);
+/** The clock where it happens, when that is somewhere else: "10:00 – 12:30 in New York". */
+function there(o: Occ): string | null {
+  const z = !o.allDay && o.ev.start.tz && o.ev.start.tz !== 'UTC' ? zoneFor(o.ev.start.tz) : null;
+  if (!z || !z.id.includes('/') || z.id.startsWith('Etc/') || z.offset(o.start) === zone.value.offset(o.start)) return null;
+  const [a, b] = [utcToWall(z, o.start), utcToWall(z, o.end)];
+  const n = names.value;
+  const on = wallDay(a) === o.day ? '' : `${n.weekday(wallDay(a), 'short')} `;
+  return `${on}${b > a ? n.range(wallMinutes(a), wallMinutes(b)) : n.time(wallMinutes(a))} in ${z.id.split('/').pop()!.replace(/_/g, ' ')}`;
+}
 
 export function EventSheet({ n: id, leaving, occ: given }: { n: number; leaving?: boolean; occ: Occ }) {
   void store.version.value;
@@ -67,7 +75,10 @@ export function EventSheet({ n: id, leaving, occ: given }: { n: number; leaving?
   const age = ageOf(o);
   const live = !o.allDay && o.start <= now.value && o.end > now.value;
   const mins = Math.round((o.start - now.value) / 60_000);
-  const when = live ? `Now, until ${n.time(o.endMin)}` : !o.allDay && mins > 0 && mins < 24 * 60 ? `In ${span(mins)}` : relativeDay(o.day, t);
+  const days = o.endDay - o.day + 1;
+  const midway = o.allDay && o.day < t && o.endDay >= t;
+  const when = live ? `Now, until ${endWords(o, t, n)}` : midway ? `Day ${t - o.day + 1} of ${days}` : !o.allDay && mins > 0 && mins < 24 * 60 ? `In ${span(mins)}` : relativeDay(o.day, t);
+  const local = there(o);
   const status = { accepted: 'Going', declined: 'Not going', tentative: 'Maybe', waiting: 'No answer yet' };
   const again = !o.repeats ? echoes(o) : null;
   return (
@@ -105,8 +116,8 @@ export function EventSheet({ n: id, leaving, occ: given }: { n: number; leaving?
       </button>
       <p class="erel">
         {when}
-        {!o.allDay && ` · ${span(Math.round((o.end - o.start) / 60_000))}`}
-        {o.allDay && o.endDay > o.day && ` · ${o.endDay - o.day + 1} days`}
+        {!o.allDay && o.end > o.start && ` · ${span(Math.round((o.end - o.start) / 60_000))}`}
+        {o.allDay && days > 1 && !midway && ` · ${days} days`}
         {age !== null && ` · turns ${age}`}
         {ev.status === 'tentative' && ' · not confirmed'}
       </p>
@@ -124,8 +135,9 @@ export function EventSheet({ n: id, leaving, occ: given }: { n: number; leaving?
         )}
         {ev.travel > 0 && <Fact icon="car">Leave at {n.time(o.startMin - ev.travel)}, {span(ev.travel)} on the way</Fact>}
         {wx && <Fact icon={<WxIcon sky={wx.sky} size={21} night={o.startMin < 360 || o.startMin > 1260} />}>{SKY_NAME[wx.sky]}, {showTemp(wx.temp, fahrenheit.value)}{wx.rain > 0 ? `, ${wx.rain}\u00a0mm that hour` : ''}</Fact>}
-        {rule && <Fact icon="repeat">{describeRule(rule, (i, w) => n.wd(i, w))}</Fact>}
-        {ev.alarms.length > 0 && <Fact icon="bell">{ev.alarms.filter((a) => a.at === undefined).map((a) => alarmText(a.min)).join(', ') || 'At a set time'}</Fact>}
+        {local && <Fact icon="clock">{local}</Fact>}
+        {rule && <Fact icon="repeat">{ruleText(rule, p!.master!.start.tz)}</Fact>}
+        {ev.alarms.length > 0 && <Fact icon="bell">{ev.alarms.filter((a) => a.at === undefined).map((a) => (a.related ? `${alarmText(a.min).replace('At the start', 'At the end')}${a.min ? ' the end' : ''}` : alarmText(a.min, o.allDay))).join(', ') || 'At a set time'}</Fact>}
         {ev.people.length > 0 && (
           <Fact icon="users">
             {ev.people.map((x) => (

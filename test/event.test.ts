@@ -1,8 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import ICAL from 'ical.js';
 import { DAY_MS, toDay, type Day } from '../src/core/cal.ts';
-import { createIcs, draftOf, occurrences, parseResource, removeOcc, saveEdit, setHomeZone, type Change, type Parsed } from '../src/core/event.ts';
-import { parseRule } from '../src/core/rrule.ts';
+import { createIcs, draftOf, lastDay, occurrences, parseResource, removeOcc, saveEdit, setHomeZone, untilOn, type Change, type Parsed } from '../src/core/event.ts';
+import { firstOn, parseRule } from '../src/core/rrule.ts';
 import { zoneFor } from '../src/core/tz.ts';
 import type { Draft, Occ } from '../src/core/types.ts';
 
@@ -192,6 +192,38 @@ describe('editing a weekly series', () => {
     const cs = saveEdit(p, o, { ...draftOf(o), allDay: true, start: wall(2026, 12, 8), end: wall(2026, 12, 9) }, 'all', NOW);
     expect(show(list(apply(cs), from, toDay(2026, 12, 16)))).toEqual(['12-01 all-day Choir', '12-08 all-day Choir', '12-15 all-day Choir']);
     agree(apply(cs), cs);
+  });
+  it('writes the end of a repeat in the same form as its start, and never before it', () => {
+    const until = (o: Partial<Draft>) => /UNTIL=([\dTZ]+)/.exec(createIcs(draft(o), NOW).ics)?.[1];
+    const last = toDay(2027, 6, 17);
+    expect([untilOn(last, true, OSLO), untilOn(last, false, OSLO)]).toEqual(['20270617', '20270617T215959Z']);
+    for (const s of ['20270617', '20270617T215959Z', '20270617T100000']) expect(lastDay(s, OSLO)).toBe(last);
+    // "All day" was switched on or off after the end had been chosen.
+    expect(until({ rule: parseRule('FREQ=WEEKLY;UNTIL=20270617') })).toBe('20270617T215959Z');
+    expect(until({ rule: parseRule('FREQ=WEEKLY;UNTIL=20270617T215959Z'), allDay: true, start: wall(2026, 12, 22), end: wall(2026, 12, 23) })).toBe('20270617');
+    expect(until({ rule: parseRule('FREQ=WEEKLY;UNTIL=20261201T215959Z') })).toBe('20261222T225959Z');
+  });
+  it('does not lose the last of a series that ended at the very minute of its last start', () => {
+    const p = make({ start: wall(2026, 12, 1, 18), end: wall(2026, 12, 1, 19), rule: parseRule('FREQ=WEEKLY;UNTIL=20261222T170000Z') });
+    const o = list(p, from, to)[0];
+    const cs = saveEdit(p, o, { ...draftOf(o), start: wall(2026, 12, 1, 20), end: wall(2026, 12, 1, 21) }, 'all', NOW);
+    expect(list(apply(cs), from, to + 60)).toHaveLength(4);
+    agree(apply(cs), cs);
+  });
+  it('finds the first day that fits a rule', () => {
+    const on = (rule: string, d: Day) => new Date(firstOn(parseRule(rule)!, d) * DAY_MS).toISOString().slice(0, 10);
+    const wed = toDay(2026, 12, 23);
+    expect(on('FREQ=WEEKLY;BYDAY=MO,FR', wed)).toBe('2026-12-25');
+    expect(on('FREQ=WEEKLY;INTERVAL=2;BYDAY=WE', wed)).toBe('2026-12-23');
+    expect(on('FREQ=MONTHLY;BYDAY=1TU', wed)).toBe('2027-01-05');
+    expect(on('FREQ=MONTHLY;BYDAY=5FR', wed)).toBe('2027-01-29');
+    expect(on('FREQ=MONTHLY;BYMONTHDAY=31', wed)).toBe('2026-12-31');
+    expect(on('FREQ=YEARLY;BYMONTH=6;BYMONTHDAY=12', wed)).toBe('2027-06-12');
+    expect(on('FREQ=DAILY;INTERVAL=3', wed)).toBe('2026-12-23');
+  });
+  it('reads quotes in the names of guests', () => {
+    const p = parseResource('cal', '/c/x.ics', "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:x\r\nDTSTART:20261224T100000Z\r\nATTENDEE;CN=\"Berg, Anna ^'Annie^'\":mailto:a@example.com\r\nSUMMARY:Tea\r\nEND:VEVENT\r\nEND:VCALENDAR");
+    expect(p.master!.people[0].name).toBe('Berg, Anna "Annie"');
   });
   it('keeps an evening series at the same clock time through summer', () => {
     const p = make({ start: wall(2027, 3, 21, 19), end: wall(2027, 3, 21, 20), rule: parseRule('FREQ=WEEKLY') });

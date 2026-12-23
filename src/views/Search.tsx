@@ -3,12 +3,13 @@ import { dow } from '../core/cal.ts';
 import { find, yearOf } from '../core/find.ts';
 import { relativeDay } from '../core/locale.ts';
 import { plainTitle } from '../core/store.ts';
-import { suggest } from '../core/suggest.ts';
+import { suggestFriends } from '../core/people.ts';
+import { often, suggestPlaces } from '../core/suggest.ts';
 import type { Occ } from '../core/types.ts';
 import { Chip } from '../ui/bits.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
-import { goTo, names, now, pop, push, store, today, view } from '../state.ts';
+import { goTo, names, now, pop, push, settings, store, today, view } from '../state.ts';
 import { colorOf } from './rows.ts';
 
 const PAGE = 30;
@@ -25,7 +26,15 @@ export function Search({ n, leaving, text = '' }: { n: number; leaving?: boolean
   }, []);
   useEffect(() => setMore({ ahead: PAGE, past: PAGE }), [q]);
   const r = useMemo(() => find(store, q, t, now.peek()), [q, v, t]);
-  const ideas = useMemo(() => suggest(store, '', now.peek(), 10).map((h) => h.title), [v]);
+  const { friends } = settings.value;
+  const ideas = useMemo<[string, string[]][]>(
+    () => [
+      ['People', [...friends.map((f) => f.name), ...suggestFriends(store, friends, t)].slice(0, 8)],
+      ['Places', suggestPlaces(store, '', 6)],
+      ['Often', often(store, now.peek(), 8).map((h) => h.title)],
+    ],
+    [v, t, friends],
+  );
   const p = r.pattern;
   const day = (o: Occ) => w.day(o.day, { weekday: 'short', day: 'numeric', month: 'short', ...(yearOf(o.day) !== yearOf(t) ? { year: 'numeric' } : {}) });
   const list = (title: string, all: Occ[], k: 'ahead' | 'past') =>
@@ -68,9 +77,13 @@ export function Search({ n, leaving, text = '' }: { n: number; leaving?: boolean
           <Icon name="x" size={18} />
         </button>
       </form>
-      {!q.trim() && (
-        <div class="wrapchips">{ideas.map((x) => <Chip key={x} onClick={() => setQ(x)}>{x}</Chip>)}</div>
-      )}
+      {!q.trim() &&
+        ideas.map(([title, list]) => list.length > 0 && (
+          <section key={title}>
+            <h3>{title}</h3>
+            <div class="wrapchips">{list.map((x) => <Chip key={x} onClick={() => setQ(x)}>{x}</Chip>)}</div>
+          </section>
+        ))}
       {p && (
         <p class="insight">
           <b>{p.title}</b>: {p.year} {p.year === 1 ? 'time' : 'times'} in the past year{p.gap ? `, about every ${p.gap === 1 ? 'day' : `${p.gap} days`}` : ''}.

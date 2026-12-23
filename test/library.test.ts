@@ -4,7 +4,7 @@ import { DAY_MS, toDay } from '../src/core/cal.ts';
 import { setHomeZone } from '../src/core/event.ts';
 import { find } from '../src/core/find.ts';
 import { Store } from '../src/core/store.ts';
-import { habitFor, suggest, suggestPlaces } from '../src/core/suggest.ts';
+import { habitFor, offers, often, suggest, suggestPlaces, usualHour } from '../src/core/suggest.ts';
 import { wallToUtc, zoneFor } from '../src/core/tz.ts';
 import { DEMO_CALENDARS, demoResources } from '../src/data/demo.ts';
 
@@ -57,6 +57,18 @@ describe('suggestions from habit', () => {
     expect(suggest(s, 'climbing', now).some((x) => x.title === 'Climbing')).toBe(false); // nothing left to complete
     expect(habitFor(s, 'climbing')?.place).toBe('Rockworks');
     expect(suggestPlaces(s, 'rock')).toEqual(['Rockworks']);
+  });
+  it('offers, before anything is typed, only what does not come round by itself', () => {
+    const s = fresh();
+    const list = offers(s, today, now, 20);
+    expect(list.length).toBeGreaterThan(3);
+    for (const h of list) expect(s.range(today, today + 90).some((o) => o.repeats && o.ev.title === h.title)).toBe(false);
+    expect(often(s, now, 8).some((h) => h.title === 'Climbing')).toBe(true);
+    expect(suggest(s, '', now)).toEqual([]);
+  });
+  it('knows the hour of meals in several languages', () => {
+    expect(['Breakfast with Ida', 'Lunsj', 'Petit-déjeuner', 'Déjeuner', 'Fika med Eva', 'Abendessen', 'Dîner', 'Biography'].map((x) => usualHour(x))).toEqual([480, 720, 480, 720, 900, 1080, 1140, null]);
+    expect([usualHour('Frokost', 'nb-NO'), usualHour('Frokost', 'da-DK')]).toEqual([480, 720]);
   });
 });
 

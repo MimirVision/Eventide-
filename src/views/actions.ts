@@ -1,9 +1,14 @@
 /** Menus and sharing for events, used from every view. */
 import { signal } from '@preact/signals';
+import { yearOf } from '../core/find.ts';
+import { span } from '../core/locale.ts';
+import { describeRule } from '../core/nlp.ts';
+import type { RRule } from '../core/rrule.ts';
 import { plainTitle, todoState } from '../core/store.ts';
+import { zoneFor } from '../core/tz.ts';
 import type { Occ } from '../core/types.ts';
-import { canEdit, deleteOcc, duplicateOcc, menu, names, push, say, tickTodo } from '../state.ts';
-import { draftOf } from '../core/event.ts';
+import { canEdit, deleteOcc, duplicateOcc, menu, names, push, say, tickTodo, today, zone } from '../state.ts';
+import { draftOf, lastDay } from '../core/event.ts';
 import type { Point } from '../ui/press.ts';
 
 /** The event being dragged, following the finger. */
@@ -14,6 +19,21 @@ export function whenText(o: Occ): string {
   if (o.allDay) return o.endDay > o.day ? `${n.day(o.day, { weekday: 'short', day: 'numeric', month: 'short' })} – ${n.day(o.endDay, { weekday: 'short', day: 'numeric', month: 'short' })}` : n.full(o.day);
   if (o.endDay > o.day) return `${n.day(o.day, { weekday: 'short', day: 'numeric', month: 'short' })} ${n.time(o.startMin)} – ${n.day(o.endDay, { weekday: 'short', day: 'numeric', month: 'short' })} ${n.time(o.endMin)}`;
   return `${n.full(o.day)}, ${n.range(o.startMin, o.endMin)}`;
+}
+
+/** "15 min before". For something that lasts all day that would count from midnight, so there it is the morning that is named. */
+export function alarmText(min: number, allDay = false): string {
+  if (!allDay) return min === 0 ? 'At the start' : min < 0 ? `${span(-min)} before` : `${span(min)} after`;
+  const d = Math.ceil(-min / 1440);
+  const at = names.value.time(((min % 1440) + 1440) % 1440);
+  return d < 1 ? `That day, ${at}` : d === 1 ? `The day before, ${at}` : d % 7 ? `${d} days before, ${at}` : `${d === 7 ? 'A week' : `${d / 7} weeks`} before, ${at}`;
+}
+
+/** "Every Tuesday, until 17 June". */
+export function ruleText(r: RRule, tz?: string): string {
+  const n = names.value;
+  const last = r.until ? lastDay(r.until, zoneFor(tz) ?? zone.value) : null;
+  return describeRule(r, (i, w) => n.wd(i, w), last === null ? '' : n.dayMonth(last, 'long', yearOf(last) !== yearOf(today.value)));
 }
 
 export async function shareText(text: string, done = 'Copied'): Promise<void> {

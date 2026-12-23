@@ -1,5 +1,5 @@
 /** Learns from the calendar itself: what usually happens, when, where and for how long. */
-import { DAY_MS, type Day } from './cal.ts';
+import { DAY_MS, dow, type Day } from './cal.ts';
 import { plainTitle, todoState, type Store } from './store.ts';
 import type { CalEvent } from './types.ts';
 import { utcToWall, wallMinutes } from './tz.ts';
@@ -13,6 +13,10 @@ export interface Habit {
   todo: boolean;
   count: number;
   last: number;
+  /** How often it was written down by hand, by weekday. Zero for what repeats by itself. */
+  hand: number[];
+  /** Until when a series brings it round without help. */
+  runs: number;
 }
 
 let cache: { store: Store; version: number; list: Habit[]; places: string[] } | null = null;
@@ -22,7 +26,7 @@ function learn(store: Store): { list: Habit[]; places: string[] } {
   if (cache?.store === store && cache.version === v) return cache;
   const by = new Map<string, Habit & { starts: Map<number, number>; at: Map<string, number> }>();
   const places = new Map<string, number>();
-  for (const { ev } of store.events()) {
+  for (const { ev, p } of store.events()) {
     const cal = store.calendar(ev.calId);
     if (!cal || cal.readOnly || cal.source === 'birthdays') continue;
     const place = ev.place.split('\n')[0].trim();
@@ -31,12 +35,14 @@ function learn(store: Store): { list: Habit[]; places: string[] } {
     const title = plainTitle(ev.title);
     const key = title.toLowerCase();
     let h = by.get(key);
-    if (!h) by.set(key, (h = { title, calId: ev.calId, place: '', start: null, length: 60, todo: false, count: 0, last: 0, starts: new Map(), at: new Map() }));
+    if (!h) by.set(key, (h = { title, calId: ev.calId, place: '', start: null, length: 60, todo: false, count: 0, last: 0, hand: [0, 0, 0, 0, 0, 0, 0], runs: 0, starts: new Map(), at: new Map() }));
     h.count += w;
+    if (!p.master?.rule) h.hand[dow(Math.floor((ev.allDay ? ev.startUtc : utcToWall(store.zone, ev.startUtc)) / DAY_MS))]++;
     if (place) h.at.set(place, (h.at.get(place) ?? 0) + 1);
     const min = ev.allDay ? -1 : wallMinutes(utcToWall(store.zone, ev.startUtc));
     h.starts.set(min, (h.starts.get(min) ?? 0) + w);
     const last = lastOf(ev);
+    if (ev.rule) h.runs = Math.max(h.runs, last);
     if (last >= h.last) {
       h.last = last;
       h.calId = ev.calId;
@@ -47,7 +53,7 @@ function learn(store: Store): { list: Habit[]; places: string[] } {
   const top = <K>(m: Map<K, number>): K | undefined => [...m].sort((a, b) => b[1] - a[1])[0]?.[0];
   const list = [...by.values()].map((h) => {
     const s = top(h.starts) ?? -1;
-    return { title: h.title, calId: h.calId, place: top(h.at) ?? '', start: s < 0 ? null : s, length: h.length, todo: h.todo, count: h.count, last: h.last };
+    return { title: h.title, calId: h.calId, place: top(h.at) ?? '', start: s < 0 ? null : s, length: h.length, todo: h.todo, count: h.count, last: h.last, hand: h.hand, runs: h.runs };
   });
   cache = { store, version: v, list, places: [...places].sort((a, b) => b[1] - a[1]).map(([p]) => p) };
   return cache;
@@ -74,13 +80,26 @@ function lastOf(e: CalEvent): number {
 
 const fold = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
 
-/** Past events whose words begin with what has been typed. */
+/** How much something is part of life at the moment. */
+const weigh = (h: Habit, now: number, count = h.count) => Math.log2(1 + count) - (h.last === Infinity ? 0 : Math.abs(now - h.last) / DAY_MS / 90);
+
+/** What comes up most, repeating or not. */
+export const often = (store: Store, now: number, n: number): Habit[] =>
+  learn(store).list.filter((h) => h.count > 1 && !h.todo).sort((a, b) => weigh(b, now) - weigh(a, now)).slice(0, n);
+
+/** With nothing typed yet: what is now and then added by hand, best of all on this weekday. */
+export function offers(store: Store, day: Day, now: number, n: number): Habit[] {
+  const sum = (h: Habit) => h.hand.reduce((a, x) => a + x, 0);
+  const score = (h: Habit) => weigh(h, now, sum(h)) + (2 * h.hand[dow(day)]) / sum(h);
+  return learn(store).list.filter((h) => sum(h) > 1 && h.runs < now && !h.todo && now - h.last < 400 * DAY_MS).sort((a, b) => score(b) - score(a)).slice(0, n);
+}
+
+/** Events whose words begin with what has been typed. */
 export function suggest(store: Store, q: string, now: number, n = 4): Habit[] {
-  const { list } = learn(store);
   const want = fold(q.trim());
-  const score = (h: Habit) => Math.log2(1 + h.count) - (h.last === Infinity ? 0 : Math.abs(now - h.last) / DAY_MS / 90);
-  if (!want) return [...list].filter((h) => h.count > 1 && !h.todo).sort((a, b) => score(b) - score(a)).slice(0, n);
-  return list
+  const score = (h: Habit) => weigh(h, now);
+  if (!want) return [];
+  return learn(store).list
     .map((h) => {
       const t = fold(h.title);
       const at = t.startsWith(want) ? 6 : t.split(/[^\p{L}\p{N}]+/u).some((w) => w.startsWith(want)) ? 3 : 0;
@@ -102,16 +121,25 @@ export function suggestPlaces(store: Store, q: string, n = 5): string[] {
   return learn(store).places.filter((p) => fold(p) !== want && (!want || fold(p).includes(want))).slice(0, n);
 }
 
+const HOURS: [number, RegExp][] = [
+  [8, /breakfast|frokost|frukost|frühstück|ontbijt|petit[ -]déjeuner|desayuno|colazione/],
+  [11, /brunch/],
+  [12, /lunch|lunsj|mittagessen|déjeuner/],
+  [13, /pranzo/],
+  [14, /almuerzo/],
+  [15, /coffee|kaffe|kaffee|koffie|fika/],
+  [18, /dinner|supper|middag|abendessen|avondeten|etentje/],
+  [19, /drinks|party|film|movie|cinema|kino|bio|concert|konsert|konzert|dîner/],
+  [20, /cena|concierto|concerto/],
+].map(([h, r]) => [h as number, new RegExp(`(?<!\\p{L})(?:${(r as RegExp).source})(?!\\p{L})`, 'u')]);
+
 /** When a meal is named without a time, the usual hour. */
-export function usualHour(title: string): number | null {
+export function usualHour(title: string, tag = 'en'): number | null {
   const t = title.toLowerCase();
-  if (/\b(breakfast|frokost|frukost|frühstück)\b/.test(t)) return 8 * 60;
-  if (/\bbrunch\b/.test(t)) return 11 * 60;
-  if (/\b(lunch|lunsj|mittagessen)\b/.test(t)) return 12 * 60;
-  if (/\b(dinner|supper|middag|abendessen)\b/.test(t)) return 18 * 60;
-  if (/\b(coffee|kaffe|kaffee)\b/.test(t)) return 15 * 60;
-  if (/\b(drinks|party|film|movie|kino|concert|konsert)\b/.test(t)) return 19 * 60;
-  return null;
+  // Danish "frokost" is lunch.
+  if (tag.startsWith('da') && /(?<!\p{L})frokost(?!\p{L})/u.test(t)) return 12 * 60;
+  const hit = HOURS.find(([, r]) => r.test(t));
+  return hit ? hit[0] * 60 : null;
 }
 
 export type { Day };

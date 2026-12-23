@@ -206,6 +206,17 @@ export function expandRule(r: RRule, start: Day, from: Day, to: Day, accept: (d:
   return out;
 }
 
+/**
+ * The first day from `day` on that fits the rule. A series always shows the day it starts on, here as in Apple's
+ * calendar, so "Mondays" had better not start on a Thursday.
+ */
+export function firstOn(r: RRule, day: Day): Day {
+  const fixed = r.byday.length > 0 || r.bymonthday.length > 0;
+  if (!fixed || !(r.freq in SPAN) || r.byweekno.length || r.byyearday.length) return day;
+  const free = { ...r, interval: 1, count: undefined, until: undefined };
+  return expandRule(free, day - 1, day, day + (r.freq === 'YEARLY' ? 1500 : 400))[0] ?? day;
+}
+
 /** Number of occurrences strictly before `day`, needed when a counted series is split. */
 export function countBefore(r: RRule, start: Day, day: Day): number {
   return expandRule({ ...r }, start, start, day - 1).length;

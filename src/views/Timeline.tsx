@@ -2,7 +2,7 @@
 import { signal } from '@preact/signals';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { moonEvent, moonPhase } from '../core/astro.ts';
-import { briefing } from '../core/briefing.ts';
+import { briefing, endWords } from '../core/briefing.ts';
 import { DAY_MS, dow, fromDay, toDay, weekNumber, type Day } from '../core/cal.ts';
 import { toHex } from '../core/color.ts';
 import { span } from '../core/locale.ts';
@@ -398,7 +398,9 @@ function Band({ d, top, h, width, next }: { d: Day; top: number; h: number; widt
   const ribbons = rows.filter((r) => r.kind === 'allday' && r.part);
   const tone = isToday ? 'var(--today)' : `var(--d${w})`;
   const ink = isToday ? 'var(--today-ink)' : `var(--i${w})`;
-  const label = `${isToday ? 'Today, ' : ''}${n.full(d)}, ${rows.length ? `${rows.length} ${rows.length === 1 ? 'item' : 'items'}` : 'nothing planned'}`;
+  const holiday = rows[0]?.kind === 'holiday' ? rows[0].text : '';
+  const items = rows.length - (holiday ? 1 : 0);
+  const label = [isToday && 'Today', n.full(d), holiday, items ? `${items} ${items === 1 ? 'item' : 'items'}` : 'nothing planned'].filter(Boolean).join(', ');
 
   return (
     <section ref={el} class={`band${isToday ? ' today' : ''}${drop ? ' drop' : ''}${d < t ? ' gone' : ''}`} data-day={d} style={`top:${top}px;height:${h}px;--bg:${tone};--ink:${ink}`}>
@@ -467,7 +469,7 @@ function Line({ r, d, next }: { r: Row; d: Day; next: Occ | null }) {
   const past = d === today.value && isPast(r);
   let more = '';
   if (detail && o) {
-    more = live ? `until ${n.time(o.endMin)}` : `in ${span(Math.max(1, Math.round((o.start - now.value) / 60_000)))}`;
+    more = live ? `until ${endWords(o, d, n)}` : `in ${span(Math.max(1, Math.round((o.start - now.value) / 60_000)))}`;
     if (o.ev.place) more += ` · ${o.ev.place.split(/[\n,]/)[0]}`;
   }
   return (

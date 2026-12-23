@@ -23,6 +23,13 @@ export interface BriefInput {
 
 const timed = (list: Occ[]) => list.filter((o) => !o.allDay && !o.ev.free);
 
+/** When something ends, said on `day`: "15:00", or "Friday" when that is days away. A night out until 02:00 is still tonight. */
+export function endWords(o: Occ, day: Day, names: Names): string {
+  const n = o.endDay - day;
+  if (n <= 0 || (n === 1 && o.endMin <= 6 * 60)) return names.time(o.endMin);
+  return n < 7 ? names.weekday(o.endDay) : names.dayMonth(o.endDay);
+}
+
 export function briefing(b: BriefInput): string {
   const { day, today, now, store, names } = b;
   const list = store.day(day);
@@ -34,28 +41,32 @@ export function briefing(b: BriefInput): string {
     const current = left.find((o) => o.start <= now);
     const next = left.find((o) => o.start > now);
     if (current) {
-      out.push(`${plainTitle(current.ev.title)} until ${names.time(current.endMin)}.`);
+      out.push(`${plainTitle(current.ev.title)} until ${endWords(current, day, names)}.`);
       if (next) out.push(`Then ${lower(plainTitle(next.ev.title))} at ${names.time(next.startMin)}.`);
       else out.push('Nothing after that.');
     } else if (next) {
-      const mins = Math.round((next.start - now) / 60_000);
+      const mins = Math.max(1, Math.round((next.start - now) / 60_000));
       const lead = left.length === 1 ? (events.length > 1 ? 'One more today.' : 'One thing today.') : `${count(left.length)}${events.length > left.length ? ' more' : ' things'} today.`;
       out.push(lead);
       const leave = next.ev.travel && mins > next.ev.travel ? ` Leave by ${names.time(next.startMin - next.ev.travel)}.` : '';
       out.push(mins <= 90 ? `${plainTitle(next.ev.title)} is next, in ${span(mins)}.${leave}` : `${plainTitle(next.ev.title)} at ${names.time(next.startMin)}${leave ? `.${leave}` : ' is next.'}`);
     } else {
       out.push(events.length ? 'That’s everything for today.' : 'Nothing planned today.');
-      const tomorrow = timed(store.day(day + 1))[0];
-      if (tomorrow) out.push(`Tomorrow starts at ${names.time(tomorrow.day < day + 1 ? 0 : tomorrow.startMin)} with ${lower(plainTitle(tomorrow.ev.title))}.`);
+      const tomorrow = timed(store.day(day + 1)).find((o) => o.day > day);
+      if (tomorrow) out.push(`Tomorrow starts at ${names.time(tomorrow.startMin)} with ${lower(plainTitle(tomorrow.ev.title))}.`);
     }
   } else if (day > today) {
     if (!events.length) out.push(list.some((o) => o.allDay && !o.ev.free && !todoState(o.ev.title)) ? 'No set times.' : 'Nothing planned yet.');
     else {
-      const first = events[0];
       const last = events.reduce((a, o) => (o.end > a.end ? o : a));
-      out.push(events.length === 1 ? `One thing, at ${names.time(first.startMin)}.` : `${count(events.length)} things, first at ${names.time(first.day < day ? 0 : first.startMin)}.`);
+      // What is still going on from the day before has no start here.
+      const over = events.filter((o) => o.day < day).reduce<Occ | null>((a, o) => (!a || o.end > a.end ? o : a), null);
+      const begin = events.filter((o) => o.day >= day);
+      if (over) out.push(`${plainTitle(over.ev.title)} until ${endWords(over, day, names)}.`);
+      if (begin.length === 1) out.push(`One ${over ? 'more' : 'thing'}, at ${names.time(begin[0].startMin)}.`);
+      else if (begin.length) out.push(`${count(begin.length)} ${over ? 'more' : 'things'}, first at ${names.time(begin[0].startMin)}.`);
       if (last.endDay === day && last.endMin < 17 * 60) out.push(`Free from ${names.time(last.endMin)}.`);
-      else if (first.day === day && first.startMin >= 12 * 60) out.push('The morning is free.');
+      else if (!over && begin[0].startMin >= 12 * 60) out.push('The morning is free.');
     }
   } else out.push(events.length ? `${count(events.length)} ${events.length === 1 ? 'thing' : 'things'} that day.` : 'A quiet day.');
 

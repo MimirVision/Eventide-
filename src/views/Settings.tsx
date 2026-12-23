@@ -10,7 +10,7 @@ import { mouse } from '../ui/motion.ts';
 import { saveFile } from '../ui/save.ts';
 import { Sheet } from '../ui/Sheet.tsx';
 import { defaultCalendar, fahrenheit, locale, names, place, pop, popAll, PREVIEW, push, say, set, settings, writable, zone, type ModuleId, type Settings as S } from '../state.ts';
-import { alarmText } from './EventSheet.tsx';
+import { alarmText } from './actions.ts';
 
 const zones = (): string[] => {
   try {

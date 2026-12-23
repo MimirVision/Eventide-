@@ -44,6 +44,7 @@ describe('weather', () => {
     }, 59.9, 10.7);
     expect(f.days[0]).toMatchObject({ day, sky: 'snow', hi: 2, lo: -3 });
     expect(f.hours[0]).toMatchObject({ t: t0 * 1000, sky: 'cloud', temp: 1.2 });
+    expect(f.hours).toHaveLength(1); // the second hour has no temperature, and that is not the same as 0°
   });
   it('makes seasonal sample weather', () => {
     const oslo = placeForZone('Europe/Oslo');

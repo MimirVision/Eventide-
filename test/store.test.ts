@@ -4,6 +4,7 @@ import { DAY_MS, toDay } from '../src/core/cal.ts';
 import { createIcs, draftOf, saveEdit, setHomeZone } from '../src/core/event.ts';
 import { Names } from '../src/core/locale.ts';
 import { contacts, suggestFriends } from '../src/core/people.ts';
+import { parseRule } from '../src/core/rrule.ts';
 import { Store } from '../src/core/store.ts';
 import { wallToUtc, zoneFor } from '../src/core/tz.ts';
 import { DEMO_CALENDARS, DEMO_FRIENDS, demoResources } from '../src/data/demo.ts';
@@ -65,6 +66,28 @@ describe('words about the day', () => {
     expect(say(today, 22)).toBe('That’s everything for today. Tomorrow starts at 08:30 with Dentist.');
     expect(say(today + 1, 9)).toMatch(/^(Three|Four) things, first at 08:30\./);
   });
+  it('knows what is left over from the day before', () => {
+    const s = new Store();
+    s.zone = zone;
+    s.reset(DEMO_CALENDARS, []);
+    const base = { ...draftOf(fresh().day(today)[0]), calId: 'home', rule: null, alarms: [], travel: 0 };
+    const at = (d: number, h: number) => d * DAY_MS + h * 3_600_000;
+    const add = (title: string, a: number, b: number) => s.apply([{ calId: 'home', href: `/home/${title}.ics`, ics: createIcs({ ...base, title, start: a, end: b }).ics }]);
+    const say2 = (d: number, h: number, m = 0) => briefing({ day: d, today, now: utc(today, h, m), store: s, zone, names, wx: null, place: { name: 'Oslo', lat: 59.9, lon: 10.7 } });
+    add('Night shift', at(today + 1, 22), at(today + 2, 6));
+    expect(say2(today, 12)).toContain('Tomorrow starts at 22:00 with Night shift.');
+    expect(say2(today + 2, 12)).toBe('Night shift until 06:00. Free from 06:00.');
+    add('Breakfast', at(today + 2, 9), at(today + 2, 10));
+    expect(say2(today + 2, 12)).toBe('Night shift until 06:00. One more, at 09:00. Free from 10:00.');
+    add('Fair', at(today, 10), at(today + 3, 15));
+    expect(say2(today, 12)).toBe('Fair until Friday. Nothing after that.');
+    add('Call', at(today, 14), at(today, 15));
+    expect(say2(today, 13, 59)).toContain('Then Call at 14:00.');
+    expect(say2(today - 1, 12)).toBe('A quiet day.');
+  });
+  it('never says "in 0 min"', () => {
+    expect(briefing({ day: today, today, now: utc(today, 12, 15) - 20_000, store: fresh(), zone, names, wx: null, place: { name: 'Oslo', lat: 59.9, lon: 10.7 } })).toContain('is next, in 1 min.');
+  });
   it('finds free time between events', () => {
     const s = fresh();
     expect(gaps(s, today, 8 * 60, 22 * 60)).toEqual([[480, 555], [570, 735], [870, 1115]]);
@@ -80,5 +103,21 @@ describe('people', () => {
     expect(maya.last).not.toBeNull();
     expect(c[0].drift).toBeGreaterThanOrEqual(c[c.length - 1].drift);
     expect(suggestFriends(s, [], today)).toContain('Jonas');
+  });
+  it('finds names in other languages, and does not take a birthday for a visit', () => {
+    const s = new Store();
+    s.zone = zone;
+    s.reset(DEMO_CALENDARS, []);
+    const base = { ...draftOf(fresh().day(today)[0]), calId: 'home', alarms: [], travel: 0 };
+    const add = (title: string, d: number, rule = '') => s.apply([{ calId: 'home', href: `/home/${title}${d}.ics`, ics: createIcs({ ...base, title, start: d * DAY_MS + 12 * 3_600_000, end: d * DAY_MS + 13 * 3_600_000, rule: rule ? parseRule(rule) : null }).ics }]);
+    for (const d of [today - 3, today - 9]) {
+      add('Lunsj med Tor og Ida', d);
+      add('Abendessen mit Jürgen', d);
+      add('Dîner chez Zoé', d);
+      add('Tur med hunden', d);
+    }
+    add('Bursdag Tor', today - 1);
+    expect(suggestFriends(s, [], today).sort()).toEqual(['Ida', 'Jürgen', 'Tor', 'Zoé']);
+    expect(contacts(s, [{ name: 'Tor', every: 14 }], today, utc(today, 11))[0].last!.day).toBe(today - 3);
   });
 });

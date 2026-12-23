@@ -83,24 +83,26 @@ export function readForecast(j: OpenMeteo, lat: number, lon: number): Forecast {
   const h = j.hourly;
   const d = j.daily;
   const n = (a: (number | null)[] | undefined, i: number) => a?.[i] ?? 0;
+  // Far ahead, or while a model is being updated, parts can be missing. No forecast beats 0°.
+  const known = (t: number | null, i: number, ...all: ((number | null)[] | undefined)[]) => t !== null && all.every((a) => typeof a?.[i] === 'number');
   return {
     lat,
     lon,
     fetched: Date.now(),
     sample: false,
-    hours: h.time.map((t, i) => ({
-      t: (t ?? 0) * 1000,
+    hours: h.time.map((t, i) => known(t, i, h.temperature_2m, h.weather_code) && ({
+      t: t! * 1000,
       temp: n(h.temperature_2m, i),
-      feels: n(h.apparent_temperature, i),
+      feels: h.apparent_temperature?.[i] ?? n(h.temperature_2m, i),
       rain: n(h.precipitation, i),
       prob: n(h.precipitation_probability, i),
       sky: skyFromCode(n(h.weather_code, i)),
       wind: n(h.wind_speed_10m, i),
       humidity: n(h.relative_humidity_2m, i),
       cloud: n(h.cloud_cover, i),
-    })),
-    days: d.time.map((t, i) => ({
-      day: Math.floor(((t ?? 0) + j.utc_offset_seconds) / 86_400),
+    })).filter((x) => !!x),
+    days: d.time.map((t, i) => known(t, i, d.temperature_2m_max, d.temperature_2m_min, d.weather_code) && ({
+      day: Math.floor((t! + j.utc_offset_seconds) / 86_400),
       sky: skyFromCode(n(d.weather_code, i)),
       hi: n(d.temperature_2m_max, i),
       lo: n(d.temperature_2m_min, i),
@@ -108,7 +110,7 @@ export function readForecast(j: OpenMeteo, lat: number, lon: number): Forecast {
       prob: n(d.precipitation_probability_max, i),
       wind: n(d.wind_speed_10m_max, i),
       uv: n(d.uv_index_max, i),
-    })),
+    })).filter((x) => !!x),
   };
 }
 

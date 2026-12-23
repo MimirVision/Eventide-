@@ -142,6 +142,8 @@ function readAlarms(c: Comp): Alarm[] {
 
 function readPeople(c: Comp): Person[] {
   const mail = (v: string) => v.replace(/^mailto:/i, '').trim();
+  // Quotes in a name are written ^' (RFC 6868).
+  const name = (p: Prop) => (p.params.CN?.[0] ?? '').replace(/\^(['n^])/g, (_, x) => (x === 'n' ? ' ' : x === "'" ? '"' : x)).trim();
   const org = prop(c, 'ORGANIZER');
   const orgMail = org ? mail(org.value).toLowerCase() : '';
   const out: Person[] = c.props
@@ -150,13 +152,13 @@ function readPeople(c: Comp): Person[] {
       const email = p.params.EMAIL?.[0] ?? mail(p.value);
       const st = (p.params.PARTSTAT?.[0] ?? '').toUpperCase();
       return {
-        name: p.params.CN?.[0] || email.split('@')[0],
+        name: name(p) || email.split('@')[0],
         email,
         status: st === 'ACCEPTED' ? 'accepted' : st === 'DECLINED' ? 'declined' : st === 'TENTATIVE' ? 'tentative' : 'waiting',
         organizer: email.toLowerCase() === orgMail,
       } as Person;
     });
-  if (org && !out.some((p) => p.organizer) && out.length) out.unshift({ name: org.params.CN?.[0] || orgMail.split('@')[0], email: orgMail, status: 'accepted', organizer: true });
+  if (org && !out.some((p) => p.organizer) && out.length) out.unshift({ name: name(org) || orgMail.split('@')[0], email: orgMail, status: 'accepted', organizer: true });
   return out;
 }
 
@@ -194,6 +196,14 @@ export function occurrences(p: Parsed, from: Day, to: Day, zone: Zone): Occ[] {
   }
   return out;
 }
+
+/** The day a rule that ends on a date says it ends. */
+export function lastDay(until: string, zone: Zone): Day | null {
+  const w = readWhen({ name: 'UNTIL', params: {}, value: until });
+  return w && wallDay(w.tz === 'UTC' ? utcToWall(zone, w.ms) : w.ms);
+}
+/** A last day the way the standard wants it: as a date for all-day events, otherwise as the last second of that day in UTC. */
+export const untilOn = (last: Day, allDay: boolean, zone: Zone): string => (allDay ? stamp(last * DAY_MS, true) : utcStamp(wallToUtc(zone, (last + 1) * DAY_MS - 1000)));
 
 function untilMs(raw: string, m: CalEvent, zone: Zone): number {
   const w = readWhen({ name: 'UNTIL', params: {}, value: raw });
@@ -258,7 +268,7 @@ function applyDraft(c: Comp, d: Draft, now: number): void {
       setProp(c, 'X-APPLE-STRUCTURED-LOCATION', `geo:${d.geo[0].toFixed(6)},${d.geo[1].toFixed(6)}`, {
         VALUE: ['URI'],
         'X-APPLE-RADIUS': ['100'],
-        'X-TITLE': [d.place.trim().replace(/["\n]/g, ' ')],
+        'X-TITLE': [d.place.trim().replace(/["\r\n]+/g, ' ')],
       });
   }
   if (d.notes !== text(c, 'DESCRIPTION')) setProp(c, 'DESCRIPTION', d.notes.trim() ? escapeText(d.notes) : null);
@@ -333,8 +343,13 @@ function ensureZones(root: Comp): void {
   }
 }
 
-function ruleFor(d: Draft): string | null {
-  return d.rule ? formatRule(d.rule) : null;
+/** The rule as it has to be written for this draft: the end in the same form as the start, and never before it. */
+function ruleFor(d: Draft, rule = d.rule): string | null {
+  if (!rule?.until) return rule && formatRule(rule);
+  const zone = zoneFor(d.tz) ?? homeZone;
+  const last = lastDay(rule.until, zone);
+  const on = wallDay(d.start);
+  return formatRule(last === null || (last >= on && /T/.test(rule.until) === !d.allDay) ? rule : { ...rule, until: untilOn(Math.max(last, on), d.allDay, zone) });
 }
 
 export function createIcs(d: Draft, now = Date.now(), uid = newUid()): { uid: string; ics: string } {
@@ -445,7 +460,7 @@ export function saveEdit(p: Parsed, o: Occ, d: Draft, scope: Scope, now = Date.n
       rule.count = Math.max(1, m.rule.count - countBefore(m.rule, wallDay(m.start.ms), wallDay(wall)));
     }
     if (rule) rule = followStart(rule, m, o, d);
-    setProp(next, 'RRULE', rule ? formatRule(rule) : null);
+    setProp(next, 'RRULE', ruleFor(d, rule));
     const nr: Comp = { name: 'VCALENDAR', props: root.props.map((x) => ({ ...x })), comps: [next] };
     changes = [
       { calId, href, ics: finish(root) },
@@ -462,7 +477,12 @@ export function saveEdit(p: Parsed, o: Occ, d: Draft, scope: Scope, now = Date.n
     const start = typeChanged ? Math.floor((m.allDay ? m.start.ms : utcToWall(zone, m.startUtc)) / DAY_MS) * DAY_MS + delta + (d.start % DAY_MS) : baseWall + delta;
     applyDraft(c, { ...d, start, end: start + (d.end - d.start) }, now);
     const rule = d.rule ? followStart({ ...d.rule }, m, o, d) : null;
-    setProp(c, 'RRULE', rule ? formatRule(rule) : null);
+    if (rule?.until && rule.until === m.rule.until && delta > 0 && !d.allDay && !m.allDay) {
+      // Some calendars end a series at the very minute of its last start. That one is not to be lost when all move later.
+      const end = utcToWall(zone, untilMs(rule.until, m, zone));
+      if ((end - m.start.ms) % DAY_MS === 0) rule.until = utcStamp(wallToUtc(zoneFor(d.tz) ?? zone, end + delta));
+    }
+    setProp(c, 'RRULE', ruleFor(d, rule));
     if (typeChanged || !rule) {
       c.props = c.props.filter((x) => x.name !== 'EXDATE' && x.name !== 'RDATE');
       root.comps = root.comps.filter((x) => x.name !== 'VEVENT' || x === c);

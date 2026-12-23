@@ -10,7 +10,7 @@ import { smooth } from '../core/waves.ts';
 import { sunTimes } from '../core/astro.ts';
 import { Icon, WxIcon } from '../ui/Icon.tsx';
 import { addDraft, blankDraft, fahrenheit, forecast, names, nowMin, openDay, place, push, store, tickTodo, today, writable, zone } from '../state.ts';
-import { ageOf, carried, colorOf, rowsFor } from './rows.ts';
+import { ageOf, carried, colorOf, rowsFor, whose } from './rows.ts';
 
 export function Todos({ d }: { d: Day }) {
   const [text, setText] = useState('');
@@ -143,7 +143,7 @@ export function Birthdays({ d }: { d: Day }) {
           <li key={o.id}>
             <button data-occ={o.id} onClick={() => push({ kind: 'event', occ: o })}>
               <Icon name="cake-fill" size={20} />
-              <b>{plainTitle(o.ev.title).replace(/[’']s birthday$/i, '')}</b>
+              <b>{whose(plainTitle(o.ev.title))}</b>
               <span>{age ? `${i ? 'turns' : 'is'} ${age}` : ''} {i === 0 ? 'today' : i === 1 ? 'the day after' : n.day(o.day, { weekday: 'short', day: 'numeric', month: 'short' })}</span>
             </button>
           </li>

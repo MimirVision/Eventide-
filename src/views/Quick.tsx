@@ -1,51 +1,64 @@
 /** Write it the way you would say it. The panel takes the colour of the day you mean. */
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { DAY_MS, isoDate, parseIsoDate, type Day } from '../core/cal.ts';
+import { untilOn } from '../core/event.ts';
 import { relativeDay, span } from '../core/locale.ts';
-import { describeRule, parseQuick, type Parse } from '../core/nlp.ts';
+import { parseQuick, type Parse } from '../core/nlp.ts';
+import { firstOn } from '../core/rrule.ts';
 import { asTodo, plainTitle } from '../core/store.ts';
-import { habitFor, suggest, usualHour, type Habit } from '../core/suggest.ts';
+import { habitFor, offers, suggest, usualHour, type Habit } from '../core/suggest.ts';
 import type { Draft } from '../core/types.ts';
 import { Crest } from '../ui/Crest.tsx';
-import { Icon } from '../ui/Icon.tsx';
+import { Icon, type IconName } from '../ui/Icon.tsx';
 import { draft } from '../ui/hot.ts';
 import { EASE, run, wide } from '../ui/motion.ts';
 import { surface } from '../ui/tone.ts';
-import { addDraft, blankDraft, defaultCalendar, gone, locale, names, now, nowMin, pop, push, store, today, writable } from '../state.ts';
-import { alarmText, toneOf } from './EventSheet.tsx';
+import { addDraft, blankDraft, defaultCalendar, gone, holidayCountry, locale, names, now, nowMin, pop, push, store, today, writable, zone } from '../state.ts';
+import { alarmText, ruleText } from './actions.ts';
+import { toneOf } from './EventSheet.tsx';
 
+/** What has been set, or taken away, by hand. It wins over the text. */
 interface Manual {
   day?: Day;
   start?: number | null;
   calId?: string;
-  alert?: number | null;
+  alert?: null;
+  rule?: null;
+  place?: '';
 }
 
 export function toDraft(p: Parse, base: { day?: Day; from?: number; to?: number }, m: Manual, todo: boolean, habit?: Habit): { d: Draft; guess: boolean } {
-  const day = m.day ?? p.day ?? base.day ?? today.value;
+  const rule = m.rule === undefined ? p.rule : null;
+  let day = m.day ?? p.day ?? base.day ?? today.value;
+  if (rule) day = firstOn(rule, day);
+  // "3–5 January" moved to another start is still three days.
+  const lastDay = p.endDay !== null ? p.endDay + day - (p.day ?? day) : day + p.more;
   let guess = false;
-  let start = m.start !== undefined ? m.start : (p.start ?? base.from ?? null);
-  if (start === null && m.start === undefined && !todo && p.endDay === null) {
-    start = habit?.start ?? usualHour(p.title);
+  let start = m.start !== undefined ? m.start : p.whole ? null : (p.start ?? base.from ?? null);
+  if (start === null && m.start === undefined && !todo && !p.whole && lastDay === day) {
+    start = habit?.start ?? usualHour(p.title, locale.value.tag);
     guess = start !== null;
   }
-  const isTodo = todo || p.todo;
-  const allDay = isTodo || start === null;
+  const allDay = todo || start === null;
   const len = p.length ?? (p.end !== null && p.start !== null ? p.end - p.start : null) ?? (base.to && base.from !== undefined && p.start === null && m.start === undefined ? base.to - base.from : null) ?? habit?.length;
   const d = blankDraft(day, start ?? 540, (start ?? 540) + (len ?? (blankDraft(day, 0).end - day * DAY_MS) / 60_000));
-  d.title = isTodo ? asTodo(p.title, false) : p.title;
+  d.title = todo ? asTodo(p.title, false) : p.title;
   const named = p.calendar && writable.value.find((c) => c.name === p.calendar)?.id;
   d.calId = m.calId ?? named ?? (habit && writable.value.some((c) => c.id === habit.calId) ? habit.calId : (defaultCalendar.value?.id ?? ''));
-  d.place = p.place || habit?.place || '';
-  d.rule = p.rule;
+  d.place = m.place ?? (p.place || habit?.place || '');
   if (allDay) {
     d.allDay = true;
     d.start = day * DAY_MS;
-    d.end = ((p.endDay ?? day) + 1) * DAY_MS;
+    d.end = (Math.max(day, lastDay) + 1) * DAY_MS;
     d.alarms = [];
   }
-  const alert = m.alert !== undefined ? m.alert : p.alert !== null ? -p.alert : undefined;
-  if (alert !== undefined) d.alarms = alert === null ? [] : [alert];
+  d.rule = rule && p.until !== null ? { ...rule, until: untilOn(Math.max(day, p.until), allDay, zone.value) } : rule;
+  if (m.alert === null) d.alarms = [];
+  else if (p.alert !== null) {
+    // Something without an hour rings at nine in the morning, on the day itself or as many days before.
+    const at = allDay ? 540 - Math.floor(p.alert / 1440) * 1440 : -p.alert;
+    d.alarms = allDay && day * 1440 + at <= today.value * 1440 + nowMin.value ? [] : [at];
+  }
   return { d, guess };
 }
 
@@ -53,13 +66,21 @@ export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: a
   const [text, setText] = useState(first);
   draft.text = text;
   const [man, setMan] = useState<Manual>({});
-  const [todo, setTodo] = useState(asked);
+  /** Pressed or not; until then the text decides. */
+  const [ticked, setTicked] = useState<boolean | undefined>(asked || undefined);
+  /** Parts of the text that are only words after all. */
+  const [words, setWords] = useState<string[]>([]);
   const [taken, setTaken] = useState<Habit | undefined>();
   const panel = useRef<HTMLFormElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const mirror = useRef<HTMLDivElement>(null);
   const n = names.value;
-  const p = useMemo(() => parseQuick(text, { today: today.value, now: nowMin.value, locale: locale.value.tag, dayFirst: locale.value.dayFirst, calendars: writable.value.map((c) => c.name) }), [text]);
+  const { tag, region, dayFirst, h12 } = locale.value;
+  const p = useMemo(
+    () => parseQuick(text, { today: today.value, now: nowMin.value, locale: tag, region, dayFirst, h12, holidays: holidayCountry.value, calendars: writable.value.map((c) => c.name), words }),
+    [text, words],
+  );
+  const todo = ticked ?? p.todo;
   const habit = taken && p.title.toLowerCase().startsWith(taken.title.toLowerCase()) ? taken : habitFor(store, p.title);
   const { d, guess } = toDraft(p, { day, from, to }, man, todo, habit);
   const on = Math.floor(d.start / DAY_MS);
@@ -67,7 +88,7 @@ export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: a
   const start = Math.round((d.start - on * DAY_MS) / 60_000);
   const end = Math.round((d.end - on * DAY_MS) / 60_000);
   const cal = store.calendar(d.calId);
-  const ideas = useMemo(() => (p.title === taken?.title ? [] : suggest(store, p.title, now.value, 3)), [p.title, taken]);
+  const ideas = useMemo(() => (p.title && p.title === taken?.title ? [] : p.title ? suggest(store, p.title, now.value, 3) : offers(store, on, now.value, 3)), [p.title, taken, on]);
   const clash = d.allDay ? [] : store.day(on).filter((o) => !o.allDay && !o.ev.free && o.startMin < end && o.endMin > start && o.day === on);
   const last = Math.floor((d.end - 1) / DAY_MS);
 
@@ -92,6 +113,25 @@ export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: a
     if (!p.title.trim()) return input.current?.focus();
     pop(id);
     addDraft(d);
+  };
+  const drop = (x: Partial<Manual>) => {
+    setMan({ ...man, ...x });
+    input.current?.focus();
+  };
+  /** Read as a place, meant as part of the name: it goes back there. */
+  const noPlace = () => {
+    const k = p.tokens.find((x) => x.kind === 'place');
+    if (p.place && k) setWords([...words, text.slice(k.from, k.to)]);
+    else setMan({ ...man, place: '' });
+    input.current?.focus();
+  };
+  const use = (h: Habit) => {
+    const i = p.title ? text.toLowerCase().indexOf(p.title.toLowerCase()) : -1;
+    setTaken(h);
+    setTicked(h.todo || undefined);
+    // What was already said about when and where stays.
+    setText(i >= 0 ? text.slice(0, i) + h.title + text.slice(i + p.title.length) : [h.title, ...p.tokens.map((k) => text.slice(k.from, k.to))].join(' '));
+    input.current?.focus();
   };
   const marks = [];
   let at = 0;
@@ -132,7 +172,7 @@ export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: a
             {d.allDay && last > on ? ` – ${n.day(last, { day: 'numeric', month: 'short' })}` : ''}
             <input type="date" value={isoDate(on)} onInput={(e) => { const v = parseIsoDate(e.currentTarget.value); if (v !== null) setMan({ ...man, day: v }); }} aria-label="Date" />
           </label>
-          {!todo && !p.todo && (
+          {!todo && (
             <label class={`chip live${guess ? ' guess' : ''}`}>
               <Icon name="clock" size={16} />
               {d.allDay ? 'All day' : `${n.time(start)} – ${n.time(end)}`}
@@ -146,9 +186,9 @@ export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: a
               {writable.value.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </label>
-          {d.rule && <span class="chip"><Icon name="repeat" size={16} /><span class="ell">{describeRule(d.rule, (i, w) => n.wd(i, w))}</span></span>}
-          {d.place && <span class="chip"><Icon name="map-pin" size={16} /><span class="ell">{d.place}</span></span>}
-          {d.alarms.map((a) => <span key={a} class="chip"><Icon name="bell" size={16} />{alarmText(a)}</span>)}
+          {d.rule && <Extra icon="repeat" text={ruleText(d.rule, d.tz)} off={() => drop({ rule: null })} />}
+          {d.place && <Extra icon="map-pin" text={d.place} off={noPlace} />}
+          {d.alarms.map((a) => <Extra key={a} icon="bell" text={alarmText(a, d.allDay)} off={() => drop({ alert: null })} />)}
         </div>
         {clash.length > 0 && p.title && (
           <p class="qnote"><Icon name="warning-circle" size={16} />Overlaps {clash.map((o) => `${plainTitle(o.ev.title)} (${n.time(o.startMin)})`).slice(0, 2).join(' and ')}</p>
@@ -157,7 +197,7 @@ export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: a
           <ul class="ideas" aria-label="Suggestions">
             {ideas.map((h) => (
               <li key={h.title}>
-                <button type="button" onClick={() => { setTaken(h); setTodo(h.todo); const rest = p.title && text.startsWith(p.title) ? text.slice(p.title.length) : ''; setText(h.title + rest); input.current?.focus(); }}>
+                <button type="button" onClick={() => use(h)}>
                   <s class="dot" style={`--c:${store.calendar(h.calId)?.color}`} />
                   <span>{h.title}</span>
                   <em>{h.start !== null ? `${n.time(h.start)}, ${span(h.length)}` : ''}</em>
@@ -167,7 +207,7 @@ export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: a
           </ul>
         )}
         <div class="qfoot">
-          <button type="button" class={`chip${todo ? ' on' : ''}`} aria-pressed={todo} onClick={() => { setTodo(!todo); input.current?.focus(); }}><Icon name="check-circle-fill" size={16} />To-do</button>
+          <button type="button" class={`chip${todo ? ' on' : ''}`} aria-pressed={todo} onClick={() => { setTicked(!todo); input.current?.focus(); }}><Icon name="check-circle-fill" size={16} />To-do</button>
           <button type="button" class="chip" onClick={() => { pop(id); push({ kind: 'edit', draft: d }); }}>Details</button>
           <button class="primary small" disabled={!p.title.trim()}>Add</button>
         </div>
@@ -176,3 +216,12 @@ export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: a
     </div>
   );
 }
+
+/** Something understood from the text that can be dropped with a tap. */
+const Extra = ({ icon, text, off }: { icon: IconName; text: string; off: () => void }) => (
+  <button type="button" class="chip" aria-label={`${text}. Remove`} onClick={off}>
+    <Icon name={icon} size={16} />
+    <span class="ell">{text}</span>
+    <Icon name="x" size={12} />
+  </button>
+);
