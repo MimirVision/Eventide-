@@ -85,10 +85,13 @@ export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: a
   const mirror = useRef<HTMLDivElement>(null);
   const n = names.value;
   const { tag, region, dayFirst, h12 } = locale.value;
-  const p = useMemo(
-    () => parseQuick(text, { today: today.value, now: nowMin.value, locale: tag, region, dayFirst, h12, holidays: holidayCountry.value, calendars: writable.value.map((c) => c.name), words }),
-    [text, words],
-  );
+  const read = (s: string) => parseQuick(s, { today: today.value, now: nowMin.value, locale: tag, region, dayFirst, h12, holidays: holidayCountry.value, calendars: writable.value.map((c) => c.name), words });
+  const p = useMemo(() => read(text), [text, words]);
+  // The first readings have every word list to build. Better once the panel has come to rest than at the first key.
+  useEffect(() => {
+    const t = ['D', 'Di', 'Dinner friday 19:30'].map((s, i) => setTimeout(() => read(s), 600 + 150 * i));
+    return () => t.forEach(clearTimeout);
+  }, []);
   const todo = ticked ?? p.todo;
   const habit = taken && p.title.toLowerCase().startsWith(taken.title.toLowerCase()) ? taken : habitFor(store, p.title);
   const { d, guess } = toDraft(p, { day, from, to }, man, todo, habit);
