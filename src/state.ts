@@ -462,7 +462,7 @@ const askScope = (verb: string): Promise<Scope | null> =>
 const movedTo = (title: string, day: Day) => `${plainTitle(title)} moved to ${names.value.day(day, { weekday: 'long', day: 'numeric', month: 'short' })}`;
 
 /** One of a series that is still one: which of them is meant? Null when nobody says. */
-const scopeOf = async (o: Occ, verb: string): Promise<Scope | null> => (store.current(o)?.repeats && store.get(o.ev.key)?.master?.rule ? askScope(verb) : 'all');
+const scopeOf = async (o: Occ, verb: string): Promise<Scope | null> => (store.current(o)?.repeats ? askScope(verb) : 'all');
 
 export async function saveDraft(o: Occ, d: Draft): Promise<boolean> {
   const scope = await scopeOf(o, 'Change');

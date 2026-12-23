@@ -2,6 +2,8 @@
  * iCalendar text <-> a plain tree. Everything unknown is kept as is, so editing an
  * event never loses what another app (or Apple) stored in it.
  */
+import type { When } from './types.ts';
+
 export interface Prop {
   name: string;
   params: Record<string, string[]>;
@@ -164,4 +166,28 @@ export function formatDuration(min: number): string {
   const h = Math.floor(n / 60);
   n -= h * 60;
   return `${neg ? '-' : ''}P${d ? `${d}D` : ''}${h || n ? `T${h ? `${h}H` : ''}${n ? `${n}M` : ''}` : ''}`;
+}
+
+// ---------------------------------------------------------------- dates
+
+const RE_TIME = /^(\d{4})(\d\d)(\d\d)(?:T(\d\d)(\d\d)(\d\d)?(Z)?)?$/;
+
+export function readWhen(p: Prop): When | null {
+  const m = RE_TIME.exec(p.value.trim());
+  if (!m) return null;
+  const ms = Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] ?? 0), +(m[5] ?? 0), Math.min(59, +(m[6] ?? 0)));
+  return { ms, allDay: m[4] === undefined, tz: m[7] ? 'UTC' : p.params.TZID?.[0] };
+}
+
+const pad = (n: number, w = 2) => String(n).padStart(w, '0');
+export function stamp(ms: number, allDay = false): string {
+  const d = new Date(ms);
+  const date = `${pad(d.getUTCFullYear(), 4)}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}`;
+  return allDay ? date : `${date}T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}${pad(d.getUTCSeconds())}`;
+}
+
+/** A date as written in a file, moved on the clock. */
+export function shiftValue(v: string, delta: number): string {
+  const w = readWhen({ name: 'X', params: {}, value: v });
+  return w ? stamp(w.ms + delta, w.allDay) + (w.tz === 'UTC' ? 'Z' : '') : v;
 }

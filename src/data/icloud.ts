@@ -61,7 +61,9 @@ function enqueue(changes: Change[], before: Change[]): void {
     const etag = old ? old.etag : etags.get(key);
     const settled = !flying.has(key) && (c.ics === null ? !!old && !old.etag && !old.tries : !!etag && c.ics === base);
     if (settled) {
-      // Back where the server already is, or it never got there: nothing to send.
+      // Back where the server already is, or it never got there: nothing to send. It is still the version the server knows it by.
+      const have = etag && store.resource(key);
+      if (have) have.etag = etag;
       queue.delete(key);
       drop.push(key);
       continue;

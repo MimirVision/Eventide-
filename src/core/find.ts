@@ -2,7 +2,7 @@
 import { fromDay, type Day } from './cal.ts';
 import { plainTitle, type Store } from './store.ts';
 import type { CalEvent, Occ } from './types.ts';
-import { place as placeOcc } from './event.ts';
+import { isSeries, place as placeOcc } from './event.ts';
 
 const fold = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
 
@@ -38,8 +38,8 @@ export function find(store: Store, q: string, today: Day, now: number): Found {
     }
   // One-off events from further away still count.
   for (const { ev, p } of store.events()) {
-    if (hidden.has(ev.calId) || ev.status === 'cancelled' || (p.master === ev && ev.rule) || !test(ev)) continue;
-    const o = placeOcc(ev, ev.startUtc, ev.endUtc, ev.recurrenceId ?? ev.startUtc, !!p.master?.rule, store.zone);
+    if (hidden.has(ev.calId) || ev.status === 'cancelled' || (p.master === ev && (ev.rule || ev.rdates.length)) || !test(ev)) continue;
+    const o = placeOcc(ev, ev.startUtc, ev.endUtc, ev.recurrenceId ?? ev.startUtc, isSeries(p), store.zone);
     if (!seen.has(o.id) && (o.day < from || o.day > to)) list.push(o);
   }
   const ahead = list.filter((o) => o.end > now).sort((a, b) => a.start - b.start);

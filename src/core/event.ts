@@ -1,6 +1,7 @@
 /** VEVENT <-> model, expansion into occurrences, and edits that keep unknown data intact. */
-import { DAY_MS, daysInMonth, dow, fromDay, toDay, type Day } from './cal.ts';
-import { cloneComp, escapeText, formatDuration, parseDuration, parseICS, prop, serialize, setProp, text, type Comp, type Prop } from './ics.ts';
+import { DAY_MS, daysInMonth, dow, fromDay, type Day } from './cal.ts';
+import { cloneComp, escapeText, formatDuration, parseDuration, parseICS, prop, readWhen, serialize, setProp, stamp, text, type Comp, type Prop } from './ics.ts';
+import { essence, follow, single } from './merge.ts';
 import { countBefore, expandRule, formatRule, parseRule, type RRule } from './rrule.ts';
 import { deviceZoneId, UTC, utcToWall, vtimezone, wallDay, wallMinutes, wallToUtc, zoneFor, type Zone } from './tz.ts';
 import type { Alarm, CalEvent, Draft, Occ, Person, Scope, When } from './types.ts';
@@ -11,22 +12,6 @@ export interface Parsed {
   root: Comp;
   master: CalEvent | null;
   overrides: CalEvent[];
-}
-
-const RE_TIME = /^(\d{4})(\d\d)(\d\d)(?:T(\d\d)(\d\d)(\d\d)?(Z)?)?$/;
-
-function readWhen(p: Prop): When | null {
-  const m = RE_TIME.exec(p.value.trim());
-  if (!m) return null;
-  const ms = Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] ?? 0), +(m[5] ?? 0), Math.min(59, +(m[6] ?? 0)));
-  return { ms, allDay: m[4] === undefined, tz: m[7] ? 'UTC' : p.params.TZID?.[0] };
-}
-
-const pad = (n: number, w = 2) => String(n).padStart(w, '0');
-export function stamp(ms: number, allDay = false): string {
-  const d = new Date(ms);
-  const date = `${pad(d.getUTCFullYear(), 4)}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}`;
-  return allDay ? date : `${date}T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}${pad(d.getUTCSeconds())}`;
 }
 
 /** Device zone for floating times; overridable so tests do not depend on the machine. */
@@ -40,18 +25,24 @@ export function parseResource(calId: string, href: string, ics: string): Parsed 
   const key = `${calId}\n${href}`;
   const tree = parseICS(ics);
   const root = tree.find((c) => c.name === 'VCALENDAR') ?? { name: 'VCALENDAR', props: [], comps: [] };
-  const vtz = new Map(root.comps.filter((c) => c.name === 'VTIMEZONE').map((c) => [prop(c, 'TZID')?.value ?? '', c]));
+  const vtz = zonesIn(root);
   const events = root.comps
     .filter((c) => c.name === 'VEVENT')
     .map((c) => readEvent(c, key, calId, vtz))
     .filter((e): e is CalEvent => !!e);
   const master = events.find((e) => e.recurrenceId === null) ?? null;
+  for (const e of events) e.series = master?.rule ?? null;
   return { key, calId, root, master, overrides: events.filter((e) => e !== master) };
 }
+/** Whether a file is about several dates: by a rule, as a plain list, or because some were written out by themselves. */
+export const isSeries = (p: Parsed): boolean => !!p.master && (!!p.master.rule || p.master.rdates.length + p.overrides.length > 0);
 
-const zoneOf = (w: When, vtz: Map<string, Comp>): Zone => (w.tz ? (zoneFor(w.tz, vtz.get(w.tz)) ?? homeZone) : homeZone);
+type Zones = Map<string, Comp>;
+const zonesIn = (root: Comp): Zones => new Map(root.comps.filter((c) => c.name === 'VTIMEZONE').map((c) => [prop(c, 'TZID')?.value ?? '', c]));
 
-function readEvent(c: Comp, key: string, calId: string, vtz: Map<string, Comp>): CalEvent | null {
+const zoneOf = (w: When, vtz: Zones): Zone => (w.tz ? (zoneFor(w.tz, vtz.get(w.tz)) ?? homeZone) : homeZone);
+
+function readEvent(c: Comp, key: string, calId: string, vtz: Zones): CalEvent | null {
   const ds = prop(c, 'DTSTART');
   const start = ds && readWhen(ds);
   if (!start) return null;
@@ -102,6 +93,7 @@ function readEvent(c: Comp, key: string, calId: string, vtz: Map<string, Comp>):
     startUtc,
     endUtc,
     rule: rr ? parseRule(rr.value) : null,
+    series: null,
     exdates: new Set(list('EXDATE')),
     rdates: list('RDATE'),
     recurrenceId: ridWhen ? (ridWhen.allDay ? ridWhen.ms : utc(ridWhen)) : null,
@@ -173,28 +165,45 @@ export function occurrences(p: Parsed, from: Day, to: Day, zone: Zone): Occ[] {
     if (o.day <= to && o.endDay >= from) out.push(o);
   };
   const moved = new Set(p.overrides.map((o) => o.recurrenceId));
-  for (const o of p.overrides) push(o, o.startUtc, o.endUtc, o.recurrenceId ?? o.startUtc, !!p.master);
+  const series = isSeries(p);
+  for (const o of p.overrides) push(o, o.startUtc, o.endUtc, o.recurrenceId ?? o.startUtc, series);
   const m = p.master;
   if (!m) return out;
   if (!m.rule && !m.rdates.length) {
-    if (!moved.has(m.startUtc)) push(m, m.startUtc, m.endUtc, m.startUtc, false);
+    if (!moved.has(m.startUtc) && !m.exdates.has(m.startUtc)) push(m, m.startUtc, m.endUtc, m.startUtc, series);
     return out;
   }
-  const vtz = new Map(p.root.comps.filter((c) => c.name === 'VTIMEZONE').map((c) => [prop(c, 'TZID')?.value ?? '', c]));
-  const ez = zoneOf(m.start, vtz);
-  const day0 = wallDay(m.start.ms);
-  const tod = m.start.ms - day0 * DAY_MS;
+  const plan = planOf(m, zonesIn(p.root));
   const reach = Math.ceil(m.span / DAY_MS) + 1;
-  const toUtc = (d: Day) => (m.allDay ? d * DAY_MS : wallToUtc(ez, d * DAY_MS + tod));
-  const until = m.rule?.until ? untilMs(m.rule.until, m, ez) : Infinity;
-  const starts = m.rule ? expandRule(m.rule, day0, from - reach, to + 1, (d) => toUtc(d) <= until).map(toUtc) : [m.startUtc];
-  for (const s of new Set([...starts, ...m.rdates])) {
-    if (m.exdates.has(s) || moved.has(s)) continue;
-    // Keep the wall-clock length across a clock change, as people expect.
-    const end = m.allDay ? s + m.span : m.start.tz === 'UTC' ? s + m.span : wallToUtc(ez, utcToWall(ez, s) + m.span);
-    push(m, s, Math.max(s, end), s, true);
-  }
+  for (const s of new Set([...plan.days(from - reach, to + 1).map(plan.at), ...m.rdates])) if (!m.exdates.has(s) && !moved.has(s)) push(m, s, plan.end(s), s, true);
   return out;
+}
+
+/** On which days a series falls, and when on them. */
+interface Plan {
+  zone: Zone;
+  first: Day;
+  days: (from: Day, to: Day) => Day[];
+  /** The day of a moment, on the clock the series is kept on. */
+  day: (utc: number) => Day;
+  at: (d: Day) => number;
+  end: (start: number) => number;
+}
+function planOf(m: CalEvent, vtz: Zones): Plan {
+  const zone = zoneOf(m.start, vtz);
+  const first = wallDay(m.start.ms);
+  const time = m.start.ms - first * DAY_MS;
+  const at = (d: Day) => (m.allDay ? d * DAY_MS : wallToUtc(zone, d * DAY_MS + time));
+  const until = m.rule?.until ? untilMs(m.rule.until, m, zone) : Infinity;
+  return {
+    zone,
+    first,
+    at,
+    days: (from, to) => (m.rule ? expandRule(m.rule, first, from, to, (d) => at(d) <= until) : first >= from && first <= to ? [first] : []),
+    day: (utc) => wallDay(m.allDay ? utc : utcToWall(zone, utc)),
+    // It keeps its length on the clock when the hour changes, as people expect.
+    end: (s) => (m.allDay || m.start.tz === 'UTC' ? s + m.span : Math.max(s, wallToUtc(zone, utcToWall(zone, s) + m.span))),
+  };
 }
 
 /** The day a rule that ends on a date says it ends. */
@@ -235,7 +244,7 @@ export function place(ev: CalEvent, start: number, end: number, rid: number, rep
 /** The same occurrence in the file as it is now, which may have changed since `o` was read; null when it is gone. */
 export function again(p: Parsed, o: Occ, zone: Zone): Occ | null {
   const m = p.master;
-  const live = (ev: CalEvent, rid: number) => (ev.status === 'cancelled' ? null : place(ev, ev.startUtc, ev.endUtc, rid, !!m && ev !== m, zone));
+  const live = (ev: CalEvent, rid: number) => (ev.status === 'cancelled' || ev.exdates.has(rid) ? null : place(ev, ev.startUtc, ev.endUtc, rid, isSeries(p), zone));
   const own = p.overrides.find((x) => x.recurrenceId === o.rid);
   if (own) return live(own, o.rid);
   if (!m) return null;
@@ -265,17 +274,26 @@ export const newUid = (): string =>
 
 const utcStamp = (ms: number) => stamp(ms) + 'Z';
 
-function timeProps(c: Comp, d: Pick<Draft, 'allDay' | 'start' | 'end' | 'tz'>): void {
-  const params: Record<string, string[]> = d.allDay ? { VALUE: ['DATE'] } : d.tz === 'UTC' ? {} : { TZID: [d.tz] };
-  const z = !d.allDay && d.tz === 'UTC' ? 'Z' : '';
-  setProp(c, 'DTSTART', stamp(d.start, d.allDay) + z, params);
-  setProp(c, 'DTEND', stamp(d.end, d.allDay) + z, params);
+type Times = Pick<Draft, 'allDay' | 'start' | 'end' | 'tz'>;
+/** Writes from when to when. What nobody touched stays as it was written: the landing of a flight on the clock over there, or a time that is tied to no zone at all. */
+function timeProps(c: Comp, d: Times, vtz: Zones): void {
+  const e = readEvent(c, '', '', vtz);
+  const was = e && draftOf(place(e, e.startUtc, e.endUtc, e.startUtc, false, homeZone));
+  const kept = !!was && was.tz === d.tz && !was.allDay && !d.allDay;
+  if (was && was.allDay === d.allDay && was.start === d.start && was.end === d.end && (d.allDay || kept)) return;
+  const write = (name: string, ms: number, tz?: string) => setProp(c, name, stamp(ms, d.allDay) + (!d.allDay && tz === 'UTC' ? 'Z' : ''), d.allDay ? { VALUE: ['DATE'] } : tz && tz !== 'UTC' ? { TZID: [tz] } : {});
+  const landing = kept ? readWhen(prop(c, 'DTEND') ?? prop(c, 'DTSTART')!)?.tz : undefined;
+  const there = landing && landing !== e!.start.tz ? zoneFor(landing) : null;
+  const tz = kept && !e!.start.tz ? undefined : d.tz;
+  write('DTSTART', d.start, tz);
+  if (there) write('DTEND', utcToWall(there, wallToUtc(zoneFor(d.tz) ?? homeZone, d.end)), there.id);
+  else write('DTEND', d.end, tz);
   setProp(c, 'DURATION', null);
 }
 
-function applyDraft(c: Comp, d: Draft, now: number): void {
+function applyDraft(c: Comp, d: Draft, now: number, vtz: Zones = new Map()): void {
   setProp(c, 'SUMMARY', escapeText(d.title.trim()));
-  timeProps(c, d);
+  timeProps(c, d, vtz);
   const placeWas = text(c, 'LOCATION').trim();
   setProp(c, 'LOCATION', d.place.trim() ? escapeText(d.place.trim()) : null);
   if (d.place.trim() !== placeWas || !d.place.trim()) {
@@ -329,11 +347,28 @@ function ensureEnds(root: Comp): void {
   }
 }
 
+/** When the only date left of a series is one that was changed by itself, then that is the event. */
+function loneDate(root: Comp): void {
+  const all = root.comps.filter((c) => c.name === 'VEVENT');
+  const own = all.find((c) => prop(c, 'RECURRENCE-ID'));
+  const rest = all.find((c) => c !== own);
+  if (!own || !rest || all.length > 2 || ['RRULE', 'RDATE', 'RECURRENCE-ID'].some((n) => prop(rest, n)) || prop(own, 'RECURRENCE-ID')!.value !== prop(rest, 'DTSTART')?.value) return;
+  root.comps = root.comps.filter((c) => c !== rest);
+  setProp(own, 'RECURRENCE-ID', null);
+}
+
 /** Fill in what servers insist on, then write the file. */
 function finish(root: Comp): string {
+  loneDate(root);
   ensureEnds(root);
   ensureZones(root);
   return serialize(root);
+}
+
+/** Some events of a file in one of their own, with the zones they need. */
+function apart(root: Comp, comps: Comp[]): string {
+  const used = new Set(comps.flatMap((c) => c.props.flatMap((p) => p.params.TZID ?? [])));
+  return finish({ name: 'VCALENDAR', props: root.props.map((p) => ({ ...p })), comps: [...root.comps.filter((c) => c.name === 'VTIMEZONE' && used.has(prop(c, 'TZID')?.value ?? '')).map(cloneComp), ...comps] });
 }
 
 /** The same event as a new one: a copy in another calendar may not share its id with the original. */
@@ -360,13 +395,18 @@ function ensureZones(root: Comp): void {
   }
 }
 
-/** The rule as it has to be written for this draft: the end in the same form as the start, and never before it. */
-function ruleFor(d: Draft, rule = d.rule): string | null {
-  if (!rule?.until) return rule && formatRule(rule);
-  const zone = zoneFor(d.tz) ?? homeZone;
-  const last = lastDay(rule.until, zone);
-  const on = wallDay(d.start);
-  return formatRule(last === null || (last >= on && /T/.test(rule.until) === !d.allDay) ? rule : { ...rule, until: untilOn(Math.max(last, on), d.allDay, zone) });
+/** Writes how often it repeats: the end in the same form as the start, and never before it. */
+function ruleProp(c: Comp, d: Draft, rule = d.rule): void {
+  let until = rule?.until;
+  if (until) {
+    const zone = zoneFor(d.tz) ?? homeZone;
+    const last = lastDay(until, zone);
+    const on = wallDay(d.start);
+    if (last !== null && (last < on || /T/.test(until) === d.allDay)) until = untilOn(Math.max(last, on), d.allDay, zone);
+    const s = readWhen(prop(c, 'DTSTART')!);
+    if (s && !s.allDay && !s.tz) until = until.replace(/^(\d{8}T\d{6})Z$/, (z) => stamp(utcToWall(zone, readWhen({ name: 'UNTIL', params: {}, value: z })!.ms)));
+  }
+  setProp(c, 'RRULE', rule && formatRule({ ...rule, until }));
 }
 
 export function createIcs(d: Draft, now = Date.now(), uid = newUid()): { uid: string; ics: string } {
@@ -375,7 +415,7 @@ export function createIcs(d: Draft, now = Date.now(), uid = newUid()): { uid: st
   setProp(ev, 'CREATED', utcStamp(now));
   applyDraft(ev, d, now);
   setProp(ev, 'SEQUENCE', '0');
-  setProp(ev, 'RRULE', ruleFor(d));
+  ruleProp(ev, d);
   const root: Comp = {
     name: 'VCALENDAR',
     props: [
@@ -404,7 +444,7 @@ export function draftOf(o: Occ): Draft {
     geo: ev.geo,
     notes: ev.notes,
     url: ev.url,
-    rule: ev.rule,
+    rule: ev.series,
     alarms: ev.alarms.filter((a) => a.at === undefined && !a.related).map((a) => a.min),
     travel: ev.travel,
   };
@@ -437,13 +477,12 @@ const splitKey = (key: string): [string, string] => {
   return [key.slice(0, i), key.slice(i + 1)];
 };
 
-/** Recurrence id written the same way as the series' DTSTART. */
-function ridProp(master: CalEvent, rid: number): Prop {
+/** One date of a series, written the same way as its DTSTART. */
+function ridProp(master: CalEvent, rid: number, vtz: Zones): Prop {
   if (master.allDay) return { name: 'RECURRENCE-ID', params: { VALUE: ['DATE'] }, value: stamp(rid, true) };
   const tz = master.start.tz;
-  if (!tz) return { name: 'RECURRENCE-ID', params: {}, value: stamp(utcToWall(homeZone, rid)) };
   if (tz === 'UTC') return { name: 'RECURRENCE-ID', params: {}, value: utcStamp(rid) };
-  return { name: 'RECURRENCE-ID', params: { TZID: [tz] }, value: stamp(utcToWall(zoneFor(tz) ?? homeZone, rid)) };
+  return { name: 'RECURRENCE-ID', params: tz ? { TZID: [tz] } : {}, value: stamp(utcToWall(zoneOf(master.start, vtz), rid)) };
 }
 
 const sameRid = (e: CalEvent | null, rid: number) => e?.recurrenceId === rid;
@@ -451,135 +490,208 @@ const sameRid = (e: CalEvent | null, rid: number) => e?.recurrenceId === rid;
 function overrideComp(p: Parsed, root: Comp, rid: number): Comp {
   const i = p.overrides.findIndex((o) => sameRid(o, rid));
   if (i >= 0) return root.comps[p.root.comps.indexOf(p.overrides[i].comp)];
-  const c = cloneComp(p.master!.comp);
-  c.props = c.props.filter((x) => !['RRULE', 'EXDATE', 'RDATE', 'EXRULE'].includes(x.name));
-  const r = ridProp(p.master!, rid);
+  const r = ridProp(p.master!, rid, zonesIn(p.root));
+  const c = single(p.master!.comp, r.value)!;
   setProp(c, r.name, r.value, r.params);
   root.comps.push(c);
   return c;
 }
 
+/** Leaves out every date of a series from `rid` on, or before it. */
+const trim = (c: Comp, zone: Zone, stays: (utc: number) => boolean): void => {
+  const at = (p: Prop, v: string) => {
+    const w = readWhen({ ...p, value: v });
+    return w ? (w.allDay ? w.ms : wallToUtc(w.tz ? (zoneFor(w.tz) ?? zone) : zone, w.ms)) : null;
+  };
+  c.props = c.props.flatMap((p) => {
+    if (p.name !== 'RDATE') return [p];
+    const left = p.value.split(',').filter((v) => {
+      const t = at(p, v.split('/')[0]);
+      return t === null || stays(t);
+    });
+    return left.length ? [{ ...p, value: left.join(',') }] : [];
+  });
+};
+
 /** The series ends just before `rid`. Exceptions from there on are dropped. */
 function truncate(p: Parsed, root: Comp, rid: number, now: number): void {
-  const m = root.comps[p.root.comps.indexOf(p.master!.comp)];
-  const rule: RRule = { ...p.master!.rule!, count: undefined, until: p.master!.allDay ? stamp(rid - DAY_MS, true) : utcStamp(rid - 1000) };
-  setProp(m, 'RRULE', formatRule(rule));
+  const was = p.master!;
+  const m = root.comps[p.root.comps.indexOf(was.comp)];
+  const zone = zoneOf(was.start, zonesIn(p.root));
+  const until = was.allDay ? stamp(rid - DAY_MS, true) : was.start.tz ? utcStamp(rid - 1000) : stamp(utcToWall(zone, rid) - 1000);
+  if (was.rule) setProp(m, 'RRULE', formatRule({ ...was.rule, count: undefined, until }));
+  trim(m, zone, (t) => t < rid);
   touch(m, now);
   const gone = new Set(p.overrides.filter((o) => (o.recurrenceId ?? 0) >= rid).map((o) => root.comps[p.root.comps.indexOf(o.comp)]));
   root.comps = root.comps.filter((c) => !gone.has(c));
 }
 
-export function saveEdit(p: Parsed, o: Occ, d: Draft, scope: Scope, now = Date.now(), uid = newUid()): Change[] {
+/** Whether any date of a series is left when only some of them count. */
+function anyLeft(p: Parsed, counts: (rid: number) => boolean): boolean {
+  const m = p.master!;
+  if (p.overrides.some((o) => o.status !== 'cancelled' && counts(o.recurrenceId ?? o.startUtc))) return true;
+  const own = new Set(p.overrides.map((o) => o.recurrenceId));
+  const there = (s: number) => !m.exdates.has(s) && !own.has(s) && counts(s);
+  if (m.rdates.some(there)) return true;
+  const plan = planOf(m, zonesIn(p.root));
+  // Of one without an end a few years are plenty: nobody deletes all of those by hand.
+  const endless = m.rule && !m.rule.until && !m.rule.count;
+  return plan.days(plan.first, endless ? plan.first + 4000 : Infinity).some((d) => there(plan.at(d)));
+}
+/** Is this the first date of its series that is still there? Then "this one and all after it" is all of them. */
+export const opens = (p: Parsed, o: Occ): boolean => !p.master || o.rid <= p.master.startUtc || !anyLeft(p, (rid) => rid < o.rid);
+
+/** What was changed about a date that has things of its own, as a change to its series. What it had before is not for the others. */
+function lend(d: Draft, was: Draft, usual: Draft): Draft {
+  const out = rebase(d, was, usual);
+  if (d.allDay !== was.allDay || was.allDay !== usual.allDay) return out;
+  const [from, to] = [zoneFor(d.tz), zoneFor(usual.tz)];
+  const here = (ms: number) => (d.allDay || d.tz === usual.tz || !from || !to ? ms : utcToWall(to, wallToUtc(from, ms)));
+  const start = d.start === was.start ? usual.start : here(d.start);
+  const length = d.end - d.start === was.end - was.start ? usual.end - usual.start : d.end - d.start;
+  return { ...out, start, end: start + length, tz: usual.tz };
+}
+
+const rhythm = (r: RRule | null) => (r ? formatRule({ ...r, count: undefined, until: undefined }) : '');
+const SERIES = new Set(['RRULE', 'EXRULE', 'EXDATE', 'RDATE', 'RECURRENCE-ID']);
+/** One date of a series as an event of its own, with everything that is attached to it. */
+function alone(o: Occ, d: Draft, now: number, vtz: Zones): Comp {
+  const c = cloneComp(o.ev.comp);
+  c.props = c.props.filter((x) => !SERIES.has(x.name));
+  applyDraft(c, d, now, vtz);
+  return c;
+}
+
+/** Changes a series, or all of it from one date on. */
+function saveSeries(p: Parsed, o: Occ, d: Draft, whole: boolean, now: number, uid: string): Change[] {
   const [calId, href] = splitKey(p.key);
+  const m = p.master!;
+  const vtz = zonesIn(p.root);
+  const plan = planOf(m, vtz);
+  const usual = draftOf(place(m, o.rid, plan.end(o.rid), o.rid, true, plan.zone));
+  const all = o.ev === m ? d : lend(d, draftOf(o), usual);
   const root = cloneComp(p.root);
   const at = (c: Comp) => root.comps[p.root.comps.indexOf(c)];
-  const m = p.master;
-  const first = m ? o.rid === m.startUtc : true;
-  if (scope === 'future' && first) scope = 'all';
+  const pair = (comps: Comp[]): Change[] => {
+    if (whole) return [{ calId, href, ics: finish({ ...root, comps: [...root.comps.filter((c) => c.name !== 'VEVENT'), ...comps] }) }];
+    truncate(p, root, o.rid, now);
+    for (const c of comps) setProp(c, 'UID', uid);
+    return [{ calId, href, ics: finish(root) }, { calId, href: newHref(href, uid), ics: apart(root, comps) }];
+  };
+  // It repeats no longer: the one that is left is the one this was asked of.
+  if (!d.rule && m.rule) return pair([alone(o, d, now, vtz)]);
+
+  // Where the first of them goes: as far as this one was moved.
+  const zone = zoneFor(all.tz) ?? homeZone;
+  const recast = all.allDay !== m.allDay;
+  const days = wallDay(all.start) - wallDay(usual.start);
+  const time = all.start - wallDay(all.start) * DAY_MS;
+  const shift = all.start - usual.start;
+  const start = !whole ? all.start : recast ? (plan.first + days) * DAY_MS + time : (m.allDay ? m.start.ms : utcToWall(zone, m.startUtc)) + shift;
+  const first = wallDay(start);
+  const from = whole ? plan.first : plan.day(o.rid);
+
+  const c = whole ? at(m.comp) : cloneComp(m.comp);
+  if (!whole) c.props = c.props.filter((x) => x.name !== 'EXDATE' && x.name !== 'RDATE');
+  applyDraft(c, { ...all, start, end: start + (all.end - all.start) }, now, vtz);
+  // Left as it was, the rhythm moves along: "the second Tuesday" may become the third Friday.
+  const kept = rhythm(d.rule) === rhythm(m.rule);
+  const rule = d.rule && (kept ? moveRule(d.rule, wallDay(usual.start), wallDay(all.start)) : { ...d.rule });
+  if (!whole && rule?.count && rule.count === m.rule?.count) rule.count = Math.max(1, rule.count - countBefore(m.rule, plan.first, from));
+  const write = (r: RRule | null) => {
+    ruleProp(c, all, r);
+    const e = readEvent(c, p.key, calId, vtz)!;
+    return { e, plan: planOf(e, vtz) };
+  };
+  let next = write(rule);
+  if (kept && rule?.until && rule.until === m.rule?.until && (days || shift || recast)) {
+    // As many of them as before, on whichever days they fall now.
+    const n = plan.days(from, Infinity).length;
+    if (next.plan.days(first, Infinity).length !== n) {
+      const last = expandRule({ ...rule, until: undefined, count: n }, first, first, Infinity).pop() ?? first;
+      next = write({ ...rule, until: untilOn(last, all.allDay, zone) });
+    }
+  }
+
+  // Dates that were left out, added or changed by themselves go where their neighbours go.
+  const odd = p.overrides.filter((x) => x.recurrenceId !== null && x.recurrenceId >= (whole ? -Infinity : o.rid));
+  const far = Math.max(from, ...[...m.exdates, ...m.rdates, ...odd.map((x) => x.recurrenceId!)].map(plan.day));
+  const then = plan.days(from, far);
+  const r = next.e.rule;
+  const nth = !kept ? [] : r ? expandRule({ ...r, count: Math.min(then.length, r.count ?? Infinity) }, first, first, Infinity, (x) => next.plan.days(x, x).length > 0) : [first];
+  const goes = (rid: number): number | null => {
+    const on = plan.day(rid);
+    const i = m.rdates.includes(rid) ? -1 : then.indexOf(on);
+    // An extra date, which the rule knows nothing of.
+    if (i < 0) return recast ? next.plan.at(on + days) : all.allDay ? rid + shift : wallToUtc(zone, utcToWall(zone, rid) + shift);
+    if (kept) return nth[i] === undefined ? null : next.plan.at(nth[i]);
+    return next.plan.days(on + days, on + days).length ? next.plan.at(on + days) : null;
+  };
+  if (!whole || shift || recast || !kept || all.tz !== plan.zone.id) {
+    c.props = c.props.filter((x) => x.name !== 'EXDATE' && x.name !== 'RDATE');
+    for (const [name, list] of [['EXDATE', [...m.exdates]], ['RDATE', m.rdates]] as const)
+      for (const rid of list.filter((x) => whole || x >= o.rid).sort((a, b) => a - b)) {
+        const to = goes(rid);
+        if (to !== null && !(name === 'RDATE' && to === next.e.startUtc)) c.props.push({ ...ridProp(next.e, to, vtz), name });
+      }
+  }
+  const own: Comp[] = [];
+  for (const x of odd) {
+    const to = goes(x.recurrenceId!);
+    if (to === null) continue; // there is no such date any more
+    const id = ridProp(next.e, to, vtz);
+    const mine = cloneComp(x.comp);
+    if (x.recurrenceId === o.rid) applyDraft(mine, d, now, vtz);
+    // Whatever was not changed by itself follows the rest.
+    const [before, after] = [single(m.comp, ridProp(m, x.recurrenceId!, vtz).value), single(c, id.value)];
+    const out = before && after ? follow(before, mine, after) : mine;
+    const s = readWhen(prop(out, 'DTSTART')!);
+    if (s && s.allDay !== all.allDay) {
+      const on = wallDay(s.ms) * DAY_MS + time;
+      timeProps(out, { allDay: all.allDay, tz: all.tz, start: on, end: on + (all.end - all.start) }, vtz);
+    }
+    if (after && essence(out) === essence(after)) continue; // nothing of its own is left
+    setProp(out, id.name, id.value, id.params);
+    if (essence(out) !== essence(x.comp)) touch(out, now);
+    own.push(out);
+  }
+  return pair([c, ...own]);
+}
+
+export function saveEdit(p: Parsed, o: Occ, d: Draft, scope: Scope, now = Date.now(), uid = newUid()): Change[] {
+  const [calId, href] = splitKey(p.key);
+  const vtz = zonesIn(p.root);
+  const one = !isSeries(p);
+  if (one || (scope === 'future' && opens(p, o))) scope = 'all';
 
   let changes: Change[];
-  if (!m?.rule || !o.repeats) {
-    const c = at(o.ev.comp);
-    applyDraft(c, d, now);
-    if (!o.repeats) setProp(c, 'RRULE', ruleFor(d));
+  if (one || scope === 'this') {
+    const root = cloneComp(p.root);
+    const c = one ? root.comps[p.root.comps.indexOf(o.ev.comp)] : overrideComp(p, root, o.rid);
+    applyDraft(c, d, now, vtz);
+    if (p.master && one) ruleProp(c, d);
     changes = [{ calId, href, ics: finish(root) }];
-  } else if (scope === 'this') {
-    applyDraft(overrideComp(p, root, o.rid), d, now);
-    changes = [{ calId, href, ics: finish(root) }];
-  } else if (scope === 'future') {
-    truncate(p, root, o.rid, now);
-    const next = cloneComp(m.comp);
-    next.props = next.props.filter((x) => !['EXDATE', 'RDATE'].includes(x.name));
-    setProp(next, 'UID', uid);
-    applyDraft(next, d, now);
-    let rule = d.rule ? { ...d.rule } : null;
-    if (rule && m.rule.count && rule.count === m.rule.count) {
-      const zone = zoneFor(m.start.tz) ?? homeZone;
-      const wall = m.allDay ? o.rid : utcToWall(zone, o.rid);
-      rule.count = Math.max(1, m.rule.count - countBefore(m.rule, wallDay(m.start.ms), wallDay(wall)));
-    }
-    if (rule) rule = followStart(rule, m, o, d);
-    setProp(next, 'RRULE', ruleFor(d, rule));
-    const nr: Comp = { name: 'VCALENDAR', props: root.props.map((x) => ({ ...x })), comps: [next] };
-    changes = [
-      { calId, href, ics: finish(root) },
-      { calId, href: newHref(href, uid), ics: finish(nr) },
-    ];
-  } else {
-    // Whole series: shift the first occurrence by however far this one moved.
-    const c = at(m.comp);
-    const zone = zoneFor(m.start.tz) ?? homeZone;
-    const was = m.allDay ? o.start : utcToWall(zoneFor(d.tz) ?? zone, o.start);
-    const baseWall = m.allDay ? m.start.ms : utcToWall(zoneFor(d.tz) ?? zone, m.startUtc);
-    const typeChanged = d.allDay !== m.allDay;
-    const delta = typeChanged ? Math.floor(d.start / DAY_MS) * DAY_MS - Math.floor((m.allDay ? was : utcToWall(zone, o.start)) / DAY_MS) * DAY_MS : d.start - was;
-    const start = typeChanged ? Math.floor((m.allDay ? m.start.ms : utcToWall(zone, m.startUtc)) / DAY_MS) * DAY_MS + delta + (d.start % DAY_MS) : baseWall + delta;
-    applyDraft(c, { ...d, start, end: start + (d.end - d.start) }, now);
-    const rule = d.rule ? followStart({ ...d.rule }, m, o, d) : null;
-    if (rule?.until && rule.until === m.rule.until && delta > 0 && !d.allDay && !m.allDay) {
-      // Some calendars end a series at the very minute of its last start. That one is not to be lost when all move later.
-      const end = utcToWall(zone, untilMs(rule.until, m, zone));
-      if ((end - m.start.ms) % DAY_MS === 0) rule.until = utcStamp(wallToUtc(zoneFor(d.tz) ?? zone, end + delta));
-    }
-    setProp(c, 'RRULE', ruleFor(d, rule));
-    if (typeChanged || !rule) {
-      c.props = c.props.filter((x) => x.name !== 'EXDATE' && x.name !== 'RDATE');
-      root.comps = root.comps.filter((x) => x.name !== 'VEVENT' || x === c);
-    } else if (delta || d.tz !== zone.id) {
-      for (const x of c.props)
-        if (x.name === 'EXDATE' || x.name === 'RDATE') {
-          x.value = x.value.split(',').map((v) => shiftValue(v, delta)).join(',');
-        }
-      for (const x of p.overrides) {
-        const oc = at(x.comp);
-        const r = prop(oc, 'RECURRENCE-ID');
-        if (r) r.value = shiftValue(r.value, delta);
-      }
-    }
-    // Title, place and so on follow into exceptions that had not changed them.
-    for (const x of p.overrides) {
-      const oc = at(x.comp);
-      if (!root.comps.includes(oc)) continue;
-      for (const f of ['SUMMARY', 'LOCATION', 'X-APPLE-STRUCTURED-LOCATION']) {
-        const old = prop(m.comp, f);
-        const cur = prop(oc, f);
-        const nw = prop(c, f);
-        if ((old?.value ?? '') === (cur?.value ?? '')) setProp(oc, f, nw?.value ?? null, nw?.params ?? {});
-      }
-    }
-    changes = [{ calId, href, ics: finish(root) }];
-  }
+  } else changes = saveSeries(p, o, d, scope === 'all', now, uid);
 
   if (d.calId !== calId) {
     // Moving to another calendar is a new copy there, and only then a delete here.
     const last = changes[changes.length - 1];
-    if (scope === 'all' || !m?.rule || !o.repeats) {
+    if (scope === 'future') last.calId = d.calId;
+    else if (scope === 'all' && (p.master || p.overrides.length < 2))
       changes = [
         { calId: d.calId, href: newHref(href, uid), ics: withUid(last.ics!, uid) },
         { calId, href, ics: null },
       ];
-    } else if (scope === 'future') last.calId = d.calId;
     else {
-      const { ics } = createIcs({ ...d, rule: null }, now, uid);
-      changes = [{ calId: d.calId, href: newHref(href, uid), ics }, ...removeOcc(p, o, 'this', now)];
+      const c = alone(o, d, now, vtz);
+      setProp(c, 'UID', uid);
+      changes = [{ calId: d.calId, href: newHref(href, uid), ics: apart(p.root, [c]) }, ...removeOcc(p, o, 'this', now)];
     }
   }
   return changes;
 }
 
 const newHref = (href: string, uid: string) => href.slice(0, href.lastIndexOf('/') + 1) + uid + '.ics';
-
-function shiftValue(v: string, delta: number): string {
-  const w = readWhen({ name: 'X', params: {}, value: v });
-  return w ? stamp(w.ms + delta, w.allDay) + (w.tz === 'UTC' ? 'Z' : '') : v;
-}
-
-/** When the start day moves, weekly/monthly/yearly parts of the rule move with it. */
-function followStart(rule: RRule, m: CalEvent, o: Occ, d: Draft): RRule {
-  if (!m.rule || formatRule({ ...rule, count: undefined, until: undefined }) !== formatRule({ ...m.rule, count: undefined, until: undefined })) return rule;
-  const zone = zoneFor(m.start.tz) ?? homeZone;
-  return moveRule(rule, m.allDay ? wallDay(o.start) : wallDay(utcToWall(zone, o.start)), wallDay(d.start));
-}
 
 /** "example.com/tickets" is meant as an address on the web, whatever is left out in front of it. */
 export function asLink(s: string): string {
@@ -595,7 +707,12 @@ export function moveRule(was: RRule, oldDay: Day, newDay: Day): RRule {
   const nd = fromDay(newDay);
   const od = fromDay(oldDay);
   if (rule.byday.length) {
-    if (rule.freq === 'WEEKLY') rule.byday = rule.byday.map((b) => ({ n: 0, wd: (((b.wd + shift) % 7) + 7) % 7 }));
+    const by = (wd: number) => (((wd + shift) % 7) + 7) % 7;
+    if (rule.freq === 'WEEKLY') {
+      rule.byday = rule.byday.map((b) => ({ n: 0, wd: by(b.wd) }));
+      // Every other week on two days: the week itself moves along, or the two would fall into different ones.
+      if (rule.interval > 1 && rule.byday.length > 1) rule.wkst = by(rule.wkst);
+    }
     else if (rule.byday.length === 1) {
       // Not every month has a fifth Friday, but each has a last one.
       const last = nd.d + 7 > daysInMonth(nd.y, nd.m);
@@ -611,18 +728,23 @@ export function moveRule(was: RRule, oldDay: Day, newDay: Day): RRule {
 export function removeOcc(p: Parsed, o: Occ, scope: Scope, now = Date.now()): Change[] {
   const [calId, href] = splitKey(p.key);
   const m = p.master;
-  if (!m?.rule || !o.repeats || scope === 'all' || (scope === 'future' && o.rid === m.startUtc)) return [{ calId, href, ics: null }];
+  const series = isSeries(p);
+  // With the last of them goes the file: what is left would be nowhere to be seen.
+  const all = !series ? !p.overrides.some((x) => x !== o.ev && x.status !== 'cancelled') : scope === 'all' || (scope === 'future' ? opens(p, o) : !anyLeft(p, (rid) => rid !== o.rid));
+  if (all) return [{ calId, href, ics: null }];
   const root = cloneComp(p.root);
+  if (!series || !m) {
+    // Invited to some dates of a series only: each of them is by itself.
+    const own = root.comps[p.root.comps.indexOf(o.ev.comp)];
+    return [{ calId, href, ics: finish({ ...root, comps: root.comps.filter((x) => x !== own) }) }];
+  }
   if (scope === 'future') truncate(p, root, o.rid, now);
   else {
     const c = root.comps[p.root.comps.indexOf(m.comp)];
-    const r = ridProp(m, o.rid);
-    c.props.push({ name: 'EXDATE', params: r.params, value: r.value });
+    c.props.push({ ...ridProp(m, o.rid, zonesIn(p.root)), name: 'EXDATE' });
     touch(c, now);
     const gone = p.overrides.filter((x) => sameRid(x, o.rid)).map((x) => root.comps[p.root.comps.indexOf(x.comp)]);
     root.comps = root.comps.filter((x) => !gone.includes(x));
   }
   return [{ calId, href, ics: finish(root) }];
 }
-
-export { toDay };

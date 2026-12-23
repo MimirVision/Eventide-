@@ -186,9 +186,75 @@ describe('editing a weekly series', () => {
     const o = list(p, from, to)[2];
     const cs = saveEdit(p, o, { ...draftOf(o), start: wall(2026, 12, 23, 17, 30), end: wall(2026, 12, 23, 19, 30), title: 'Choir practice' }, 'all', NOW);
     const ps = apply(cs);
-    // The skipped week stays skipped; the exception keeps its own title.
-    expect(show(list(ps, from, to))).toEqual(['12-02 17:30 Choir practice', '12-15 18:00 Choir, guests', '12-23 17:30 Choir practice', '12-30 17:30 Choir practice']);
+    // The skipped week stays skipped; the exception keeps its own title and comes along otherwise.
+    expect(show(list(ps, from, to))).toEqual(['12-02 17:30 Choir practice', '12-16 17:30 Choir, guests', '12-23 17:30 Choir practice', '12-30 17:30 Choir practice']);
     agree(ps, cs);
+  });
+  it('changes all of them from a date that was changed by itself', () => {
+    let p = series();
+    const o = list(p, from, to)[1];
+    p = apply(saveEdit(p, o, { ...draftOf(o), title: 'Concert', end: wall(2026, 12, 8, 23), notes: 'Black clothes' }, 'this', NOW))[0];
+    const concert = list(p, from, to)[1];
+    // It says that it repeats, like its neighbours.
+    expect(draftOf(concert).rule?.freq).toBe('WEEKLY');
+    const cs = saveEdit(p, concert, { ...draftOf(concert), place: 'Church', start: wall(2026, 12, 8, 19), end: wall(2026, 12, 9) }, 'all', NOW);
+    const ps = apply(cs);
+    const os = list(ps, from, to);
+    expect(show(os)).toEqual(['12-01 19:00 Choir', '12-08 19:00 Concert', '12-15 19:00 Choir', '12-22 19:00 Choir', '12-29 19:00 Choir']);
+    // The place is everybody's now; what was special about the concert is not.
+    expect(os.map((x) => [x.ev.place, x.ev.notes, (x.end - x.start) / 3600_000])).toEqual([['Church', '', 2], ['Church', 'Black clothes', 5], ['Church', '', 2], ['Church', '', 2], ['Church', '', 2]]);
+    agree(ps, cs);
+  });
+  it('keeps what was deleted or changed later on when this and all later ones are changed', () => {
+    let p = series();
+    p = apply(removeOcc(p, list(p, from, to)[3], 'this', NOW))[0]; // 22 Dec
+    const o = list(p, from, to + 20).find((x) => x.day === toDay(2026, 12, 29))!;
+    p = apply(saveEdit(p, o, { ...draftOf(o), title: 'Party' }, 'this', NOW))[0];
+    const cs = saveEdit(p, list(p, from, to)[1], { ...draftOf(list(p, from, to)[1]), start: wall(2026, 12, 9, 18), end: wall(2026, 12, 9, 20), place: 'Hall' }, 'future', NOW, 'NEW');
+    const ps = apply(cs);
+    expect(show(list(ps, from, to + 7))).toEqual(['12-01 18:00 Choir', '12-09 18:00 Choir', '12-16 18:00 Choir', '12-30 18:00 Party', '01-06 18:00 Choir']);
+    agree(ps, cs);
+  });
+  it('is left with the one it was asked of when it stops repeating', () => {
+    let p = series();
+    const o = list(p, from, to)[2];
+    p = apply(saveEdit(p, o, { ...draftOf(o), title: 'Last one' }, 'this', NOW))[0];
+    const last = list(p, from, to)[2];
+    const stop = (scope: 'all' | 'future') => show(list(apply(saveEdit(p, last, { ...draftOf(last), rule: null }, scope, NOW)), from, to + 60));
+    expect(stop('all')).toEqual(['12-15 18:00 Last one']);
+    expect(stop('future')).toEqual(['12-01 18:00 Choir', '12-08 18:00 Choir', '12-15 18:00 Last one']);
+  });
+  it('has as many dates as before when it is moved beyond its end', () => {
+    const p = make({ start: wall(2026, 12, 25, 18), end: wall(2026, 12, 25, 19), rule: parseRule('FREQ=MONTHLY;UNTIL=20270630T215959Z') });
+    const o = list(p, from, to)[0];
+    const cs = saveEdit(p, o, { ...draftOf(o), start: wall(2027, 1, 4, 18), end: wall(2027, 1, 4, 19) }, 'all', NOW);
+    expect(list(apply(cs), from, to + 400).map((x) => new Date(x.start).toISOString().slice(0, 10))).toEqual(['01', '02', '03', '04', '05', '06', '07'].map((m) => `2027-${m}-04`));
+  });
+  it('takes the file away with the last of its dates', () => {
+    let p = make({ start: wall(2026, 12, 1, 18), end: wall(2026, 12, 1, 19), rule: parseRule('FREQ=WEEKLY;COUNT=3') });
+    p = apply(removeOcc(p, list(p, from, to)[1], 'this', NOW))[0];
+    p = apply(removeOcc(p, list(p, from, to)[0], 'this', NOW))[0];
+    expect(show(list(p, from, to))).toEqual(['12-15 18:00 Swim']);
+    expect(removeOcc(p, list(p, from, to)[0], 'this', NOW)[0].ics).toBeNull();
+  });
+  it('knows a series that is a plain list of dates', () => {
+    const p = parseResource('cal', '/c/x.ics', ['BEGIN:VCALENDAR', 'BEGIN:VEVENT', 'UID:x', 'DTSTART:20261201T080000Z', 'DTEND:20261201T090000Z', 'RDATE:20261204T080000Z,20261210T080000Z', 'SUMMARY:Maths', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n'));
+    const os = list(p, from, to);
+    expect(os.map((o) => o.repeats)).toEqual([true, true, true]);
+    expect(show(list(apply(removeOcc(p, os[1], 'this', NOW)), from, to))).toEqual(['12-01 09:00 Maths', '12-10 09:00 Maths']);
+    expect(show(list(apply(removeOcc(p, os[1], 'future', NOW)), from, to))).toEqual(['12-01 09:00 Maths']);
+    const later = (scope: 'this' | 'future' | 'all') => show(list(apply(saveEdit(p, os[1], { ...draftOf(os[1]), start: draftOf(os[1]).start + 3600_000, end: draftOf(os[1]).end + 3600_000 }, scope, NOW)), from, to));
+    expect(later('this')).toEqual(['12-01 09:00 Maths', '12-04 10:00 Maths', '12-10 09:00 Maths']);
+    expect(later('future')).toEqual(['12-01 09:00 Maths', '12-04 10:00 Maths', '12-10 10:00 Maths']);
+    expect(later('all')).toEqual(['12-01 10:00 Maths', '12-04 10:00 Maths', '12-10 10:00 Maths']);
+  });
+  it('takes only the one that was meant when somebody was invited to a few dates of a series', () => {
+    const one = (d: string) => ['BEGIN:VEVENT', 'UID:x', `RECURRENCE-ID:202612${d}T080000Z`, `DTSTART:202612${d}T080000Z`, `DTEND:202612${d}T090000Z`, `SUMMARY:Board ${d}`, 'END:VEVENT'];
+    const p = parseResource('cal', '/c/x.ics', ['BEGIN:VCALENDAR', ...one('04'), ...one('11'), 'END:VCALENDAR'].join('\r\n'));
+    const os = list(p, from, to);
+    expect(show(list(apply(removeOcc(p, os[0], 'all', NOW)), from, to))).toEqual(['12-11 09:00 Board 11']);
+    const moved = apply(saveEdit(p, os[0], { ...draftOf(os[0]), calId: 'family' }, 'all', NOW));
+    expect(moved.map((x) => [x.calId, show(list(x, from, to))])).toEqual([['family', ['12-04 09:00 Board 04']], ['cal', ['12-11 09:00 Board 11']]]);
   });
   it('deletes one, the rest, or everything', () => {
     const p = series();
@@ -279,6 +345,27 @@ describe('editing a weekly series', () => {
     expect(moved('FREQ=WEEKLY;BYDAY=TU,TH', tue22, toDay(2026, 12, 23))).toBe('WEEKLY;BYDAY=WE,FR');
     expect(moved('FREQ=MONTHLY;BYMONTHDAY=22', tue22, toDay(2027, 1, 5))).toBe('MONTHLY;BYMONTHDAY=5');
     expect(moved('FREQ=MONTHLY;BYDAY=4TU', tue22, tue22)).toBe('MONTHLY;BYDAY=4TU');
+  });
+  it('moves every other week along when it falls on two days', () => {
+    const p = make({ start: wall(2026, 12, 7, 18), end: wall(2026, 12, 7, 19), rule: parseRule('FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,FR') });
+    const o = list(p, from, to)[0];
+    const cs = saveEdit(p, o, { ...draftOf(o), start: wall(2026, 12, 10, 18), end: wall(2026, 12, 10, 19) }, 'all', NOW);
+    // Monday and the Friday after it, three days later: a Thursday and the Monday after it.
+    expect(show(list(p, from, to)).map((s) => s.slice(0, 5))).toEqual(['12-07', '12-11', '12-21', '12-25']);
+    expect(show(list(apply(cs), from, to)).map((s) => s.slice(0, 5))).toEqual(['12-10', '12-14', '12-24', '12-28']);
+    agree(apply(cs), cs);
+  });
+  it('leaves times that nobody touched the way they were written', () => {
+    const file = (...l: string[]) => parseResource('cal', '/c/x.ics', ['BEGIN:VCALENDAR', 'BEGIN:VEVENT', 'UID:x', ...l, 'SUMMARY:Flight', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n'));
+    const lines = (p: Parsed, d: Partial<Draft>) => saveEdit(p, list(p, from, to)[0], { ...draftOf(list(p, from, to)[0]), ...d }, 'all', NOW)[0].ics!.split('\r\n').filter((l) => /^(DTSTART|DTEND|DURATION)/.test(l) && !/:19|:20(?!26)/.test(l));
+    const flight = file('DTSTART;TZID=Europe/Oslo:20261210T100000', 'DTEND;TZID=America/New_York:20261210T130000');
+    expect(lines(flight, { title: 'Flight home' })).toEqual(['DTSTART;TZID=Europe/Oslo:20261210T100000', 'DTEND;TZID=America/New_York:20261210T130000']);
+    // An hour later it still lands on the clock over there.
+    expect(lines(flight, { start: wall(2026, 12, 10, 11), end: wall(2026, 12, 10, 20) })).toEqual(['DTSTART;TZID=Europe/Oslo:20261210T110000', 'DTEND;TZID=America/New_York:20261210T140000']);
+    // Eight in the morning, wherever one is.
+    const pills = file('DTSTART:20261210T080000', 'DURATION:PT15M');
+    expect(lines(pills, { notes: 'With water' })).toEqual(['DTSTART:20261210T080000', 'DURATION:PT15M']);
+    expect(lines(pills, { start: wall(2026, 12, 10, 9), end: wall(2026, 12, 10, 9, 15) })).toEqual(['DTSTART:20261210T090000', 'DTEND:20261210T091500']);
   });
   it('reads quotes in the names of guests', () => {
     const p = parseResource('cal', '/c/x.ics', "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:x\r\nDTSTART:20261224T100000Z\r\nATTENDEE;CN=\"Berg, Anna ^'Annie^'\":mailto:a@example.com\r\nSUMMARY:Tea\r\nEND:VEVENT\r\nEND:VCALENDAR");

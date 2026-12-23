@@ -64,6 +64,8 @@ export interface CalEvent {
   startUtc: number;
   endUtc: number;
   rule: RRule | null;
+  /** The rule of the series it belongs to, also for one of its dates that was changed by itself. */
+  series: RRule | null;
   exdates: Set<number>;
   rdates: number[];
   recurrenceId: number | null;

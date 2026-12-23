@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { DAY_MS, toDay } from '../src/core/cal.ts';
-import { createIcs, draftOf, occurrences, parseResource, removeOcc, saveEdit, setHomeZone } from '../src/core/event.ts';
+import { createIcs, draftOf, occurrences, parseResource, removeOcc, saveEdit, setHomeZone, type Parsed } from '../src/core/event.ts';
 import { merge3, sameEvent } from '../src/core/merge.ts';
 import { parseRule } from '../src/core/rrule.ts';
 import { zoneFor } from '../src/core/tz.ts';
@@ -13,16 +13,17 @@ const at = (d: number, h: number) => Date.UTC(2026, 11, d, h);
 const base = (o: Partial<Draft> = {}) =>
   createIcs({ title: 'Dinner', calId: 'c', allDay: false, start: at(8, 18), end: at(8, 20), tz: 'Europe/London', place: 'Home', geo: null, notes: '', url: '', rule: null, alarms: [-30], travel: 0, ...o }, NOW, 'EV').ics;
 const [from, to] = [toDay(2026, 12, 1), toDay(2027, 1, 15)];
-const seen = (ics: string) => occurrences(parseResource('c', '/c/EV.ics', ics), from, to, zone).sort((a, b) => a.start - b.start);
+const dates = (p: Parsed) => occurrences(p, from, to, zone).sort((a, b) => a.start - b.start);
+const seen = (ics: string) => dates(parseResource('c', '/c/EV.ics', ics));
 const edit = (ics: string, patch: Partial<Draft>, scope: Scope = 'all', nth = 0, later = 1) => {
   const p = parseResource('c', '/c/EV.ics', ics);
-  const o = occurrences(p, from, to, zone)[nth];
+  const o = dates(p)[nth];
   const c = saveEdit(p, o, { ...draftOf(o), ...patch }, scope, NOW + later * 60_000);
   return c[0].ics!;
 };
 const drop = (ics: string, nth: number) => {
   const p = parseResource('c', '/c/EV.ics', ics);
-  return removeOcc(p, occurrences(p, from, to, zone)[nth], 'this', NOW)[0].ics!;
+  return removeOcc(p, dates(p)[nth], 'this', NOW)[0].ics!;
 };
 
 describe('the same event changed in two places', () => {
@@ -53,6 +54,32 @@ describe('the same event changed in two places', () => {
     const b = base({ rule: parseRule('FREQ=WEEKLY;COUNT=4') });
     const r = merge3(b, edit(b, { title: 'Dinner out' }, 'this', 1), edit(b, { place: 'Nina’s' }, 'this', 2));
     expect(seen(r.ics).map((o) => `${o.ev.title} ${o.ev.place}`)).toEqual(['Dinner Home', 'Dinner out Home', 'Dinner Nina’s', 'Dinner Home']);
+  });
+  it('keeps a date deleted here while the series is moved there', () => {
+    const b = base({ rule: parseRule('FREQ=WEEKLY;COUNT=4') });
+    const later = edit(b, { start: at(8, 19), end: at(8, 21) });
+    for (const r of [merge3(b, drop(b, 1), later), merge3(b, later, drop(b, 1))]) {
+      expect(seen(r.ics).map((o) => [(o.day - from - 7) / 7, o.startMin / 60])).toEqual([[0, 19], [2, 19], [3, 19]]);
+      expect(r.clash).toEqual([]);
+    }
+  });
+  it('shows a date changed here once when the series is moved there', () => {
+    const b = base({ rule: parseRule('FREQ=WEEKLY;COUNT=4') });
+    const later = edit(b, { start: at(8, 19), end: at(8, 21) });
+    const special = edit(b, { title: 'Dinner out' }, 'this', 1);
+    for (const r of [merge3(b, special, later), merge3(b, later, special)]) expect(seen(r.ics).map((o) => `${o.startMin / 60} ${o.ev.title}`)).toEqual(['19 Dinner', '19 Dinner out', '19 Dinner', '19 Dinner']);
+  });
+  it('gives a date that was changed by itself what was changed for all', () => {
+    const b = edit(base({ rule: parseRule('FREQ=WEEKLY;COUNT=3') }), { title: 'Dinner out' }, 'this', 1);
+    const r = merge3(b, edit(b, { notes: 'Table for six' }, 'this', 1), edit(b, { place: 'Nina’s' }, 'all'));
+    expect(seen(r.ics).map((o) => `${o.ev.title}, ${o.ev.place}, ${o.ev.notes}`)).toEqual(['Dinner, Nina’s, ', 'Dinner out, Nina’s, Table for six', 'Dinner, Nina’s, ']);
+    expect(r.clash).toEqual([]);
+  });
+  it('knows the same times when they are written in another way', () => {
+    const b = base();
+    const other = b.replace(/DTEND.*/, 'DURATION:PT2H');
+    expect(sameEvent(b, other)).toBe(true);
+    expect(sameEvent(b, b.replace(/DTEND.*/, 'DURATION:PT3H'))).toBe(false);
   });
   it('merges alerts as a set, not one by one', () => {
     const b = base();
