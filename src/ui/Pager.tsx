@@ -116,34 +116,34 @@ export function Pager({ axis, index, min, max, keep, onNear, onIndex, onAt, chil
     return () => el.removeEventListener('wheel', wheel);
   }, []);
 
-  // First layout, and every resize, lands exactly on the current page.
+  // First layout, and every resize, lands exactly on the current page. So does a new day, which moves them all.
   useLayoutEffect(() => {
     if (!len) return;
     at.current = going.current ?? at.current;
     going.current = null;
     setNear(at.current);
     put((at.current - min) * len);
-  }, [len]);
+  }, [len, min]);
 
+  /** A page to be on at once, as soon as it is in the document. Until then a browser would stop at the nearest one that is. */
+  const jump = useRef<number | null>(null);
   useLayoutEffect(() => {
     if (!len || index === (going.current ?? at.current)) return;
     rest.stop();
-    const step = Math.sign(index - at.current);
-    if (Math.abs(index - at.current) > 1) {
-      // Skip the middle of a long trip.
-      at.current = index - step;
-      setNear(index - step);
-      put((index - step - min) * len);
+    const still = calm.value;
+    going.current = still ? null : index;
+    if (still || Math.abs(index - at.current) > 1) {
+      // Skip the middle of a long trip, or all of it.
+      at.current = jump.current = still ? index : index - Math.sign(index - at.current);
+      setNear(at.current);
     }
-    if (calm.value) {
-      at.current = index;
-      setNear(index);
-      put((index - min) * len);
-    } else {
-      going.current = index;
-      requestAnimationFrame(() => ref.current && put((index - min) * len, true));
-    }
+    if (!still) requestAnimationFrame(() => ref.current && put((index - min) * len, true));
   }, [index]);
+  useLayoutEffect(() => {
+    if (jump.current !== near) return;
+    jump.current = null;
+    put((near - min) * len);
+  }, [near]);
 
   const pages: number[] = [];
   for (let i = Math.max(min, near - 1); i <= Math.min(max, near + 1); i++) pages.push(i);

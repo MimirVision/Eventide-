@@ -51,8 +51,8 @@ export function Turn({ by, what }: { by: (n: 1 | -1) => void; what: string }) {
   if (!wide.value) return null;
   return (
     <span class="turn">
-      <button class="round" onClick={() => by(-1)} aria-label={`Previous ${what}`}><Icon name="caret-left" size={19} /></button>
-      <button class="round" onClick={() => by(1)} aria-label={`Next ${what}`}><Icon name="caret-right" size={19} /></button>
+      <button class="round" onClick={() => by(-1)} aria-label={`Previous ${what}`} aria-keyshortcuts="ArrowLeft"><Icon name="caret-left" size={19} /></button>
+      <button class="round" onClick={() => by(1)} aria-label={`Next ${what}`} aria-keyshortcuts="ArrowRight"><Icon name="caret-right" size={19} /></button>
     </span>
   );
 }
@@ -60,7 +60,7 @@ export function Turn({ by, what }: { by: (n: 1 | -1) => void; what: string }) {
 export function HeadActions() {
   return (
     <div class="head-acts">
-      <button class="round" onClick={() => { primeKeyboard(); push({ kind: 'search' }); }} aria-label="Search">
+      <button class="round" onClick={() => { primeKeyboard(); push({ kind: 'search' }); }} aria-label="Search" aria-keyshortcuts="/">
         <Icon name="magnifying-glass" size={21} />
       </button>
       <button class="round" onClick={() => push({ kind: 'menu' })} aria-label="Calendars and settings">

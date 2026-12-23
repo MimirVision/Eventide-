@@ -80,7 +80,7 @@ export function Sheet({ n, leaving, title, side, children, footer, tall, tone, l
           <header class="sheet-head">
             <h2>{title}</h2>
             {side}
-            <button class="round" onClick={close} aria-label="Close">
+            <button class="round" onClick={close} aria-label="Close" aria-keyshortcuts="Escape">
               <Icon name="x" size={19} />
             </button>
           </header>

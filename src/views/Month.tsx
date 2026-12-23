@@ -102,6 +102,7 @@ export function MonthView({ bare = false }: { bare?: boolean }) {
   }, []);
 
   // Rest a finger, then slide across the days. Where events can be told apart, they are what is held.
+  const plain = detail && !bare; // titles over the whole screen, with nothing beside them to follow the finger
   useEffect(() => {
     let trip: Trip | null = null;
     const slide = (d: Day) => {
@@ -113,22 +114,22 @@ export function MonthView({ bare = false }: { bare?: boolean }) {
       scrubbing.value = false;
     };
     return onHold<{ d: Day; occ: Occ | null; node: Element }>(wrap.current!, {
-      ms: bare ? 320 : 170,
+      ms: plain ? 360 : bare ? 320 : 170,
       mouseDrag: true,
       pick: (el) => {
         const c = el.closest<HTMLElement>('.page:not([inert]) [data-day]');
         if (!c) return null;
         const d = Number(c.dataset.day);
-        const node = bare ? el.closest<HTMLElement>('[data-occ]') : null;
+        const node = detail ? el.closest<HTMLElement>('[data-occ]') : null;
         return { d, occ: (node && store.occurrence(node.dataset.occ!, d)) || null, node: node ?? c };
       },
       menu: ({ d, occ, node }, p) => (occ ? eventMenu(occ, p, node) : push({ kind: 'quick', day: d })),
-      hold: ({ d, occ, node }, p) => (occ ? eventMenu(occ, p, node) : slide(d)),
+      hold: ({ d, occ, node }, p) => (occ ? eventMenu(occ, p, node) : plain ? push({ kind: 'quick', day: d }) : slide(d)),
       release: stop,
       drag: {
         start: ({ d, occ }, p) => {
-          if (!occ) return slide(d);
-          if (!canEdit(occ)) return false;
+          if (!occ && !plain) return slide(d);
+          if (!occ || !canEdit(occ)) return false;
           eventMenu(null);
           trip = carry(occ, d, p);
         },
@@ -141,7 +142,7 @@ export function MonthView({ bare = false }: { bare?: boolean }) {
         cancel: () => (trip?.cancel(), stop()),
       },
     });
-  }, []);
+  }, [plain]);
 
   return (
     <div class={`month${detail ? ' detail' : ''}${bare ? ' bare' : ''}`} style={`${skyVars.value};--gut:${gut}px`}>

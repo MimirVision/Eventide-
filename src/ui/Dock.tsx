@@ -43,6 +43,7 @@ export function Dock({ go }: { go: (v: View) => void }) {
               key={v}
               class={v === at ? 'on' : undefined}
               aria-current={v === at ? 'page' : undefined}
+              aria-keyshortcuts={back ? 'T' : v !== 'timeline' ? NAMES[v][0] : big ? 'D' : undefined}
               onClick={() => {
                 if (big && v === 'timeline') {
                   openedDay.value = { day: back ? today.value : focus.value, from: null, num: null };
@@ -71,7 +72,7 @@ export function Add() {
     push({ kind: 'quick', day: openedDay.value?.day });
   };
   return (
-    <button class="add" onClick={add} aria-label="Add something">
+    <button class="add" onClick={add} aria-label="Add something" aria-keyshortcuts="N">
       <Icon name="plus" size={26} />
     </button>
   );

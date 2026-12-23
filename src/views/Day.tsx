@@ -126,7 +126,7 @@ function DayRoom({ open, leaving, gone }: { open: OpenDay; leaving: boolean; gon
         {(d) => <DayPage key={d} d={d} w={size.w} onBar={d === day ? setBar : undefined} />}
       </Pager>
       <div class={`dbar${bar.solid ? ' solid' : ''}${bar.sharp ? ' sharp' : ''}`} style={surface(tone.bg, tone.ink)}>
-        <button class="round" onClick={close} aria-label="Close day">
+        <button class="round" onClick={close} aria-label="Close day" aria-keyshortcuts="Escape">
           <Icon name="caret-down" size={22} />
         </button>
         <div class="strip7" role="group" aria-label="This week">

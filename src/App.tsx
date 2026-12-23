@@ -12,6 +12,7 @@ import { Timeline } from './views/Timeline.tsx';
 import { WeekView } from './views/Week.tsx';
 import { Welcome } from './views/Welcome.tsx';
 import { YearView } from './views/Year.tsx';
+import { tips } from './views/tips.ts';
 
 /** Phones: four views side by side, swiped or chosen in the dock. */
 function Slim() {
@@ -152,7 +153,11 @@ function keys(e: KeyboardEvent): void {
 export function App() {
   useEffect(() => {
     addEventListener('keydown', keys);
-    return () => removeEventListener('keydown', keys);
+    addEventListener('pointerover', tips);
+    return () => {
+      removeEventListener('keydown', keys);
+      removeEventListener('pointerover', tips);
+    };
   }, []);
   const covered = layers.value.some((l) => !l.leaving);
   return (

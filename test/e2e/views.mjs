@@ -424,6 +424,22 @@ part('the month by hand', async ({ page, f, check }) => {
   await f.pinch([200, 380], 90, 200);
   await sleep(500);
   check('two fingers apart bring out the titles', await page.locator('.month.detail').count() === 1);
+  // Now that events can be told apart, they are what is held.
+  const museum = page.locator('.month .page:not([inert]) .tt', { hasText: 'Museum' });
+  await f.hold(await middle(museum));
+  check('holding a title opens its menu', await until(async () => /^Museum/.test(await page.locator('.menu').innerText().catch(() => ''))));
+  await page.keyboard.press('Escape');
+  await sleep(300);
+  const [cx, cy] = await middle(cell(20803));
+  await f.drag(await middle(museum), [cx, cy], { hold: 480, ms: 300, steps: 16, rest: 120 });
+  check('and it can be carried to another day', await until(async () => /Museum moved to Wednesday 16 Dec/.test(await says(page))), await says(page));
+  await page.locator('.toast button').click();
+  await sleep(400);
+  const [ex, ey] = await middle(cell(20807));
+  await f.hold([ex, ey + 20]);
+  check('holding an empty place adds something there', await until(async () => /Sun 20 Dec/.test(await page.locator('.quick').innerText().catch(() => ''))), await page.locator('.quick').innerText().catch(() => 'nothing'));
+  await page.keyboard.press('Escape');
+  await until(async () => !(await page.locator('.layer').count()));
   await f.pinch([200, 420], 220, 80);
   await sleep(500);
   check('together they sink again', await page.locator('.month.detail').count() === 0);
@@ -568,6 +584,80 @@ part('less motion', async ({ page, f, check }) => {
   await f.drag([340, 420], [40, 424]);
   check('swiping still turns the day', await until(async () => /23 December/.test(await page.locator('.dayroom').getAttribute('aria-label'))));
 }, { reducedMotion: 'reduce' });
+
+/** Far away with the arrow keys, then back with one key: the page asked for, not one beside it. */
+const farAndBack = async ({ page, check }) => {
+  const at = (sel) =>
+    page.evaluate((sel) => {
+      const a = document.querySelector(`${sel} .pages`).getBoundingClientRect();
+      const p = [...document.querySelectorAll(`${sel} .page`)].find((e) => Math.abs(e.getBoundingClientRect().left - a.left) < 2 && Math.abs(e.getBoundingClientRect().top - a.top) < 2);
+      return p ? `${p.inert ? 'asleep ' : ''}${p.querySelector('[data-day="20809"], .ridge') ? 'here' : 'elsewhere'}` : 'between two pages';
+    }, sel);
+  for (const [key, sel, n, title, there] of [
+    ['m', '.month', 5, () => page.locator('.month .head-title').innerText(), /December/],
+    ['w', '.week', 6, () => page.locator('.week .head-title').innerText(), /Week 52/],
+    ['y', '.year', 3, () => page.locator('.year .head-title').innerText(), /2026/],
+    ['d', '.dayroom', 7, () => page.locator('.dayroom').getAttribute('aria-label'), /22 December/],
+  ]) {
+    await page.keyboard.press(key);
+    await sleep(900);
+    for (let i = 0; i < n; i++) {
+      await page.keyboard.press('ArrowRight');
+      await sleep(60);
+    }
+    await sleep(700);
+    check(`${sel}: far away it stands on a page`, /^(elsewhere|here)$/.test(await at(sel)) && !there.test(await title()), `${await at(sel)} ${await title()}`);
+    await page.keyboard.press('t');
+    await sleep(1100);
+    check(`${sel}: today is today`, (await at(sel)) === 'here' && there.test(await title()), `${await at(sel)} ${await title()}`);
+  }
+};
+part('left open overnight', async ({ page, check }) => {
+  const hours = (n) => page.clock.fastForward(n * 3_600_000).then(() => sleep(1100));
+  const panel = () => page.locator('.panel header').innerText().then((t) => t.replace(/\s+/g, ' '));
+  const level = (sel) => page.evaluate((sel) => Math.abs(document.querySelector(`${sel} .page:not([inert])`).getBoundingClientRect().left - document.querySelector(`${sel} .pages`).getBoundingClientRect().left) < 2 && Math.abs(document.querySelector(`${sel} .page:not([inert])`).getBoundingClientRect().top - document.querySelector(`${sel} .pages`).getBoundingClientRect().top) < 2, sel);
+  await page.keyboard.press('m');
+  await sleep(900);
+  await hours(14);
+  check('the month moves on to the new day', /^Today 23 December/.test(await panel()), await panel());
+  await hours(9 * 24);
+  check('and into the next month', /^Today 1 January/.test(await panel()) && /January/.test(await page.locator('.month .head-title').innerText()) && (await level('.month')), await panel());
+  await page.locator('.month .page:not([inert]) .cell').nth(13).click();
+  await hours(24);
+  check('a day chosen by hand stays', /14 Jan/.test(await panel()) && (await level('.month')), await panel());
+  await hours(16 * 24);
+  await hours(16 * 24);
+  check('also when a month has gone by', /14 Jan/.test(await panel()) && /January/.test(await page.locator('.month .head-title').innerText()) && (await level('.month')), await panel());
+  await page.keyboard.press('t');
+  await page.keyboard.press('w');
+  await sleep(1200);
+  const week = () => page.locator('.week .head-title').innerText().then((t) => t.replace(/\s+/g, ' '));
+  const was = await week();
+  await hours(7 * 24);
+  check('the week goes along', (await week()) !== was && (await level('.week')) && (await page.locator('.week .page:not([inert]) .wbg rect[style*="--today"]').count()) === 1, `${was} -> ${await week()}`);
+  await page.keyboard.press('ArrowRight');
+  await sleep(1000);
+  const next = await week();
+  await hours(7 * 24);
+  check('another week stays', (await week()) === next && (await level('.week')), `${next} -> ${await week()}`);
+  await page.keyboard.press('t');
+  await page.keyboard.press('d');
+  await sleep(1000);
+  const day = () => page.locator('.dayroom').getAttribute('aria-label');
+  const a = await day();
+  await hours(24);
+  const b = await day();
+  check('the page of today is that of the new day', a !== b && (await level('.dayroom')) && /Today/.test(await page.locator('.dayroom .page:not([inert])').innerText()), `${a} -> ${b}`);
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await sleep(1000);
+  const c = await day();
+  await hours(24);
+  check('that of another day stays', (await day()) === c && (await level('.dayroom')) && /Tomorrow/.test(await page.locator('.dayroom .page:not([inert])').innerText()), `${c} -> ${await day()}`);
+});
+
+part('far away and back', farAndBack);
+part('far away and back without movement', farAndBack, { reducedMotion: 'reduce' });
 
 // ---------------------------------------------------------------- other shapes of phone
 
@@ -810,6 +900,26 @@ part('with a mouse', async ({ page, check }) => {
   check('the wheel still scrolls the hours', (await page.locator('.right .page:not([inert]) .vscroll').evaluate((e) => e.scrollTop)) > s0 + 60);
   await page.mouse.wheel(120, 0);
   check('sideways turns the week', await until(async () => /Week 53/.test(await title())), await title());
+}, { viewport: { width: 1280, height: 800 }, hasTouch: false, isMobile: false });
+
+part('what a mouse is told', async ({ page, check }) => {
+  const told = async (loc) => {
+    await loc.first().hover();
+    return loc.first().evaluate((e) => e.title);
+  };
+  const says = async (what, loc, want) => {
+    const t = await told(loc);
+    check(what, t === want, JSON.stringify(t));
+  };
+  await says('a button without words: its name and its key', page.locator('.left [aria-label="Search"]'), 'Search (/)');
+  await says('the way to the next month', page.locator('.turn [aria-label="Next month"]'), 'Next month (→)');
+  await says('one with words: only the key', page.locator('.dock button', { hasText: 'Week' }), 'Key W');
+  await says('a title that is cut short: all of it', page.locator('.month .page:not([inert]) .tt', { hasText: 'Swimming' }).last(), 'Swimming, Ella\nFri 25 Dec, 16:30 – 17:30\nEastbank Pool');
+  await says('nothing over what the list says already', page.locator('.timeline [data-occ]'), '');
+  await page.keyboard.press('w');
+  await sleep(700);
+  await says('a stay, as a bar over the week', page.locator('.week .page:not([inert]) .abar', { hasText: 'Cabin' }), 'Cabin\nSun 27 Dec – Wed 30 Dec\nLake house');
+  await says('an event among the hours', page.locator('.week .page:not([inert]) .blk', { hasText: 'Lunch' }), 'Lunch with Maya\nTue 22 Dec, 12:15 – 13:15\nCorner Café');
 }, { viewport: { width: 1280, height: 800 }, hasTouch: false, isMobile: false });
 
 part('carrying with a mouse', async ({ page, check }) => {

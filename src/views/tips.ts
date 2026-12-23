@@ -1,0 +1,26 @@
+/** What a mouse is told when it rests: the name of a button without words, the key that does the same, and all of an event of which only a little shows. */
+import { plainTitle } from '../core/store.ts';
+import { store } from '../state.ts';
+import { whenText } from './actions.ts';
+import { dayUnder } from './drop.ts';
+import { whereOf } from './rows.ts';
+
+const SIGNS: Record<string, string> = { ArrowLeft: '←', ArrowRight: '→', Escape: 'Esc' };
+
+export function tips(e: PointerEvent): void {
+  if (e.pointerType !== 'mouse') return;
+  const el = (e.target as Element).closest<HTMLElement>('[data-occ], button');
+  if (!el) return;
+  if (el.dataset.occ) {
+    // The list says it all already.
+    const home = el.matches('.tt, .blk, .abar, .wcard li') && (el.closest<HTMLElement>('[data-day]') ?? dayUnder(e.clientX, e.clientY));
+    const o = home && store.occurrence(el.dataset.occ, Number(home.dataset.day));
+    if (o) el.title = [plainTitle(o.ev.title), whenText(o, true), whereOf(o, true)].filter(Boolean).join('\n');
+    return;
+  }
+  const name = el.textContent!.trim() ? '' : el.getAttribute('aria-label');
+  const key = el.getAttribute('aria-keyshortcuts');
+  const sign = key && (SIGNS[key] ?? key);
+  const text = name && sign ? `${name} (${sign})` : name || (sign && `Key ${sign}`);
+  if (text) el.title = text;
+}

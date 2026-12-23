@@ -67,7 +67,7 @@ export function nudger(y: number): (el: HTMLElement | null | undefined, y: numbe
 }
 
 /** Whatever floats above a day does not hide it. */
-const dayUnder = (x: number, y: number, under = document.elementsFromPoint(x, y)) => under.map((e) => e.closest<HTMLElement>('[data-day]')).find((e) => e && !e.closest('[inert]'));
+export const dayUnder = (x: number, y: number, under = document.elementsFromPoint(x, y)) => under.map((e) => e.closest<HTMLElement>('[data-day]')).find((e) => e && !e.closest('[inert]'));
 
 export interface Trip {
   move(p: Point): void;

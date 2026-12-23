@@ -264,6 +264,16 @@ export const seek = signal<{ day: Day; smooth: boolean; n: number }>({ day: toda
 /** A splash: something was dropped on this day. */
 export const splash = signal<{ day: Day; id: string; n: number } | null>(null);
 
+// Left open overnight, whatever showed today shows the new one.
+let lately = today.peek();
+effect(() => {
+  const was = lately;
+  lately = today.value;
+  if (lately === was) return;
+  if (focus.peek() === was) focus.value = lately;
+  if (openedDay.peek()?.day === was) openedDay.value = { day: lately, from: null, num: null };
+});
+
 let seekN = 0;
 export function goTo(day: Day, smooth = true): void {
   batch(() => {
