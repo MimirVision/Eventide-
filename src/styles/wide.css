@@ -85,7 +85,7 @@
   .side .tools { top: calc(var(--st) + 6px); left: auto; right: calc(max(8px, var(--sr)) + 96px); padding: 0; gap: 8px; }
   .side .chips { flex: none; padding: 0; overflow: visible; -webkit-mask: none; mask: none; }
   .side .week-pages { top: calc(var(--st) + 48px); }
-  .side .wday { flex-direction: row; justify-content: center; align-items: center; gap: 5px; height: 32px; padding-top: 6px; }
+  .side .wday { flex-direction: row; justify-content: center; align-items: baseline; gap: 5px; padding-top: 6px; }
   .side .wday b { font-size: 19px; }
   .side .vfoot { height: calc(var(--sb) + 30px); }
   /* The outer cards reach under the notch, their words do not. */

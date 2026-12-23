@@ -257,6 +257,35 @@ part('carrying an event across a view', async ({ page, f, check }) => {
   check('a hold without moving still opens the menu', (await page.locator('.layer').count()) === 0);
 });
 
+part('the whole days of a week', async ({ page, f, check }) => {
+  await page.keyboard.press('w');
+  await sleep(1300);
+  const bar = (t) => page.locator('.week .page:not([inert]) .abar', { hasText: t });
+  const head = (d) => page.locator(`.week .page:not([inert]) .wday[data-day="${d}"]`);
+  const parcel = await middle(bar('Return').first());
+  await f.hold(parcel);
+  check('holding one opens its menu', await until(async () => /Return the parcel/.test(await page.locator('.menu').innerText().catch(() => ''))));
+  await page.keyboard.press('Escape');
+  await sleep(300);
+  // Wednesday's to-do goes to Friday, along the row of whole days.
+  const [x] = await middle(head(20812));
+  await f.drag(parcel, [x, parcel[1]], { hold: 480, ms: 260, steps: 16, rest: 120 });
+  check('and it can be carried along', await until(async () => /Return the parcel moved to Friday 25 Dec/.test(await says(page))), await says(page));
+  await page.locator('.toast button').click();
+  await sleep(400);
+  // Down into the hours it stays a whole day.
+  await f.drag(await middle(bar('Return').first()), [x, 520], { hold: 480, ms: 260, steps: 16, rest: 120 });
+  check('also over the hours', await until(async () => /Return the parcel moved to Friday 25 Dec/.test(await says(page))), await says(page));
+  await page.locator('.toast button').click();
+  await sleep(400);
+  // Something with a time, dropped on the name of a day, keeps its time.
+  const lunch = page.locator('.week .page:not([inert]) .blk', { hasText: 'Lunch' }).first();
+  await f.drag(await middle(lunch), [x, 150], { hold: 480, ms: 300, steps: 16, rest: 120 });
+  check('an event goes up to a day and keeps its hour', (await until(async () => /Lunch with Maya moved to Friday 25 Dec/.test(await says(page)))) && /12:15/.test(await lunch.getAttribute('aria-label')), `${await says(page)} ${await lunch.getAttribute('aria-label')}`);
+  await f.hold([x, 150]);
+  check('holding the name of a day adds something to it', await until(async () => /Fri 25 Dec|25 Dec/.test(await page.locator('.quick').innerText().catch(() => ''))), await page.locator('.quick').innerText().catch(() => ''));
+});
+
 part('carrying an event to another week', async ({ page, f, check }) => {
   await page.keyboard.press('w');
   await sleep(1300);

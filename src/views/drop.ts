@@ -66,6 +66,9 @@ export function nudger(y: number): (el: HTMLElement | null | undefined, y: numbe
   };
 }
 
+/** Whatever floats above a day does not hide it. */
+const dayUnder = (x: number, y: number, under = document.elementsFromPoint(x, y)) => under.map((e) => e.closest<HTMLElement>('[data-day]')).find((e) => e && !e.closest('[inert]'));
+
 export interface Trip {
   move(p: Point): void;
   end(): void;
@@ -103,8 +106,7 @@ export function carry(occ: Occ, day: Day, p: Point, home?: { grid: Element; grab
   const aim = () => {
     const under = document.elementsFromPoint(last.x, last.y);
     lean(under[0]);
-    // Whatever floats above a day does not hide it.
-    let cell = under.map((e) => e.closest<HTMLElement>('[data-day]')).find((e) => e && !e.closest('[inert]'));
+    let cell = dayUnder(last.x, last.y, under);
     if (home && cell?.contains(home.grid)) cell = undefined;
     const grid = cell ? cell.closest('.hgrid') : home?.grid;
     const at = len !== null && grid ? grids.get(grid)?.(last) : undefined;
@@ -164,9 +166,11 @@ export function holdEvents(el: HTMLElement, o: { find?(id: string, day: Day): Oc
   const find = o.find ?? ((id, day) => store.occurrence(id, day));
   return onHold<{ occ: Occ | null; day: Day; node: Element }>(el, {
     mouseDrag: true,
-    pick: (x) => {
-      const home = x.closest<HTMLElement>('[data-day]');
-      if (!home || x.closest('.tick, .hgrid')) return null;
+    pick: (x, e) => {
+      if (x.closest('.tick, .hgrid')) return null;
+      // The bar of a stay lies across several days: the one under the finger counts.
+      const home = x.closest<HTMLElement>('[data-day]') ?? dayUnder(e.clientX, e.clientY);
+      if (!home) return null;
       const node = x.closest<HTMLElement>('[data-occ]');
       const day = Number(home.dataset.day);
       const occ = (node && find(node.dataset.occ!, day)) || null;

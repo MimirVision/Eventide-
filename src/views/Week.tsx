@@ -131,6 +131,8 @@ function Hours({ first, w, h }: { first: Day; w: number; h: number }) {
     }
   };
 
+  useEffect(() => holdEvents(root.current!, { empty: (day) => push({ kind: 'quick', day }) }), []);
+
   const bars = allDay(days);
   const lanes = low ? 2 : 3;
   const strip = bars.length ? Math.min(lanes, Math.max(...bars.map((b) => b.lane + 1))) * BAR + 4 : 0;
@@ -141,16 +143,17 @@ function Hours({ first, w, h }: { first: Day; w: number; h: number }) {
         <clipPath id={id}><path /></clipPath>
         <g clip-path={`url(#${id})`}>
           {days.map((d, i) => (
-            <rect key={d} x={i ? lead + i * col - 0.5 : -1} y="0" width={col + (i === 0 ? lead : i === 6 ? end : 0) + 1.5} height={h} style={`fill:${dayBg(d)}`} />
+            <rect key={d} x={i ? lead + i * col - 0.5 : -1} y="0" width={col + (i === 0 ? lead : i === 6 ? end : 0) + 1.5} height={h} style={`fill:${dropDay.value === d ? `color-mix(in srgb, ${dayInk(d)} 16%, ${dayBg(d)})` : dayBg(d)}`} />
           ))}
         </g>
       </svg>
-      <div class="wdays" style={`left:${lead}px;right:${end}px;height:${TOP}px`}>
+      {/* As high as the bars below them, which lie on top: wherever something is dropped up here, it is on a day. */}
+      <div class="wdays" style={`left:${lead}px;right:${end}px;height:${TOP + strip}px`}>
         {days.map((d) => {
           const wx = forecast.value?.days.find((x) => x.day === d);
           const load = store.load(d);
           return (
-            <button key={d} class="wday" style={`color:${dayInk(d)}`} onClick={(e) => openDay(d, e.currentTarget)} aria-label={`Open ${n.full(d)}`}>
+            <button key={d} data-day={d} class="wday" style={`color:${dayInk(d)}`} onClick={(e) => openDay(d, e.currentTarget)} aria-label={`Open ${n.full(d)}`}>
               <i>{n.weekday(d, 'short')}</i>
               <b style={`font-weight:${Math.round(420 + load * 280)}`}>{n.day(d, { day: 'numeric' }).replace(/\D/g, '')}</b>
               {wx && <em><WxIcon sky={wx.sky} size={13} />{showTemp(wx.hi, fahrenheit.value)}</em>}
@@ -160,7 +163,7 @@ function Hours({ first, w, h }: { first: Day; w: number; h: number }) {
       </div>
       <div class="wall" style={`top:${TOP}px;left:${lead}px;right:${end}px;height:${strip}px`}>
         {bars.filter((b) => b.lane < lanes).map((b) => (
-          <button key={b.occ.id} class={`abar${b.to > b.from ? ' long' : ''}`} onClick={() => push({ kind: 'event', occ: b.occ })} style={`left:${(b.from / 7) * 100}%;width:calc(${((b.to - b.from + 1) / 7) * 100}% - 3px);top:${b.lane * BAR}px;--c:${colorOf(b.occ)};color:${dayInk(first + b.from)};--blk:${dayBlock(first + b.from)}`}>
+          <button key={b.occ.id} data-occ={b.occ.id} class={`abar${b.to > b.from ? ' long' : ''}${carried.value === b.occ.id ? ' lifted' : ''}`} onClick={() => push({ kind: 'event', occ: b.occ })} style={`left:${(b.from / 7) * 100}%;width:calc(${((b.to - b.from + 1) / 7) * 100}% - 3px);top:${b.lane * BAR}px;--c:${colorOf(b.occ)};color:${dayInk(first + b.from)};--blk:${dayBlock(first + b.from)}`}>
             {b.text}
           </button>
         ))}
