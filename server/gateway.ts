@@ -33,11 +33,13 @@ interface Session {
 }
 
 const APPLE = 'https://caldav.icloud.com';
-const METHODS = new Set(['PROPFIND', 'REPORT', 'PUT', 'DELETE']);
+const METHODS = new Set(['PROPFIND', 'REPORT', 'GET', 'PUT', 'DELETE']);
 const YEAR = 400 * 86_400; // seconds; the most browsers allow
 const MAX_BODY = 2_000_000;
 const MAX_FEED = 12_000_000;
+/** How long one question to the calendar server may take, and all of them together. The app itself waits 40 seconds: it should hear why, not give up first. */
 const TIMEOUT = 25_000;
+const WHOLE = 34_000;
 
 class Problem extends Error {
   status: number;
@@ -112,11 +114,20 @@ interface Ask {
   body?: string;
 }
 
-/** Follows redirects by hand, so the password is never sent anywhere unexpected. */
-async function dav(url: URL, auth: string, ask: Ask, env: Env): Promise<{ res: Response; url: URL }> {
+const timed = (e: unknown) => (e as Error | undefined)?.name === 'TimeoutError';
+function silent(at: URL, late: boolean): Problem {
+  const who = /(^|\.)icloud\.com(\.cn)?$/.test(at.hostname) ? 'Apple\'s calendar server' : 'The calendar server';
+  return new Problem(504, 'upstream', late ? `${who} did not answer in time. Try again in a minute.` : `Your server could not reach ${who.replace(/^The/, 'the')}. Try again in a minute.`);
+}
+
+/** Follows redirects by hand, so the password is never sent anywhere unexpected. `until` is when the app stops waiting. */
+async function dav(url: URL, auth: string, ask: Ask, env: Env, until = Date.now() + WHOLE): Promise<{ res: Response; url: URL }> {
   let at = url;
+  let again = ask.method !== 'PUT' && ask.method !== 'DELETE'; // reading twice does no harm
   for (let hop = 0; hop < 5; hop++) {
     if (!allowed(at, env)) throw new Problem(502, 'upstream', 'The calendar server pointed somewhere unexpected.');
+    const left = Math.min(TIMEOUT, until - Date.now());
+    if (left <= 0) throw silent(at, true);
     let res: Response;
     try {
       res = await fetch(at, {
@@ -124,14 +135,18 @@ async function dav(url: URL, auth: string, ask: Ask, env: Env): Promise<{ res: R
         headers: { 'user-agent': 'Eventide/1.0', accept: '*/*', ...ask.headers, authorization: auth },
         body: ask.body,
         redirect: 'manual',
-        signal: AbortSignal.timeout(TIMEOUT),
+        signal: AbortSignal.timeout(left),
       });
-    } catch {
-      throw new Problem(504, 'upstream', 'The calendar server did not answer.');
+    } catch (e) {
+      if (timed(e) || !again) throw silent(at, timed(e));
+      again = false;
+      hop--;
+      continue;
     }
-    const to = res.status >= 300 && res.status < 400 ? res.headers.get('location') : null;
-    if (!to) return { res, url: at };
+    if (res.status < 300 || res.status >= 400 || res.status === 304) return { res, url: at };
+    const to = res.headers.get('location');
     await res.body?.cancel();
+    if (!to || !URL.canParse(to, at)) throw new Problem(502, 'upstream', 'The calendar server pointed somewhere unexpected.');
     at = new URL(to, at);
   }
   throw new Problem(502, 'upstream', 'The calendar server kept redirecting.');
@@ -146,24 +161,28 @@ export function hrefIn(xml: string, prop: string): string | null {
   return m ? plain(m[1]) : null;
 }
 
-async function ask(url: URL, auth: string, prop: string, body: string, env: Env): Promise<{ href: string | null; url: URL }> {
-  const r = await dav(url, auth, { method: 'PROPFIND', headers: XML, body }, env);
+async function ask(url: URL, auth: string, prop: string, body: string, env: Env, until: number): Promise<{ href: string | null; url: URL; status: number }> {
+  const r = await dav(url, auth, { method: 'PROPFIND', headers: XML, body }, env, until);
   if (r.res.status === 401) throw new Problem(401, 'denied', 'denied');
   if (r.res.status === 403) throw new Problem(403, 'refused', 'The calendar server refused this account.');
   if (r.res.status === 429 || r.res.status >= 500) throw new Problem(503, 'busy', 'The calendar server is busy. Wait a minute and try again.');
-  return { href: r.res.status < 300 ? hrefIn(await r.res.text(), prop) : null, url: r.url };
+  const text = await r.res.text().catch((e) => {
+    throw silent(r.url, timed(e));
+  });
+  return { href: r.res.status < 300 ? hrefIn(text, prop) : null, url: r.url, status: r.res.status };
 }
 
 /** Who is this, and on which of Apple's machines are the calendars? */
 async function discover(start: URL, auth: string, env: Env): Promise<{ o: string; h: string }> {
   const who = '<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop><d:current-user-principal/></d:prop></d:propfind>';
   const where = '<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><c:calendar-home-set/></d:prop></d:propfind>';
-  let me = await ask(start, auth, 'current-user-principal', who, env);
-  if (!me.href) me = await ask(new URL('/.well-known/caldav', start), auth, 'current-user-principal', who, env);
-  if (!me.href) throw new Problem(502, 'upstream', 'No calendar account was found at that address.');
+  const until = Date.now() + WHOLE; // for all the steps together
+  let me = await ask(start, auth, 'current-user-principal', who, env, until);
+  if (!me.href) me = await ask(new URL('/.well-known/caldav', start), auth, 'current-user-principal', who, env, until);
+  if (!me.href) throw new Problem(502, 'upstream', `No calendar account was found at that address (${me.status}).`);
   const principal = new URL(me.href, me.url);
-  const home = await ask(principal, auth, 'calendar-home-set', where, env);
-  if (!home.href) throw new Problem(502, 'upstream', 'This account has no calendars that apps may read.');
+  const home = await ask(principal, auth, 'calendar-home-set', where, env, until);
+  if (!home.href) throw new Problem(502, 'upstream', `This account has no calendars that apps may read (${home.status}).`);
   const h = new URL(home.href, home.url);
   if (!allowed(h, env)) throw new Problem(502, 'upstream', 'The calendar server pointed somewhere unexpected.');
   return { o: h.origin, h: h.pathname.endsWith('/') ? h.pathname : `${h.pathname}/` };
@@ -196,6 +215,7 @@ async function fields(req: Request): Promise<Record<string, string>> {
 }
 
 async function login(req: Request, env: Env, secure: boolean): Promise<Response> {
+  await keyOf(env); // a server that is not set up says so before it takes a password anywhere
   const f = await fields(req);
   const user = (f.user ?? '').trim();
   let password = (f.password ?? '').trim();
@@ -227,13 +247,14 @@ async function passDav(req: Request, s: Session, env: Env, secure: boolean): Pro
   const u = URL.canParse(path, s.o) ? new URL(path, s.o) : null;
   if (!path.startsWith('/') || !u || u.origin !== s.o || !inside(u.pathname) || u.search || (u.pathname === s.h && method !== 'PROPFIND')) throw new Problem(403, 'path', 'That address is outside your calendars.');
   if (method === 'DELETE' && u.pathname.endsWith('/')) throw new Problem(403, 'path', 'Whole calendars cannot be deleted from here.');
+  if (method === 'GET' && u.pathname.endsWith('/')) throw new Problem(403, 'path', 'Only single events can be read this way.');
   const headers: Record<string, string> = {};
   for (const h of ['depth', 'if-match', 'if-none-match', 'content-type']) {
     const v = req.headers.get(h);
     if (v) headers[h] = v;
   }
   if (headers['content-type'] && !/^(application\/xml|text\/calendar)\b/i.test(headers['content-type'])) headers['content-type'] = method === 'PUT' ? 'text/calendar; charset=utf-8' : 'application/xml; charset=utf-8';
-  const body = method === 'DELETE' ? undefined : await limited(req, MAX_BODY);
+  const body = method === 'DELETE' || method === 'GET' ? undefined : await limited(req, MAX_BODY);
   const auth = basic(s.u, s.p);
   const { res, url } = await dav(u, auth, { method, headers, body }, env);
   if (res.status === 401) {
@@ -245,6 +266,9 @@ async function passDav(req: Request, s: Session, env: Env, secure: boolean): Pro
     const v = res.headers.get(h);
     if (v) out.set(h, v);
   }
+  // On the way to the phone, whoever compresses an answer may rewrite its version number. This one arrives as it was.
+  const version = res.headers.get('etag');
+  if (version) out.set('x-dav-etag', version);
   // Apple moved this account to another machine: remember the new one.
   if (url.origin !== s.o && allowed(url, env)) out.append('set-cookie', cookie(secure, await seal({ ...s, o: url.origin, t: Date.now() }, env), YEAR));
   return new Response(res.status === 204 || res.status === 304 ? null : res.body, { status: res.status, headers: out });

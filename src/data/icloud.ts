@@ -15,7 +15,7 @@ import { plainTitle } from '../core/store.ts';
 import { resKey, type Calendar, type Resource } from '../core/types.ts';
 import { local, mode, outbox, say, store } from '../state.ts';
 import { account, LEAVING, links, remote, servers, setSync, stuck, sync } from './account.ts';
-import { api, bodyOf, changesSince, del, fetchBetween, fetchEvents, icsOf, listAll, listCalendars, pathOf, put, stop, Trouble, type Listed, type Remote, type Shelf } from './dav.ts';
+import { api, bodyOf, changesSince, del, feel, fetchBetween, fetchEvents, icsOf, listAll, listCalendars, pathOf, put, stop, Trouble, type Listed, type Remote, type Shelf } from './dav.ts';
 import { db, later, noRoom, type CalendarRow, type Queued } from './db.ts';
 import { came, close, reread } from './journal.ts';
 import { begin, COLORS, dressed, forgetAll, putCalendar, relay, removeCalendar, sortCals, tell, type News } from './library.ts';
@@ -529,8 +529,9 @@ async function round(byHand: boolean): Promise<void> {
     if (t.kind === 'signin') setSync({ phase: 'signin', note: t.message });
     else {
       trouble++;
-      setSync(t.kind === 'offline' ? { phase: 'offline', note: '' } : { phase: 'problem', note: t.message });
-      soon(Math.min(15 * 60_000, 15_000 * 2 ** Math.min(trouble - 1, 6)));
+      const alive = t.kind === 'offline' && navigator.onLine; // the phone is online, and only the server is silent
+      setSync(t.kind === 'offline' ? { phase: 'offline', note: alive ? 'Your server does not answer' : '' } : { phase: 'problem', note: t.message });
+      soon(alive && trouble === 1 ? 2_000 : Math.min(15 * 60_000, 15_000 * 2 ** Math.min(trouble - 1, 6)));
     }
   }
 }
@@ -682,7 +683,7 @@ export async function start(): Promise<void> {
   if (account.peek()) return void now();
   // Nothing on this device, but the server still knows us: iOS sometimes clears storage and keeps the cookie.
   try {
-    const me = (await (await api('me')).json()) as { user?: string | null; home?: string; server?: string; servers?: string[] };
+    const me = await feel();
     servers.value = me.servers ?? [];
     if (me.user && me.home) await enter(me.user, me.home, me.server);
   } catch {

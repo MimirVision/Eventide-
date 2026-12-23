@@ -18,20 +18,59 @@ let line = new AbortController();
 export function stop(): void {
   line.abort();
   line = new AbortController();
+  feeling = null;
 }
 
-/** How long one request may take. On a bad line some are never answered, and every later sync would wait for them. */
-export const patience = { ms: 40_000 };
-const offline = () => new Trouble('offline', 'You are offline, or the server cannot be reached.');
+/**
+ * How long one request may take. On a bad line some are never answered, and every later sync would wait for them.
+ * The server gives up on Apple a little earlier than that, so that it can still say so.
+ */
+export const patience = { ms: 40_000, feel: [4_000, 8_000, 15_000], pause: [300, 1_200] };
 
-export async function api(path: string, init: RequestInit = {}): Promise<Response> {
-  let r: Response;
-  try {
-    r = await fetch(`/api/${path}`, { signal: AbortSignal.any([line.signal, AbortSignal.timeout(patience.ms)]), credentials: 'same-origin', cache: 'no-store', ...init, headers: { 'x-eventide': '1', ...(init.headers as Record<string, string>) } });
-  } catch {
-    throw offline();
+/** A request that got no answer: we hung up ourselves, it took too long, or the line went dead. */
+class Cut extends Error {
+  why: 'stopped' | 'late' | 'lost';
+  constructor(why: Cut['why']) {
+    super(why);
+    this.why = why;
   }
-  if (r.ok || r.status === 304 || r.headers.get('content-type')?.includes('application/json') !== true) return r;
+}
+const off = () => navigator.onLine === false;
+const cutOff = (e?: unknown) =>
+  new Trouble(
+    'offline',
+    off() ? 'This device is not connected to the internet.'
+      : e instanceof Cut && e.why === 'late' ? 'Your server took too long to answer. Try again in a moment.'
+        : 'Your server could not be reached. Check the connection and try again.',
+  );
+
+/** One attempt. The clock and the hanging up are done by hand: Safari only learned to join signals in 17.4. */
+async function send(path: string, init: RequestInit, ms: number): Promise<Response> {
+  const { signal } = line;
+  const end = new AbortController();
+  const hangUp = () => end.abort();
+  let late = false;
+  const clock = setTimeout(() => {
+    late = true;
+    signal.removeEventListener('abort', hangUp);
+    end.abort();
+  }, ms);
+  signal.addEventListener('abort', hangUp, { once: true });
+  try {
+    // Our own server never sends anybody elsewhere, so a redirect is something in front of it, and worth telling apart.
+    return await fetch(`/api/${path}`, { credentials: 'same-origin', cache: 'no-store', redirect: 'manual', ...init, signal: end.signal, headers: { 'x-eventide': '1', ...(init.headers as Record<string, string>) } });
+  } catch {
+    clearTimeout(clock);
+    signal.removeEventListener('abort', hangUp);
+    throw new Cut(signal.aborted ? 'stopped' : late ? 'late' : 'lost');
+  }
+}
+
+const isJson = (r: Response) => r.headers.get('content-type')?.includes('application/json') === true;
+/** Turns what our own server complains about into words. What the calendar server says is passed on. */
+async function judge(r: Response): Promise<Response> {
+  if (r.type === 'opaqueredirect') throw new Trouble('server', 'Something in front of your server answered instead of it, perhaps a sign-in page such as Cloudflare Access. Turn that off for this address.');
+  if (r.ok || r.status === 304 || !isJson(r)) return r;
   const e = (await r.json().catch(() => ({}))) as { error?: string; message?: string };
   const message = e.message ?? 'Something went wrong on the server.';
   if (e.error === 'signin' || e.error === 'denied') throw new Trouble('signin', message, r.status);
@@ -39,10 +78,84 @@ export async function api(path: string, init: RequestInit = {}): Promise<Respons
   throw new Trouble('server', message, r.status);
 }
 
+/** Whether the server answered since the phone last slept. A phone keeps connections that died in its sleep, and what is sent over one is lost. */
+let sure = false;
+/** Counts the times it woke up. */
+let wakes = 0;
+if (typeof document !== 'undefined') {
+  const woke = () => {
+    sure = false;
+    wakes++;
+  };
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && woke());
+  addEventListener('online', woke);
+}
+
+/** Who the server takes us for. */
+export interface Who {
+  user?: string | null;
+  home?: string;
+  server?: string;
+  servers?: string[];
+}
+let feeling: Promise<Who> | null = null;
+/**
+ * A small question with little patience, before anything that matters: it finds out whether the line is alive, wakes it
+ * if it is not, and hears whether the server is set up, before a password is sent.
+ */
+export function feel(): Promise<Who> {
+  if (feeling) return feeling;
+  const mine: Promise<Who> = knock().finally(() => {
+    if (feeling === mine) feeling = null;
+  });
+  return (feeling = mine);
+}
+async function knock(): Promise<Who> {
+  const { signal } = line;
+  for (let n = 0; ; n++) {
+    try {
+      const r = await judge(await send('me', {}, patience.feel[n]));
+      if (!isJson(r)) throw new Trouble('server', `Something other than your Eventide server answered at this address (${r.status}).`, r.status);
+      const who = (await r.json()) as Who;
+      sure = true;
+      return who;
+    } catch (e) {
+      if (e instanceof Trouble) throw e;
+      if (signal.aborted || off() || n + 1 >= patience.feel.length) throw cutOff(e);
+      await new Promise((ok) => setTimeout(ok, patience.pause[n]));
+      if (signal.aborted) throw cutOff();
+    }
+  }
+}
+
+/** Asking for something twice does no harm. An edit is sent again by the sync, which finds out first whether it got there. */
+const harmless = (init: RequestInit) => !/^(PUT|DELETE)$/.test((init.headers as Record<string, string> | undefined)?.['x-dav-method'] ?? '');
+
+export async function api(path: string, init: RequestInit = {}): Promise<Response> {
+  if (!sure && document.visibilityState === 'visible') await feel(); // on the way to the background there is no time for that
+  const before = wakes;
+  try {
+    return await judge(await send(path, init, patience.ms));
+  } catch (e) {
+    if (!(e instanceof Cut)) throw e;
+    if (e.why === 'stopped') throw cutOff(e);
+    sure = false;
+    // What was too slow will be too slow again, unless the phone slept in the middle of it.
+    if (!harmless(init) || off() || (e.why === 'late' && before === wakes)) throw cutOff(e);
+  }
+  await feel();
+  return judge(
+    await send(path, init, patience.ms).catch((e) => {
+      sure = false;
+      throw cutOff(e);
+    }),
+  );
+}
+
 /** What an answer says. The line can still drop while it arrives. */
 export const bodyOf = (r: Response): Promise<string> =>
   r.text().catch(() => {
-    throw offline();
+    throw cutOff();
   });
 
 /** The same for a calendar from somewhere else, which may be in another alphabet. */
@@ -50,7 +163,7 @@ export const icsOf = (r: Response): Promise<string> =>
   r.arrayBuffer().then(
     (b) => decodeIcs(new Uint8Array(b), /charset="?([\w-]+)/i.exec(r.headers.get('content-type') ?? '')?.[1]),
     () => {
-      throw offline();
+      throw cutOff();
     },
   );
 
@@ -82,9 +195,9 @@ interface Answer {
   text: string;
 }
 async function dav(method: string, path: string, body?: string, headers: Record<string, string> = {}): Promise<Answer> {
-  const r = await api('dav', { method: 'POST', body: body ?? '', headers: { 'x-dav-method': method, 'x-dav-path': path, ...headers }, keepalive: method !== 'REPORT' && method !== 'PROPFIND' && (body?.length ?? 0) < 60_000 });
+  const r = await api('dav', { method: 'POST', body: body ?? '', headers: { 'x-dav-method': method, 'x-dav-path': path, ...headers }, keepalive: (method === 'PUT' || method === 'DELETE') && (body?.length ?? 0) < 60_000 });
   if (r.status === 429 || r.status === 503 || r.status === 502 || r.status === 504 || r.status === 507) throw new Trouble('busy', 'The calendar server is busy.', r.status);
-  return { status: r.status, etag: r.headers.get('etag') ?? undefined, text: await bodyOf(r) };
+  return { status: r.status, etag: r.headers.get('x-dav-etag') ?? r.headers.get('etag') ?? undefined, text: await bodyOf(r) };
 }
 const XML = (depth: string) => ({ depth, 'content-type': 'application/xml; charset=utf-8' });
 
@@ -236,24 +349,69 @@ export async function listAll(url: string): Promise<Map<string, string>> {
 export interface Fetched {
   got: Remote[];
   gone: string[];
-  unclear: Item[];
+  unclear: { href: string; status: number }[];
 }
-function read(text: string): Fetched {
-  const out: Fetched = { got: [], gone: [], unclear: [] };
-  for (const i of multistatus(text).items) {
+const eventsIn = (text: string): Remote[] =>
+  multistatus(text).items.flatMap((i) => {
     const ics = i.prop(C, 'calendar-data')?.textContent;
     const etag = etagOf(i);
-    if (ics && etag) out.got.push({ href: i.href, etag, ics });
-    else if (isGone(i)) out.gone.push(i.href);
-    else if (i.status >= 400) out.unclear.push(i);
-  }
+    return ics && etag ? [{ href: i.href, etag, ics }] : [];
+  });
+
+/** Reads events one at a time, four at once, and stops when the server has had enough. */
+async function oneByOne(hrefs: string[]): Promise<Fetched & { enough?: Trouble }> {
+  const out: Fetched & { enough?: Trouble } = { got: [], gone: [], unclear: [] };
+  let at = 0;
+  const lane = async () => {
+    while (at < hrefs.length) {
+      const href = hrefs[at++];
+      if (out.enough) {
+        out.unclear.push({ href, status: out.enough.status });
+        continue;
+      }
+      try {
+        const r = await dav('GET', href);
+        if (r.status === 404 || r.status === 410) out.gone.push(href);
+        else if (r.status === 200 && r.etag && /BEGIN:VCALENDAR/i.test(r.text)) out.got.push({ href, etag: r.etag, ics: r.text.replace(/\r\n/g, '\n') }); // as it would come in a list
+        else out.unclear.push({ href, status: r.status });
+      } catch (e) {
+        if (!(e instanceof Trouble) || e.kind === 'offline' || e.kind === 'signin') throw e;
+        if (e.kind === 'busy') out.enough = e;
+        out.unclear.push({ href, status: e.status });
+      }
+    }
+  };
+  await Promise.all([lane(), lane(), lane(), lane()]);
   return out;
 }
 
+/** Calendars whose events could not be had in bulk, and until when that is not tried again. */
+const alone = new Map<string, number>();
+
+/**
+ * Asks for many events at once. What does not come that way is asked for by itself: iCloud has been seen to refuse the
+ * bulk question altogether, and to call every event in it missing. So an event only counts as gone when its own address says so.
+ */
 export async function fetchEvents(url: string, hrefs: string[]): Promise<Fetched> {
-  const r = await dav('REPORT', url, `${HEAD}<c:calendar-multiget ${NS}><d:prop><d:getetag/><c:calendar-data/></d:prop>${hrefs.map((h) => `<d:href>${h}</d:href>`).join('')}</c:calendar-multiget>`, XML('1'));
-  if (r.status !== 207) throw new Trouble('server', `The calendar server would not send the events (${r.status}).`, r.status);
-  return read(r.text);
+  let got: Remote[] = [];
+  let refused = 0;
+  if (Date.now() >= (alone.get(url) ?? 0)) {
+    const r = await dav('REPORT', url, `${HEAD}<c:calendar-multiget ${NS}><d:prop><d:getetag/><c:calendar-data/></d:prop>${hrefs.map((h) => `<d:href>${h}</d:href>`).join('')}</c:calendar-multiget>`, XML('1'));
+    if (r.status === 207) got = eventsIn(r.text);
+    else refused = r.status;
+  }
+  const no = () => new Trouble('server', `The calendar server would not send the events (${refused}).`, refused);
+  if (refused === 404 || refused === 410) throw no(); // the calendar itself is gone
+  const have = new Set(got.map((g) => g.href));
+  const left = hrefs.length === 1 && got.length ? [] : hrefs.filter((h) => !have.has(h));
+  if (!left.length) return { got, gone: [], unclear: [] };
+  const one = await oneByOne(left);
+  if (!got.length && !one.got.length && !one.gone.length) {
+    if (one.enough) throw one.enough;
+    if (refused) throw no();
+  }
+  if (!got.length && one.got.length > 1) alone.set(url, Date.now() + 6 * 3_600_000);
+  return { got: [...got, ...one.got], gone: one.gone, unclear: one.unclear };
 }
 
 const day = (ms: number) => `${new Date(ms).toISOString().slice(0, 10).replace(/-/g, '')}T000000Z`;
@@ -265,7 +423,7 @@ export async function fetchBetween(url: string, from: number, to: number): Promi
     `${HEAD}<c:calendar-query ${NS}><d:prop><d:getetag/><c:calendar-data/></d:prop><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT"><c:time-range start="${day(from)}" end="${day(to)}"/></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>`,
     XML('1'),
   );
-  return r.status === 207 ? read(r.text).got : null;
+  return r.status === 207 ? eventsIn(r.text) : null;
 }
 
 /** Saves one event. Without an etag it must not exist yet; with one, it must still be that version. */

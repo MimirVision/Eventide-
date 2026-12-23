@@ -14,13 +14,16 @@ var APPLE = "https://caldav.icloud.com";
 var METHODS = /* @__PURE__ */ new Set([
 	"PROPFIND",
 	"REPORT",
+	"GET",
 	"PUT",
 	"DELETE"
 ]);
 var YEAR = 3456e4;
 var MAX_BODY = 2e6;
 var MAX_FEED = 12e6;
+/** How long one question to the calendar server may take, and all of them together. The app itself waits 40 seconds: it should hear why, not give up first. */
 var TIMEOUT = 25e3;
+var WHOLE = 34e3;
 var Problem = class extends Error {
 	status;
 	code;
@@ -92,11 +95,19 @@ function allowed(u, env) {
 }
 var servers = (env) => (env.CALDAV_SERVERS ?? "").split(",").map((s) => s.trim()).filter(Boolean).map((s) => new URL(s).origin);
 var basic = (u, p) => "Basic " + btoa(Array.from(enc.encode(`${u}:${p}`), (x) => String.fromCharCode(x)).join(""));
-/** Follows redirects by hand, so the password is never sent anywhere unexpected. */
-async function dav(url, auth, ask, env) {
+var timed = (e) => e?.name === "TimeoutError";
+function silent(at, late) {
+	const who = /(^|\.)icloud\.com(\.cn)?$/.test(at.hostname) ? "Apple's calendar server" : "The calendar server";
+	return new Problem(504, "upstream", late ? `${who} did not answer in time. Try again in a minute.` : `Your server could not reach ${who.replace(/^The/, "the")}. Try again in a minute.`);
+}
+/** Follows redirects by hand, so the password is never sent anywhere unexpected. `until` is when the app stops waiting. */
+async function dav(url, auth, ask, env, until = Date.now() + WHOLE) {
 	let at = url;
+	let again = ask.method !== "PUT" && ask.method !== "DELETE";
 	for (let hop = 0; hop < 5; hop++) {
 		if (!allowed(at, env)) throw new Problem(502, "upstream", "The calendar server pointed somewhere unexpected.");
+		const left = Math.min(TIMEOUT, until - Date.now());
+		if (left <= 0) throw silent(at, true);
 		let res;
 		try {
 			res = await fetch(at, {
@@ -109,17 +120,21 @@ async function dav(url, auth, ask, env) {
 				},
 				body: ask.body,
 				redirect: "manual",
-				signal: AbortSignal.timeout(TIMEOUT)
+				signal: AbortSignal.timeout(left)
 			});
-		} catch {
-			throw new Problem(504, "upstream", "The calendar server did not answer.");
+		} catch (e) {
+			if (timed(e) || !again) throw silent(at, timed(e));
+			again = false;
+			hop--;
+			continue;
 		}
-		const to = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
-		if (!to) return {
+		if (res.status < 300 || res.status >= 400 || res.status === 304) return {
 			res,
 			url: at
 		};
+		const to = res.headers.get("location");
 		await res.body?.cancel();
+		if (!to || !URL.canParse(to, at)) throw new Problem(502, "upstream", "The calendar server pointed somewhere unexpected.");
 		at = new URL(to, at);
 	}
 	throw new Problem(502, "upstream", "The calendar server kept redirecting.");
@@ -140,29 +155,34 @@ function hrefIn(xml, prop) {
 	const m = new RegExp(`<(?:[\\w.-]+:)?${prop}(?:\\s[^>]*)?>\\s*<(?:[\\w.-]+:)?href(?:\\s[^>]*)?>\\s*([^<]+?)\\s*</`, "i").exec(xml);
 	return m ? plain(m[1]) : null;
 }
-async function ask(url, auth, prop, body, env) {
+async function ask(url, auth, prop, body, env, until) {
 	const r = await dav(url, auth, {
 		method: "PROPFIND",
 		headers: XML,
 		body
-	}, env);
+	}, env, until);
 	if (r.res.status === 401) throw new Problem(401, "denied", "denied");
 	if (r.res.status === 403) throw new Problem(403, "refused", "The calendar server refused this account.");
 	if (r.res.status === 429 || r.res.status >= 500) throw new Problem(503, "busy", "The calendar server is busy. Wait a minute and try again.");
+	const text = await r.res.text().catch((e) => {
+		throw silent(r.url, timed(e));
+	});
 	return {
-		href: r.res.status < 300 ? hrefIn(await r.res.text(), prop) : null,
-		url: r.url
+		href: r.res.status < 300 ? hrefIn(text, prop) : null,
+		url: r.url,
+		status: r.res.status
 	};
 }
 /** Who is this, and on which of Apple's machines are the calendars? */
 async function discover(start, auth, env) {
 	const who = "<?xml version=\"1.0\" encoding=\"utf-8\"?><d:propfind xmlns:d=\"DAV:\"><d:prop><d:current-user-principal/></d:prop></d:propfind>";
 	const where = "<?xml version=\"1.0\" encoding=\"utf-8\"?><d:propfind xmlns:d=\"DAV:\" xmlns:c=\"urn:ietf:params:xml:ns:caldav\"><d:prop><c:calendar-home-set/></d:prop></d:propfind>";
-	let me = await ask(start, auth, "current-user-principal", who, env);
-	if (!me.href) me = await ask(new URL("/.well-known/caldav", start), auth, "current-user-principal", who, env);
-	if (!me.href) throw new Problem(502, "upstream", "No calendar account was found at that address.");
-	const home = await ask(new URL(me.href, me.url), auth, "calendar-home-set", where, env);
-	if (!home.href) throw new Problem(502, "upstream", "This account has no calendars that apps may read.");
+	const until = Date.now() + WHOLE;
+	let me = await ask(start, auth, "current-user-principal", who, env, until);
+	if (!me.href) me = await ask(new URL("/.well-known/caldav", start), auth, "current-user-principal", who, env, until);
+	if (!me.href) throw new Problem(502, "upstream", `No calendar account was found at that address (${me.status}).`);
+	const home = await ask(new URL(me.href, me.url), auth, "calendar-home-set", where, env, until);
+	if (!home.href) throw new Problem(502, "upstream", `This account has no calendars that apps may read (${home.status}).`);
 	const h = new URL(home.href, home.url);
 	if (!allowed(h, env)) throw new Problem(502, "upstream", "The calendar server pointed somewhere unexpected.");
 	return {
@@ -193,6 +213,7 @@ async function fields(req) {
 	throw new Problem(400, "form", "That request could not be read.");
 }
 async function login(req, env, secure) {
+	await keyOf(env);
 	const f = await fields(req);
 	const user = (f.user ?? "").trim();
 	let password = (f.password ?? "").trim();
@@ -229,6 +250,7 @@ async function passDav(req, s, env, secure) {
 	const u = URL.canParse(path, s.o) ? new URL(path, s.o) : null;
 	if (!path.startsWith("/") || !u || u.origin !== s.o || !inside(u.pathname) || u.search || u.pathname === s.h && method !== "PROPFIND") throw new Problem(403, "path", "That address is outside your calendars.");
 	if (method === "DELETE" && u.pathname.endsWith("/")) throw new Problem(403, "path", "Whole calendars cannot be deleted from here.");
+	if (method === "GET" && u.pathname.endsWith("/")) throw new Problem(403, "path", "Only single events can be read this way.");
 	const headers = {};
 	for (const h of [
 		"depth",
@@ -240,7 +262,7 @@ async function passDav(req, s, env, secure) {
 		if (v) headers[h] = v;
 	}
 	if (headers["content-type"] && !/^(application\/xml|text\/calendar)\b/i.test(headers["content-type"])) headers["content-type"] = method === "PUT" ? "text/calendar; charset=utf-8" : "application/xml; charset=utf-8";
-	const body = method === "DELETE" ? void 0 : await limited(req, MAX_BODY);
+	const body = method === "DELETE" || method === "GET" ? void 0 : await limited(req, MAX_BODY);
 	const { res, url } = await dav(u, basic(s.u, s.p), {
 		method,
 		headers,
@@ -263,6 +285,8 @@ async function passDav(req, s, env, secure) {
 		const v = res.headers.get(h);
 		if (v) out.set(h, v);
 	}
+	const version = res.headers.get("etag");
+	if (version) out.set("x-dav-etag", version);
 	if (url.origin !== s.o && allowed(url, env)) out.append("set-cookie", cookie(secure, await seal({
 		...s,
 		o: url.origin,

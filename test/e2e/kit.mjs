@@ -118,11 +118,16 @@ export async function world({ main = 5401, pod = 5402, port = 8790, servers, com
 /**
  * Stands between the app and its server, to do what lines and servers do now and then.
  * `mode`: 'pass' hands everything on, 'hang' takes requests and never answers, 'next' pretends a new version was put online.
+ * `rule` looks at each request first: 'hang', 'drop', an answer of its own ({ status, headers, body }), or nothing to let it through.
  */
 export async function front(port, to) {
-  const f = { mode: 'pass', url: `http://localhost:${port}`, close: () => new Promise((ok) => { server.closeAllConnections(); server.close(ok); }) };
+  const f = { mode: 'pass', rule: null, seen: [], url: `http://localhost:${port}`, close: () => new Promise((ok) => { server.closeAllConnections(); server.close(ok); }) };
   const server = createServer((req, res) => {
-    if (f.mode === 'hang') return;
+    f.seen.push(`${req.method} ${req.url}`);
+    const own = f.rule?.(req);
+    if (f.mode === 'hang' || own === 'hang') return;
+    if (own === 'drop') return void req.socket.destroy();
+    if (own) return void res.writeHead(own.status, own.headers).end(own.body);
     const headers = { ...req.headers, 'accept-encoding': 'identity' };
     if (f.mode === 'next') for (const h of ['if-none-match', 'if-modified-since']) delete headers[h]; // or the server says that nothing has changed
     const up = request({ port: to, host: 'localhost', path: req.url, method: req.method, headers }, (r) => {

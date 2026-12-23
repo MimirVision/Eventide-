@@ -51,6 +51,57 @@ describe('signing in', () => {
     expect(r.status).toBe(502);
     expect(calls.length).toBe(1);
   });
+  it('says that it is not set up before the password goes anywhere', async () => {
+    const calls = upstream(() => new Response(PRINCIPAL, { status: 207 }));
+    for (const SESSION_SECRET of [undefined, '', 'short']) {
+      const r = await gateway(ask('/api/login', { body: JSON.stringify({ user: 'ada@example.com', password: 'aaaa-bbbb-cccc-dddd' }) }), { SESSION_SECRET });
+      expect([r.status, (await r.json()).message]).toEqual([500, expect.stringContaining('SESSION_SECRET')]);
+    }
+    expect(calls.length).toBe(0);
+  });
+  it('tells an Apple that is silent from an Apple that cannot be reached', async () => {
+    const login = async () => {
+      const r = await gateway(ask('/api/login', { body: JSON.stringify({ user: 'ada@example.com', password: 'aaaa-bbbb-cccc-dddd' }) }), env);
+      return [r.status, (await r.json()).message];
+    };
+    let calls = upstream(() => {
+      throw new DOMException('timed out', 'TimeoutError');
+    });
+    expect(await login()).toEqual([504, 'Apple\'s calendar server did not answer in time. Try again in a minute.']);
+    expect(calls.length).toBe(1);
+    calls = upstream(() => {
+      throw new TypeError('fetch failed');
+    });
+    expect(await login()).toEqual([504, 'Your server could not reach Apple\'s calendar server. Try again in a minute.']);
+    expect(calls.length).toBe(2); // once more, as lines do drop
+    let n = 0;
+    upstream((u) => {
+      if (!n++) throw new TypeError('fetch failed');
+      return new Response(u.pathname === '/' ? PRINCIPAL : HOME, { status: 207 });
+    });
+    expect((await login())[0]).toBe(200);
+  });
+  it('is done before the app gives up waiting, however many steps are slow', async () => {
+    vi.useFakeTimers();
+    try {
+      const waits: number[] = [];
+      vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => (waits.push(ms), new AbortController().signal));
+      upstream((u) => {
+        const left = waits.at(-1)!;
+        vi.advanceTimersByTime(Math.min(left, 20_000)); // every step takes 20 seconds
+        if (left < 20_000) throw new DOMException('timed out', 'TimeoutError');
+        return new Response(u.pathname === '/' ? '<x/>' : HOME, { status: 207 });
+      });
+      const r = await gateway(ask('/api/login', { body: JSON.stringify({ user: 'ada@example.com', password: 'aaaa-bbbb-cccc-dddd' }) }), env);
+      expect(r.status).toBe(504);
+      expect(waits[0]).toBe(25_000);
+      expect(waits[1]).toBeLessThanOrEqual(14_000);
+      expect(waits.length).toBe(2);
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
+  });
   it('refuses other servers unless the owner listed them, and people the owner did not', async () => {
     const calls = upstream(() => new Response('', { status: 500 }));
     const login = (o: object, e: Env = env) => gateway(ask('/api/login', { body: JSON.stringify({ user: 'ada@example.com', password: 'x', ...o }) }), e);
@@ -107,21 +158,37 @@ describe('passing requests on', () => {
     expect((await dav('/1001/calendars/home/a%2Fb.ics', 'PUT')).status).toBe(207);
     expect(calls.map((c) => c.url.href)).toEqual(['https://p42-caldav.icloud.com/1001/calendars/', 'https://p42-caldav.icloud.com/1001/calendars/home/a%2Fb.ics']);
   });
-  it('only the four kinds of request the app uses, and never a whole calendar', async () => {
+  it('only the five kinds of request the app uses, and never a whole calendar', async () => {
     const calls = upstream(() => new Response(null, { status: 204 }));
-    for (const m of ['MKCALENDAR', 'PROPPATCH', 'MOVE', 'GET', 'POST', '', 'PUT\r\nX: y'.slice(0, 3) + 'X']) expect((await dav('/1001/calendars/home/a.ics', m)).status, m).toBe(405);
+    for (const m of ['MKCALENDAR', 'PROPPATCH', 'MOVE', 'HEAD', 'POST', '', 'PUT\r\nX: y'.slice(0, 3) + 'X']) expect((await dav('/1001/calendars/home/a.ics', m)).status, m).toBe(405);
     expect((await dav('/1001/calendars/home/', 'DELETE')).status).toBe(403);
     expect((await dav('/1001/calendars/', 'DELETE')).status).toBe(403);
+    expect((await dav('/1001/calendars/home/', 'GET')).status).toBe(403);
     expect(calls.length).toBe(0);
     expect((await dav('/1001/calendars/home/a.ics', 'DELETE', { 'if-match': '"1"' })).status).toBe(204);
     expect(calls[0].init.headers).toMatchObject({ 'if-match': '"1"' });
+  });
+  it('reads a single event, with its version number where nobody on the way rewrites it', async () => {
+    const calls = upstream(() => new Response('BEGIN:VCALENDAR', { headers: { etag: '"9"', 'content-type': 'text/calendar' } }));
+    const r = await dav('/1001/calendars/home/a.ics', 'GET');
+    expect([r.status, r.headers.get('x-dav-etag'), await r.text()]).toEqual([200, '"9"', 'BEGIN:VCALENDAR']);
+    expect([calls[0].init.method, calls[0].init.body]).toEqual(['GET', undefined]);
+  });
+  it('asks once more when a line drops, but never sends an edit twice by itself', async () => {
+    for (const [method, times] of [['PROPFIND', 2], ['GET', 2], ['PUT', 1], ['DELETE', 1]] as const) {
+      const calls = upstream(() => {
+        throw new TypeError('fetch failed');
+      });
+      expect((await dav('/1001/calendars/home/a.ics', method)).status).toBe(504);
+      expect(calls.length, method).toBe(times);
+    }
   });
   it('adds the password itself and hands nothing private back', async () => {
     const calls = upstream(() => new Response('<ok/>', { status: 207, headers: { etag: '"9"', 'set-cookie': 'X-APPLE=1', 'x-apple-user-partition': '42', 'content-type': 'text/xml' } }));
     const r = await dav('/1001/calendars/home/', 'REPORT', { depth: '1', authorization: 'Basic nope', 'content-type': 'application/xml; charset=utf-8', 'x-forwarded-for': '1.2.3.4' });
     expect(calls[0].init.headers.authorization).toBe(`Basic ${Buffer.from('ada@example.com:aaaa-bbbb-cccc-dddd').toString('base64')}`);
     expect(Object.keys(calls[0].init.headers).sort()).toEqual(['accept', 'authorization', 'content-type', 'depth', 'user-agent']);
-    expect([...r.headers.keys()].sort()).toEqual(['cache-control', 'content-type', 'etag', 'x-content-type-options']);
+    expect([...r.headers.keys()].sort()).toEqual(['cache-control', 'content-type', 'etag', 'x-content-type-options', 'x-dav-etag']);
   });
   it('turns a refused password into a request to sign in, and follows an account that moved', async () => {
     upstream(() => new Response('', { status: 401, headers: { 'www-authenticate': 'Basic' } }));

@@ -33,7 +33,7 @@ export function SyncLine() {
   const wait = s.waiting ? `${many(s.waiting, 'change')} waiting` : '';
   const text =
     s.phase === 'signin' ? 'Apple wants you to sign in again'
-      : s.phase === 'offline' ? ['Offline', wait || (s.last ? `last checked ${ago(s.last)}` : '')].filter(Boolean).join(', ')
+      : s.phase === 'offline' ? [s.note || 'Offline', wait || (s.last ? `last checked ${ago(s.last)}` : '')].filter(Boolean).join(', ')
         : s.phase === 'problem' ? s.note || 'Could not reach iCloud'
           : s.phase === 'working' ? s.note || 'Checking iCloud'
             : s.last ? `Up to date, ${ago(s.last)}` : 'Connected';

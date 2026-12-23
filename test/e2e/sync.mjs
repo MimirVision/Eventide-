@@ -413,18 +413,22 @@ part('a server that stumbles', async ({ cloud, a, check, family, home, ics }) =>
 
   cloud.save(family, 'PIZZA.ics', event({ uid: 'PIZZA', title: 'Pizza and a film', start: `${ymd(1)}T190000`, end: `${ymd(1)}T220000` }));
   cloud.tricks.twist = ({ body }, out) => /multiget/.test(body) && each(out, (r) => (r.includes('PIZZA') ? r.replace(/<propstat>.*<\/propstat>/s, '<status>HTTP/1.1 500 Internal Server Error</status>') : r));
+  cloud.tricks.fail.push({ method: 'GET', path: 'PIZZA', status: 500, times: 1e9 }); // not by itself, either
   await again();
   check('an event it cannot read right now is not taken for deleted', (await found(a, 'pizza night')).length === 1);
   cloud.tricks.twist = null;
+  cloud.tricks.fail.length = 0;
   await again();
   check('and is read the next time', (await found(a, 'pizza and a film')).length === 1 && (await found(a, 'pizza night')).length === 0);
 
   cloud.save(home, 'DENT-1.ics', event({ uid: 'DENT-1', title: 'Dentist, moved', start: `${ymd(2)}T100000`, end: `${ymd(2)}T104500` }));
   cloud.tricks.twist = ({ body }, out) => /multiget/.test(body) && each(out, (r) => (r.includes('DENT-1') ? r.replace(/<propstat>.*<\/propstat>/s, '<status>HTTP/1.1 500 Internal Server Error</status>') : r));
+  cloud.tricks.fail.push({ method: 'GET', path: 'DENT-1', status: 500, times: 1e9 });
   await edit(a, 'Dentist', { Notes: 'Bring the card' });
   await until(async () => (await stored(a, 'queue')).some((q) => q.error));
   check('an edit it cannot judge right now is kept', (await stored(a, 'queue')).length === 1 && !/Bring the card/.test(ics(home, 'DENT-1')));
   cloud.tricks.twist = null;
+  cloud.tricks.fail.length = 0;
   await again();
   check('and goes out later, together with the other change', await until(() => /Bring the card/.test(ics(home, 'DENT-1')) && /Dentist\\?, moved/.test(ics(home, 'DENT-1'))), ics(home, 'DENT-1').slice(-400));
 
@@ -482,6 +486,135 @@ part('a line that never answers', async ({ w, check, family, has }) => {
   } finally {
     await f.close();
   }
+}, 'none');
+
+/** What the phone does after a while in a pocket. */
+const wake = (page) => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+/** Does something to the first n requests that fit. */
+const first = (n, fits, what) => (req) => (fits(`${req.method} ${req.url}`) && n-- > 0 ? what : undefined);
+
+part('a line that died in the phone\'s sleep', async ({ w, check, family, has, count }) => {
+  const f = await front(w.port + 200, w.port);
+  const me = (x) => x === 'GET /api/me';
+  try {
+    const { page: a } = await w.phone('ada', { at: f.url });
+    await a.getByRole('button', { name: 'Connect my calendar' }).waitFor();
+    await until(() => f.seen.includes('GET /api/me'));
+    // Away to fetch the password. What is asked first on the way back is never answered.
+    await wake(a);
+    f.rule = first(1, me, 'hang');
+    let t = Date.now();
+    await connect(a, ...ADA);
+    check('signing in gets through all the same', await says(a, /Connected\. 3 calendars/, 12_000));
+    check('and within seconds', Date.now() - t < 9000, `${Date.now() - t} ms`);
+    await until(async () => (await stored(a, 'resources')).length === 7);
+    await calmPage(a);
+    await wake(a);
+    f.rule = first(1, me, 'hang');
+    t = Date.now();
+    await quick(a, 'After a nap in 9 days at 9 in Family');
+    check('so does an edit', await until(() => has(family, 'After a nap'), 12_000), `${Date.now() - t} ms`);
+    // The line drops with the edit on its way: nobody knows whether it got there.
+    f.rule = first(1, (x) => x === 'POST /api/dav', 'drop');
+    await quick(a, 'Cut in the middle in 9 days at 11 in Family');
+    check('one that was cut off is sent again', await until(() => has(family, 'Cut in the middle'), 12_000));
+    await sent(a);
+    check('and is there once', count(family, 'Cut in the middle') === 1 && (await found(a, 'cut in the middle')).length === 1);
+
+    const { page: b } = await w.phone('ben', { at: f.url });
+    f.rule = first(1, (x) => x === 'POST /api/login', 'drop');
+    await connect(b, ...BEN);
+    check('a sign-in that is cut off is tried again', await says(b, /Connected\. 2 calendars/, 9000));
+  } finally {
+    await f.close();
+  }
+}, 'none');
+
+part('why it does not connect', async ({ w, check }) => {
+  const f = await front(w.port + 200, w.port);
+  try {
+    const { page: a, ctx } = await w.phone('ada', { at: f.url });
+    await a.getByRole('button', { name: 'Connect my calendar' }).waitFor();
+    await until(() => f.seen.includes('GET /api/me'));
+    const api = (answer) => (req) => (req.url.startsWith('/api/') ? answer : undefined);
+    const why = async (rule, welcome = false) => {
+      f.rule = rule;
+      f.seen.length = 0;
+      await wake(a);
+      await connect(a, ...ADA, { welcome });
+      await until(async () => !(await a.locator('.signin .primary[disabled]').count()) && (await a.locator('.oops').count()) > 0, 9000);
+      return a.locator('.oops').innerText().catch(() => 'nothing');
+    };
+    let t = await why(api({ status: 500, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ error: 'setup', message: 'The server has no SESSION_SECRET, or it is shorter than 24 characters.' }) }), true);
+    check('a server without its secret says so', /SESSION_SECRET/.test(t), t);
+    check('and is not given the password', !f.seen.includes('POST /api/login'), f.seen.join());
+    t = await why(api({ status: 302, headers: { location: `http://localhost:${w.main}/sign-in` } }));
+    check('a sign-in page in front of it is recognised', /in front of your server.*Cloudflare Access/.test(t), t);
+    t = await why(api({ status: 503, headers: { 'content-type': 'text/html' }, body: '<h1>Sorry</h1>' }));
+    check('so is an answer from something else', /Something other than your Eventide server.*503/.test(t), t);
+    t = await why(api('drop'));
+    check('a server that is not there', /could not be reached/.test(t), t);
+    await ctx.setOffline(true);
+    t = await why(null);
+    check('and a phone without a network', /not connected to the internet/.test(t), t);
+    await ctx.setOffline(false);
+    f.rule = null;
+    await connect(a, ...ADA, { welcome: false });
+    check('after all that it connects', await says(a, /Connected\. 3 calendars/, 9000));
+    await calmPage(a);
+    f.rule = api('drop');
+    await syncNow(a);
+    const s = await line(a);
+    check('the menu tells a silent server from a phone without a network', /^Your server does not answer, last checked/.test(s), s);
+  } finally {
+    await f.close();
+  }
+}, 'none');
+
+part('events that only come one by one', async ({ w, cloud, check, family, home, has, ics }) => {
+  // Seen at iCloud: every question for many events at once is turned down, and only the events themselves can be read.
+  cloud.tricks.fail.push({ method: 'REPORT', status: 500, times: 1e9 });
+  const { page: a } = await w.phone('ada');
+  await connect(a, ...ADA);
+  check('all of them arrive', await until(async () => (await stored(a, 'resources')).length === 7, 15_000), String((await stored(a, 'resources')).length));
+  await calmPage(a);
+  const gets = () => cloud.seen.filter((x) => x.method === 'GET').length;
+  const n = gets();
+  await syncNow(a);
+  check('and are not read again without a reason', gets() === n, `${n}, then ${gets()}`);
+  check('letters, commas and lines are the same as ever', (await stored(a, 'resources')).every((r) => !r.ics.includes('\r') && r.ics.includes('BEGIN:VEVENT')));
+  await edit(a, 'Dentist', { Title: 'Dentist & hygienist' });
+  check('an edit goes out', await until(() => has(home, 'Dentist & hygienist'), 9000));
+  await sent(a);
+  cloud.save(family, 'PIZZA.ics', event({ uid: 'PIZZA', title: 'Taco night', start: `${ymd(1)}T190000`, end: `${ymd(1)}T200000` }));
+  cloud.drop(family, 'CABIN.ics');
+  await syncNow(a);
+  check('a change by somebody else comes in', (await found(a, 'taco night')).length === 1);
+  await clear(a);
+  check('and so does a deletion', (await found(a, 'cabin')).length === 0);
+  await clear(a);
+
+  // The other thing seen there: an answer that calls every event missing.
+  cloud.tricks.fail.length = 0;
+  const { page: b } = await w.phone('ada again');
+  cloud.tricks.twist = ({ body }, out) => /multiget|calendar-query/.test(body) && out.replace(/<response>(<href>.*?<\/href>).*?<\/response>/gs, '<response>$1<status>HTTP/1.1 404 Not Found</status></response>');
+  await connect(b, ...ADA);
+  check('being called missing is not enough to be missing', await until(async () => (await stored(b, 'resources')).length === 6, 15_000), String((await stored(b, 'resources')).length));
+  await calmPage(b);
+  cloud.save(family, 'PIZZA.ics', event({ uid: 'PIZZA', title: 'Pizza again', start: `${ymd(1)}T190000`, end: `${ymd(1)}T200000` }));
+  await syncNow(b);
+  check('nor does a change make it go', (await found(b, 'pizza again')).length === 1);
+  await clear(b);
+
+  // Enough is enough: a server that wants a pause gets one, and what came until then is kept.
+  cloud.tricks.twist = null;
+  cloud.tricks.fail.push({ method: 'REPORT', status: 500, times: 1e9 }, { method: 'GET', status: 429, times: 1 });
+  cloud.save(family, 'NEW1.ics', event({ uid: 'NEW1', title: 'First new one', start: `${ymd(4)}T190000`, end: `${ymd(4)}T200000` }));
+  cloud.save(family, 'NEW2.ics', event({ uid: 'NEW2', title: 'Second new one', start: `${ymd(4)}T210000`, end: `${ymd(4)}T220000` }));
+  await syncNow(b);
+  await syncNow(b);
+  await syncNow(b);
+  check('after a pause the rest comes, too', (await found(b, 'new one')).length === 2 && ics(family, 'Second new one') !== '');
 }, 'none');
 
 part('a new version', async ({ w, check }) => {

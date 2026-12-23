@@ -53,6 +53,19 @@ Anyone who has that link can read the calendar, so ask at work whether you may. 
 
 If you ever change your Apple Account password, Apple cancels all app-specific passwords. Eventide then asks for a new one.
 
+## If it does not connect
+
+The app says what went wrong:
+
+| It says | What to do |
+| --- | --- |
+| The server has no SESSION_SECRET | Add the secret (step 2) and press **Deploy** there. |
+| This installation only accepts the accounts its owner listed | Add that email to `ALLOWED_USERS`. |
+| Apple did not accept that | Check the email address, or make a new app-specific password. |
+| Apple's calendar server did not answer in time | Try again in a minute. If it stays that way, read on below. |
+| Something in front of your server answered instead of it | In the Worker's **Settings**, **Domains & Routes**, turn off Cloudflare Access for its address. |
+| Your server could not be reached | Try another network. Then open your address with `/api/me` behind it in a browser: "That request did not come from the app" means that the server is running. |
+
 ## If Cloudflare cannot reach Apple
 
 **The sync has never been run against the real iCloud.** It was built and tested against stand-ins that behave like it, both on Node and on Cloudflare's own local runtime. So try step 1 first, with one unimportant event. If that works but the Cloudflare address does not, Apple is probably turning Cloudflare's servers away; run Eventide at home instead, on a computer that stays on:
