@@ -1,6 +1,6 @@
 /** People drift when you do not see them. Each one is a boat; the further right, the longer it has been. */
 import { useState } from 'preact/hooks';
-import { relativeDay } from '../core/locale.ts';
+import { many, relativeDay } from '../core/locale.ts';
 import { contacts, suggestFriends, type Contact } from '../core/people.ts';
 import { plainTitle } from '../core/store.ts';
 import { Chip } from '../ui/bits.tsx';
@@ -82,7 +82,7 @@ function Boat({ c, open, toggle, change }: { c: Contact; open: boolean; toggle: 
             </select>
           </label>
           <p>
-            {c.count} {c.count === 1 ? 'time' : 'times'} in the past year
+            {c.count ? many(c.count, 'time') : 'Not once'} in the past year
             {c.last && <>, last {plainTitle(c.last.ev.title).toLowerCase() === c.name.toLowerCase() ? '' : `“${plainTitle(c.last.ev.title)}” `}on {n.dayMonth(c.last.day, 'short')}</>}.
           </p>
           <div class="wrapchips">

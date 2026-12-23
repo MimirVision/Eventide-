@@ -255,7 +255,7 @@ function Cards({ first }: { first: Day }) {
         <p>
           {free ? <b>{free} h</b> : 'Nothing'} {running ? 'still free' : 'free'} {work.length ? 'on weekdays' : 'this weekend'}.
         </p>
-        {(open.length > 0 || (left.length > 1 && room.get(best)! > 0)) && <p>{open.length === 7 ? 'The whole week is open.' : open.length ? `${andList(open.map((d) => (d === t ? 'today' : n.weekday(d))))} ${open.length > 1 ? 'are' : 'is'} open.` : `${best === t ? 'Today' : n.weekday(best)} has the most room.`}</p>}
+        {(open.length > 0 || (left.length > 1 && room.get(best)! > 0)) && <p>{open.length === 7 ? 'The whole week is open.' : open.length > 1 && open.length === left.length ? 'The rest of the week is open.' : open.length ? `${andList(open.map((d) => (d === t ? 'Today' : n.weekday(d))))} ${open.length > 1 ? 'are' : 'is'} open.` : `${best === t ? 'Today' : n.weekday(best)} has the most room.`}</p>}
         <button class="chip" onClick={() => push({ kind: 'free', from: Math.max(first, t) })}><Icon name="clipboard-text" size={15} />Free times</button>
       </section>
     </div>

@@ -1,7 +1,7 @@
 /** Calendars first, then the rest of the house. */
 import { useState } from 'preact/hooks';
 import { toHex } from '../core/color.ts';
-import { relativeDay } from '../core/locale.ts';
+import { many, relativeDay } from '../core/locale.ts';
 import { contacts } from '../core/people.ts';
 import { account, remote, stuck, sync } from '../data/account.ts';
 import { COLORS, dress, newCalendar, removeCalendar } from '../data/library.ts';
@@ -23,7 +23,7 @@ const sentence = (parts: string[]) => {
 
 export function SyncLine() {
   const s = sync.value;
-  const wait = s.waiting ? `${s.waiting} ${s.waiting === 1 ? 'change' : 'changes'} waiting` : '';
+  const wait = s.waiting ? `${many(s.waiting, 'change')} waiting` : '';
   const text =
     s.phase === 'signin' ? 'Apple wants you to sign in again'
       : s.phase === 'offline' ? ['Offline', wait || (s.last ? `last checked ${ago(s.last)}` : '')].filter(Boolean).join(', ')
@@ -165,7 +165,7 @@ export function CalendarSheet({ n, leaving, id }: { n: number; leaving?: boolean
     <Sheet n={n} leaving={leaving} title="Calendar" class="calsheet">
       <input class="bigname" value={c.name} aria-label="Name" onChange={(e) => dress(id, { name: e.currentTarget.value.trim() || c.name })} />
       <p class="sub">
-        {[c.shared ? (c.owner ? `Shared with ${c.owner}.` : 'Shared.') : '', `${count} ${count === 1 ? 'entry' : 'entries'}.`, c.readOnly ? 'You can look, not change.' : ''].filter(Boolean).join(' ')}
+        {[c.shared ? (c.owner ? `Shared with ${c.owner}.` : 'Shared.') : '', `${many(count, 'entry', 'entries')}.`, c.readOnly ? 'You can look, not change.' : ''].filter(Boolean).join(' ')}
       </p>
       <div class="swatches" role="radiogroup" aria-label="Colour">
         {[...new Set([...COLORS, c.color])].map((x) => (
@@ -194,7 +194,7 @@ export function CalendarSheet({ n, leaving, id }: { n: number; leaving?: boolean
           void removeCalendar(id).then(() => say(`${c.name} removed`));
         }}>
           <Icon name="trash" size={18} />
-          {sure ? `Yes, remove it and its ${count} ${count === 1 ? 'entry' : 'entries'}` : c.source === 'feed' ? 'Unsubscribe' : 'Remove from this device'}
+          {sure ? `Yes, remove it and its ${many(count, 'entry', 'entries')}` : c.source === 'feed' ? 'Unsubscribe' : 'Remove from this device'}
         </button>
       )}
     </Sheet>

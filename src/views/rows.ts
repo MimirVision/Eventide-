@@ -21,6 +21,18 @@ export interface Row {
 
 export const colorOf = (o: Occ): string => store.calendar(o.ev.calId)?.color ?? '#888';
 
+/** The address of a call. */
+export const MEET = /https?:\/\/(?:[\w-]+\.)*(?:zoom\.us|teams\.microsoft\.com|teams\.live\.com|meet\.google\.com|meet\.example\.com|webex\.com|whereby\.com|facetime\.apple\.com|gotomeet\.me|meet\.jit\.si)\/[^\s<>")\]]+/i;
+/** Where it happens, on one line. An address on the web is no place to go to: it says what it is instead. */
+export function whereOf(o: Occ, brief = false): string {
+  const line = o.ev.place.split('\n')[0].trim();
+  const web = /https?:\/\/(?:www\.)?([^\s/]+)\S*/i.exec(line);
+  if (web) return line.replace(web[0], '').replace(/[\s:,;|()–-]+$/, '').trim() || (MEET.test(line) ? 'Video call' : web[1]);
+  return brief ? line.split(',')[0] : line;
+}
+/** Somewhere a map can find. */
+export const onMap = (place: string): boolean => !/https?:\/\//i.test(place) && !/^(?:(?:microsoft|ms) teams|teams|zoom|google meet|webex|skype|face ?time|online|remote|(?:video|phone|tele)?\s?call|(?:on )?(?:the )?phone|telefon|telephone)(?![\p{L}\d])/iu.test(place.trim());
+
 const NAMED = new RegExp(`(?<!\\p{L})(?:${BIRTHDAY})(?!\\p{L})`, 'iu');
 /** "Mia’s birthday" and "Bursdag Mia" are both about Mia. */
 export const whose = (title: string): string =>

@@ -57,6 +57,7 @@
   .broad .ridge { padding: 0 28px 0 32px; font-size: 17px; }
   .broad .ynote { left: 32px; }
 
+  .broad .chips .chip { max-width: 270px; }
   /* Everything on the page of a day ends at the same edge as its text. */
   .broad .dbar { padding: 0 max(18px, calc(100% - 742px)) 0 20px; }
   .broad .strip7 { max-width: 560px; margin-left: auto; }

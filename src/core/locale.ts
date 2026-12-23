@@ -130,12 +130,18 @@ export class Names {
     return `${h % 12 || 12}\u202f${h % 24 < 12 ? 'am' : 'pm'}`;
   }
   range(a: number, b: number): string {
-    return `${this.time(a)} – ${this.time(b)}`;
+    return a === b ? this.time(a) : `${this.time(a)} – ${this.time(b)}`;
   }
 }
 
 /** "Monday, Tuesday and Friday" */
 export const andList = (words: string[]): string => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`);
+
+/** "1 calendar", "2 calendars" */
+export const many = (n: number, one: string, more = `${one}s`): string => `${n} ${n === 1 ? one : more}`;
+
+/** Keeps "Stand-up" in one piece when a sentence wraps. */
+export const unbroken = (s: string): string => s.replace(/(\S-)(?=\S)/g, '$1\u2060');
 
 /** "2 h 15 min", used for lengths and gaps. */
 export function span(min: number): string {

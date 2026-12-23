@@ -12,7 +12,7 @@ import { Chip, Toggle } from '../ui/bits.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { clamp } from '../ui/motion.ts';
 import { Sheet } from '../ui/Sheet.tsx';
-import { addDraft, layers, names, pop, saveDraft, settings, store, weekStart, writable, zone } from '../state.ts';
+import { addDraft, blankDraft, layers, names, pop, saveDraft, store, weekStart, writable, zone } from '../state.ts';
 import { alarmText, ruleText } from './actions.ts';
 import { toneOf } from './EventSheet.tsx';
 import { colorOf } from './rows.ts';
@@ -42,9 +42,9 @@ export function Editor({ n: id, leaving, draft, occ }: { n: number; leaving?: bo
       up({ allDay: true, start: on * DAY_MS, end: (Math.max(on, day(d.end - 1)) + 1) * DAY_MS, alarms: [], travel: 0 });
     } else {
       const was = timed.current;
-      const from = on * DAY_MS + (was ? was.start - day(was.start) * DAY_MS : 9 * 3_600_000);
-      const { alert, length } = settings.value;
-      up({ allDay: false, start: from, end: from + (was ? was.end - was.start : length * 60_000), alarms: was?.alarms ?? (alert === null ? [] : [alert]), travel: was?.travel ?? 0 });
+      const first = was ?? blankDraft(on);
+      const from = on * DAY_MS + first.start - day(first.start) * DAY_MS;
+      up({ allDay: false, start: from, end: from + first.end - first.start, alarms: first.alarms, travel: first.travel });
       setTodo(false);
     }
   };

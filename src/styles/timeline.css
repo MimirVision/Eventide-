@@ -1,6 +1,6 @@
 /* --time: the column for times. --wx: the one for the weather. --rib: where the ribbons of longer stays begin. */
 :root { --time: 54px; --day-time: 50px; }
-:root[data-h12] { --time: 61px; --day-time: 58px; }
+:root[data-h12] { --time: 64px; --day-time: 58px; }
 
 .timeline { position: absolute; inset: 0; overflow: clip; background: var(--d3); container: days / inline-size; }
 .scroller { position: absolute; inset: 0; overflow: hidden auto; scrollbar-width: none; overflow-anchor: none; outline: none; }
@@ -65,7 +65,9 @@
 
 .skypanel { background: none; cursor: default; }
 .skyfill { position: absolute; inset: 0; background: linear-gradient(var(--sky-a), var(--sky-b)); color: var(--ink); overflow: clip; }
-.stars { position: absolute; inset: 0; }
+/* Faint where the words are: a bright dot beside a word reads as a full stop. */
+.stars { position: absolute; inset: 0; --m: linear-gradient(#000 var(--st), rgb(0 0 0 / .26) calc(var(--st) + 12px)); -webkit-mask: var(--m); mask: var(--m); }
+.skypanel .stars { --m: radial-gradient(ellipse 36% 52% at 100% 78%, #000 60%, transparent), linear-gradient(#000 var(--st), rgb(0 0 0 / .26) calc(var(--st) + 12px)); }
 @keyframes twinkle { 50% { opacity: .15; } }
 .twinkle { animation: twinkle 5s ease-in-out infinite; }
 .disc { position: absolute; border-radius: 50%; }

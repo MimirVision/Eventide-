@@ -208,7 +208,7 @@ export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: a
         )}
         <div class="qfoot">
           <button type="button" class={`chip${todo ? ' on' : ''}`} aria-pressed={todo} onClick={() => { setTicked(!todo); input.current?.focus(); }}><Icon name="check-circle-fill" size={16} />To-do</button>
-          <button type="button" class="chip" onClick={() => { pop(id); push({ kind: 'edit', draft: d }); }}>Details</button>
+          <button type="button" class="chip" onClick={() => { pop(id); push({ kind: 'edit', draft: text.trim() || todo || !d.allDay ? d : { ...blankDraft(on), calId: d.calId } }); }}>Details</button>
           <button class="primary small" disabled={!p.title.trim()}>Add</button>
         </div>
         <Crest h={13} seed={3} width={820} class="under" foam />

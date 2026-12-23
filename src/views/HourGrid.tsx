@@ -7,14 +7,14 @@ import type { Day } from '../core/cal.ts';
 import { plainTitle } from '../core/store.ts';
 import { utcToWall, wallMinutes } from '../core/tz.ts';
 import type { Occ } from '../core/types.ts';
-import type { HourWx } from '../core/weather.ts';
+import { showers } from '../core/weather.ts';
 import { fitWords } from '../ui/fit.ts';
 import { clamp, wide as broad } from '../ui/motion.ts';
 import { onPinch } from '../ui/pinch.ts';
 import { onHold, type Point } from '../ui/press.ts';
 import { canEdit, dayBg, dayBlock, dayInk, forecast, locale, moveOcc, names, now, nowMin, place, push, set, settings, splash, store, today, zone } from '../state.ts';
 import { eventMenu } from './actions.ts';
-import { colorOf } from './rows.ts';
+import { colorOf, whereOf } from './rows.ts';
 
 export interface Spot {
   occ: Occ;
@@ -68,26 +68,6 @@ export function hourRange(days: Day[]): [number, number] {
         to = Math.max(to, o.endDay > d ? 24 : Math.ceil(o.endMin / 60));
       }
   return [from, to];
-}
-
-/** Wet hours in a row are one shower: it covers their time and is as thick as the rain is heavy. */
-export function showers(hours: (HourWx & { min: number })[]): { from: number; to: number; snow: boolean; fade: string }[] {
-  const out: { from: number; to: number; snow: boolean; mm: number[] }[] = [];
-  for (const h of hours) {
-    if (h.rain <= 0) continue;
-    const snow = h.sky === 'snow' || h.sky === 'sleet';
-    const last = out[out.length - 1];
-    if (last && last.to === h.min && last.snow === snow) {
-      last.to += 60;
-      last.mm.push(h.rain);
-    } else out.push({ from: h.min, to: h.min + 60, snow, mm: [h.rain] });
-  }
-  return out.map(({ mm, ...s }) => {
-    const black = (v: number) => `rgb(0 0 0/${v.toFixed(2)})`;
-    const k = mm.map((x) => Math.min(1, 0.34 + Math.sqrt(x) * 0.36));
-    const stops = k.map((v, i) => `${black(v)} ${(((i + 0.5) / k.length) * 100).toFixed(1)}%`);
-    return { ...s, fade: `linear-gradient(${[black(k[0] * 0.25), ...stops, black(k[k.length - 1] * 0.25)].join()})` };
-  });
 }
 
 interface Hover {
@@ -301,7 +281,7 @@ export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, c
                   onClick={() => push({ kind: 'event', occ: o })}
                 >
                   <b lang={locale.value.tag} style={`${fit && !upright ? `font-size:${fit.size}px;` : ''}${limit}`}>{title}</b>
-                  {!small && height >= 42 && <span>{n.range(o.startMin, o.endMin)}{o.ev.place && height > 52 ? ` · ${o.ev.place.split(/[\n,]/)[0]}` : ''}</span>}
+                  {!small && height >= 42 && <span>{n.range(o.startMin, o.endMin)}{o.ev.place && height > 52 ? ` · ${whereOf(o, true)}` : ''}</span>}
                   {!small && canEdit(o) && o.day === o.endDay && <i class="grip" />}
                 </button>
               );

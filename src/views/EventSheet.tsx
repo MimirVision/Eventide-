@@ -12,23 +12,24 @@ import { Icon, WxIcon, type IconName } from '../ui/Icon.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
 import { canEdit, deleteOcc, depthOf, duplicateOcc, fahrenheit, forecast, names, now, openDay, openedDay, palette, pop, push, store, tickTodo, today, zone } from '../state.ts';
 import { alarmText, eventText, ruleText, shareText, whenText } from './actions.ts';
-import { ageOf } from './rows.ts';
+import { ageOf, MEET, onMap } from './rows.ts';
 
 export const toneOf = (day: number) => {
   const p = palette.value;
   return day === today.value ? { bg: toHex(p.today), ink: toHex(p.todayInk) } : { bg: toHex(p.days[depthOf(day)]), ink: toHex(p.dayInk[depthOf(day)]) };
 };
 
-const MEET = /https?:\/\/(?:[\w-]+\.)*(?:zoom\.us|teams\.microsoft\.com|teams\.live\.com|meet\.google\.com|meet\.example\.com|webex\.com|whereby\.com|facetime\.apple\.com|gotomeet\.me|meet\.jit\.si)\/[^\s<>")\]]+/i;
-const LINK = /(https?:\/\/[^\s<>")\]]+)/g;
+/** Addresses without the full stop that ends the sentence, mail addresses, and numbers to ring that begin with their country. */
+const LINK = /(https?:\/\/[^\s<>")\]]*[^\s<>")\].,;:!?'’]|[\w.+-]+@[\w-]+(?:\.[\w-]+)+|(?<![\w+])\+\d[\d ()./-]{6,}\d)/gi;
+const target = (s: string) => (/^https?:/i.test(s) ? s : s[0] === '+' ? `tel:${s.replace(/[^\d+]/g, '')}` : `mailto:${s}`);
 
 export function Linked({ text }: { text: string }) {
   return (
     <>
       {text.split(LINK).map((part, i) =>
         i % 2 ? (
-          <a key={i} href={part} target="_blank" rel="noopener noreferrer">
-            {part.replace(/^https?:\/\//, '').replace(/\/$/, '')}
+          <a key={i} href={target(part)} target="_blank" rel="noopener noreferrer">
+            {part.replace(/^https?:\/\//i, '').replace(/\/$/, '')}
           </a>
         ) : (
           part
@@ -69,7 +70,8 @@ export function EventSheet({ n: id, leaving, occ: given }: { n: number; leaving?
   const p = store.get(ev.key);
   const rule = p?.master?.rule;
   const link = (MEET.exec(ev.url) ?? MEET.exec(ev.place) ?? MEET.exec(ev.notes))?.[0];
-  const placeIsLink = /^https?:/.test(ev.place);
+  // The button already leads to the call.
+  const where = (link ? ev.place.replace(link, '').replace(/[\s:,;|(–-]+$/gm, '') : ev.place).trim();
   const wx = !o.allDay ? hoursOf(forecast.value, o.day, zone.value).reduce<ReturnType<typeof hoursOf>[number] | null>((a, h) => (h.min <= o.startMin ? h : a), null) : null;
   const age = ageOf(o);
   const live = !o.allDay && o.start <= now.value && o.end > now.value;
@@ -127,9 +129,9 @@ export function EventSheet({ n: id, leaving, occ: given }: { n: number; leaving?
         </a>
       )}
       <ul class="facts">
-        {ev.place && !placeIsLink && (
-          <Fact icon="map-pin" action={<a class="chip" target="_blank" rel="noopener noreferrer" href={`https://maps.apple.com/?${ev.geo ? `ll=${ev.geo.join(',')}&` : ''}q=${encodeURIComponent(ev.place.replace(/\n/g, ', '))}`}>Map</a>}>
-            {ev.place.split('\n').map((l, i) => (i ? <em key={i}>{l}</em> : <span key={i}>{l}</span>))}
+        {where && (
+          <Fact icon="map-pin" action={onMap(where) && <a class="chip" target="_blank" rel="noopener noreferrer" href={`https://maps.apple.com/?${ev.geo ? `ll=${ev.geo.join(',')}&` : ''}q=${encodeURIComponent(where.replace(/\n/g, ', '))}`}>Map</a>}>
+            {where.split('\n').map((l, i) => (i ? <em key={i}><Linked text={l} /></em> : <span key={i}><Linked text={l} /></span>))}
           </Fact>
         )}
         {ev.travel > 0 && <Fact icon="car">Leave at {n.time(o.startMin - ev.travel)}, {span(ev.travel)} on the way</Fact>}

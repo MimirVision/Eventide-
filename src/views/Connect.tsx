@@ -1,5 +1,6 @@
 /** Bringing in a real calendar: iCloud, a link, or a file. */
 import { useRef, useState } from 'preact/hooks';
+import { many } from '../core/locale.ts';
 import type { Scope } from '../core/types.ts';
 import { account, remote, servers, sync } from '../data/account.ts';
 import { forgetAll, importFiles } from '../data/library.ts';
@@ -25,7 +26,7 @@ function FileButton({ label = 'Open a calendar file' }: { label?: string }) {
       const n = got.reduce((a, g) => a + g.count, 0);
       popAll();
       goTo(today.value, false);
-      say(`${got.map((g) => g.name).join(', ')}: ${n} ${n === 1 ? 'entry' : 'entries'} added`);
+      say(`${got.map((g) => g.name).join(', ')}: ${many(n, 'entry', 'entries')} added`);
     } catch (e) {
       setNote(said(e));
     }
@@ -60,7 +61,7 @@ function SignIn({ done }: { done: () => void }) {
       const n = await remote.connect!(user.trim(), pass.trim(), server || undefined);
       setPass('');
       done();
-      say(`Connected. ${n} ${n === 1 ? 'calendar' : 'calendars'} found`);
+      say(`Connected. ${many(n, 'calendar')} found`);
     } catch (err) {
       setNote(said(err));
       void run(form.current, [{ transform: 'none' }, { transform: 'translateX(-9px)' }, { transform: 'translateX(7px)' }, { transform: 'none' }], 380, 'ease-out');
@@ -154,13 +155,13 @@ export function Connect({ n, leaving }: { n: number; leaving?: boolean }) {
         <>
           <SyncLine />
           <Stuck />
-          <p class="sub">{acc.user}. {store.calendars.value.filter((c) => c.source === 'icloud').length} calendars, {store.resources().length} entries on this device.</p>
+          <p class="sub">{acc.user}. {many(store.calendars.value.filter((c) => c.source === 'icloud').length, 'calendar')}, {many(store.resources().length, 'entry', 'entries')} on this device.</p>
           <button class="danger wide" onClick={() => {
             if (!sure) return setSure(true);
             void (remote.disconnect?.() ?? forgetAll()).then(() => { popAll(); say(mode.value === 'sample' ? 'Signed out. This device is cleared' : 'Signed out. Calendars from files are still here'); });
           }}>
             <Icon name="sign-out" size={18} />
-            {sure ? (sync.value.waiting ? `Yes, sign out and lose ${sync.value.waiting} unsent ${sync.value.waiting === 1 ? 'change' : 'changes'}` : 'Yes, sign out') : 'Sign out'}
+            {sure ? (sync.value.waiting ? `Yes, sign out and lose ${many(sync.value.waiting, 'unsent change')}` : 'Yes, sign out') : 'Sign out'}
           </button>
         </>
       ) : (

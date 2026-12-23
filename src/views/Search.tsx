@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { find, yearOf } from '../core/find.ts';
-import { relativeDay } from '../core/locale.ts';
+import { many, relativeDay } from '../core/locale.ts';
 import { plainTitle } from '../core/store.ts';
 import { suggestFriends } from '../core/people.ts';
 import { often, suggestPlaces } from '../core/suggest.ts';
@@ -9,7 +9,7 @@ import { Chip } from '../ui/bits.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
 import { dayBg, dayInk, goTo, names, now, pop, push, settings, store, today, view } from '../state.ts';
-import { colorOf } from './rows.ts';
+import { colorOf, whereOf } from './rows.ts';
 
 const PAGE = 30;
 
@@ -54,7 +54,7 @@ export function Search({ n, leaving, text = '' }: { n: number; leaving?: boolean
                   <b>{plainTitle(o.ev.title)}</b>
                   <em>
                     <s class="dot" style={`--c:${colorOf(o)}`} />
-                    <span class="ell">{[day(o), o.allDay ? '' : w.time(o.startMin), o.ev.place.split('\n')[0]].filter(Boolean).join(', ')}</span>
+                    <span class="ell">{[day(o), o.allDay ? '' : w.time(o.startMin), whereOf(o)].filter(Boolean).join(', ')}</span>
                   </em>
                 </span>
               </button>
@@ -85,7 +85,7 @@ export function Search({ n, leaving, text = '' }: { n: number; leaving?: boolean
         ))}
       {p && (
         <p class="insight">
-          <b>{p.title}</b>: {p.year} {p.year === 1 ? 'time' : 'times'} in the past year{p.gap ? `, about every ${p.gap === 1 ? 'day' : `${p.gap} days`}` : ''}.
+          <b>{p.title}</b>: {p.year ? many(p.year, 'time') : 'not once'} in the past year{p.year && p.gap ? `, about every ${p.gap === 1 ? 'day' : `${p.gap} days`}` : ''}.
           {p.last && ` Last ${relativeDay(p.last.day, t).toLowerCase()}.`}
           {p.next && ` Next ${relativeDay(p.next.day, t).toLowerCase()}.`}
         </p>

@@ -239,11 +239,17 @@ function apart(a: LCH, b: LCH): number {
 /** The sun wears the colour of today. Close to the water, which is today, it takes on a light of its own. */
 export function sunFor(p: Palette, altitude: number): LCH {
   const pale = L(0.975, 0.05, 92);
-  const low = Math.min(apart(pale, p.today), apart(pale, skyFor(p, 0).bottom)) > 0.13 ? pale : L(0.7, 0.17, 42);
-  // As dark as deep water it would look like a hole in the sky, as pale as the sky it would not be seen.
-  const noon = skyFor(p, 30);
-  const lost = (p.today.l < 0.6 && p.today.c < 0.12) || apart(p.today, blend(noon.top, noon.bottom, 0.6)) < 0.075;
-  return blend(low, lost ? L(0.84, 0.14, 80) : p.today, smooth(1.5, 5, altitude));
+  // From one to the other it turns golden: straight from pale to coral it would pass through the colour of the sky and vanish.
+  const gold = L(0.85, 0.165, 84);
+  if (altitude < 3) {
+    const low = Math.min(apart(pale, p.today), apart(pale, skyFor(p, 0).bottom)) > 0.13 ? pale : L(0.7, 0.17, 42);
+    return blend(low, gold, smooth(1, 2.6, altitude));
+  }
+  // As dark as deep water it would look like a hole in the sky; as pale as the sky, now or on the way there, it would not be seen.
+  const { top, bottom } = skyFor(p, 6);
+  const behind = blend(top, bottom, 0.7);
+  const lost = (p.today.l < 0.6 && p.today.c < 0.12) || [0.25, 0.5, 0.75, 1].some((k) => apart(blend(gold, p.today, k), behind) < 0.075);
+  return lost ? gold : blend(gold, p.today, smooth(3, 5.5, altitude));
 }
 
 export function cssVars(p: Palette): Record<string, string> {

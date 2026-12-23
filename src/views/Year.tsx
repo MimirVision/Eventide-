@@ -2,6 +2,7 @@
 import { useEffect, useMemo } from 'preact/hooks';
 import { daysInMonth, dow, fromDay, monthIndex, toDay, type Day } from '../core/cal.ts';
 import { toHex } from '../core/color.ts';
+import { many } from '../core/locale.ts';
 import { crestPath, seeded, smooth } from '../core/waves.ts';
 import { Seg } from '../ui/bits.tsx';
 import { away } from '../ui/Dock.tsx';
@@ -123,14 +124,14 @@ function Ridges({ y, w, h }: { y: number; w: number; h: number }) {
 function words(y: number, months: number[][], one: string | null): string {
   const sum = months.map((c) => c.reduce((a, b) => a + b, 0) / c.length);
   const all = store.range(toDay(y, 1, 1), toDay(y, 12, 31)).filter((o) => !one || o.ev.calId === one).length;
-  if (!all) return 'Still water. Nothing planned this year yet.';
+  if (!all) return `Still water. ${y < fromDay(today.value).y ? `Nothing in ${y}` : 'Nothing planned this year yet'}.`;
   const n = names.value;
   const name = (i: number) => n.month(toDay(y, i + 1, 1));
   const top = sum.indexOf(Math.max(...sum));
   const low = sum.indexOf(Math.min(...sum));
   let free = 0;
   for (let d = toDay(y, 1, 1) + ((5 - dow(toDay(y, 1, 1)) + 7) % 7); fromDay(d).y === y; d += 7) if (![d, d + 1].some((x) => store.day(x, one).some((o) => !o.ev.free))) free++;
-  return `${all} things planned. ${name(top)} is the fullest month${top !== low ? `, ${name(low)} the calmest` : ''}.${free ? ` ${free} weekends ${free === 1 ? 'is' : 'are'} completely open.` : ''}`;
+  return `${many(all, 'thing')} planned. ${all > 11 ? `${name(top)} is the fullest month${top !== low ? `, ${name(low)} the calmest` : ''}. ` : ''}${free ? `${many(free, 'weekend')} ${free === 1 ? 'is' : 'are'} completely open.` : ''}`;
 }
 
 function Dates({ y }: { y: number }) {

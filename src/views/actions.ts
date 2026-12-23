@@ -14,11 +14,12 @@ import type { Point } from '../ui/press.ts';
 /** The event being dragged, following the finger. */
 export const ghost = signal<{ x: number; y: number; text: string; color: string; occ: Occ | null; note?: string } | null>(null);
 
-export function whenText(o: Occ): string {
+export function whenText(o: Occ, brief = false): string {
   const n = names.value;
-  if (o.allDay) return o.endDay > o.day ? `${n.day(o.day, { weekday: 'short', day: 'numeric', month: 'short' })} – ${n.day(o.endDay, { weekday: 'short', day: 'numeric', month: 'short' })}` : n.full(o.day);
-  if (o.endDay > o.day) return `${n.day(o.day, { weekday: 'short', day: 'numeric', month: 'short' })} ${n.time(o.startMin)} – ${n.day(o.endDay, { weekday: 'short', day: 'numeric', month: 'short' })} ${n.time(o.endMin)}`;
-  return `${n.full(o.day)}, ${n.range(o.startMin, o.endMin)}`;
+  const short = (d: number) => n.day(d, { weekday: 'short', day: 'numeric', month: 'short' });
+  if (o.endDay > o.day) return o.allDay ? `${short(o.day)} – ${short(o.endDay)}` : `${short(o.day)} ${n.time(o.startMin)} – ${short(o.endDay)} ${n.time(o.endMin)}`;
+  const on = brief ? short(o.day) : n.full(o.day);
+  return o.allDay ? on : `${on}, ${n.range(o.startMin, o.endMin)}`;
 }
 
 /** "15 min before". For something that lasts all day that would count from midnight, so there it is the morning that is named. */
@@ -78,7 +79,7 @@ export function eventMenu(o: Occ | null, p?: Point, node?: Element): void {
     y: Math.max(p.y + 14, Math.min(r?.bottom ?? p.y, p.y + 60)),
     top: Math.min(p.y - 14, Math.max(r?.top ?? p.y, p.y - 60)),
     title: plainTitle(o.ev.title),
-    sub: whenText(o),
+    sub: whenText(o, true),
     items: [
       ...(todo ? [{ label: todo === 'done' ? 'Not done' : 'Done', icon: 'check', run: () => tickTodo(o) }] : []),
       ...(edit ? [{ label: 'Edit', icon: 'pencil-simple', run: () => push({ kind: 'edit', draft: draftOf(o), occ: o }) }] : []),

@@ -6,7 +6,7 @@ import { briefing, gaps } from '../core/briefing.ts';
 import { DAY_MS, fromDay, startOfWeek, weekNumber, type Day } from '../core/cal.ts';
 import { toHex } from '../core/color.ts';
 import { holidayOn } from '../core/holidays.ts';
-import { relativeDay, span } from '../core/locale.ts';
+import { relativeDay, span, unbroken } from '../core/locale.ts';
 import { plainTitle } from '../core/store.ts';
 import { depths } from '../core/theme.ts';
 import { utcToWall, wallMinutes, wallToUtc } from '../core/tz.ts';
@@ -24,7 +24,7 @@ import { depthOf, forecast, goTo, holidayCountry, names, now, nowMin, openedDay,
 import { eventMenu } from './actions.ts';
 import { backOf, Birthdays, birthdaysNear, LookingBack, Todos, Weather } from './DayModules.tsx';
 import { HOUR, HourGrid, hourPx, hourRange } from './HourGrid.tsx';
-import { colorOf, nextUp, rowsFor } from './rows.ts';
+import { colorOf, nextUp, rowsFor, whereOf } from './rows.ts';
 
 const REACH = 15000;
 const BAR = 58;
@@ -227,7 +227,7 @@ function DayPage({ d, w, onBar }: { d: Day; w: number; onBar?: (b: Bar) => void 
           </span>
         </div>
         {hol && <p class="hhol arrive">{hol}</p>}
-        <p class="hbrief arrive">{text}</p>
+        <p class="hbrief arrive">{unbroken(text)}</p>
         <SunCurve d={d} />
         {list[0] && <div class={`inner arrive m-${list[0]}`}>{body[list[0]]()}</div>}
       </section>
@@ -378,7 +378,7 @@ function Cards({ d }: { d: Day }) {
         const live = o.start <= now.value && !past;
         const mins = (o.endDay > d ? 1440 : o.endMin) - (o.day < d ? 0 : o.startMin);
         const clash = timed.find((q) => q !== o && !q.ev.free && !o.ev.free && q.start < o.end && q.end > o.start && items.findIndex((z) => 'occ' in z && z.occ === q) < i);
-        const sub = [o.ev.place.split(/[\n]/)[0], span(Math.round((o.end - o.start) / 60_000))].filter(Boolean).join(' · ');
+        const sub = [whereOf(o), o.end > o.start && span(Math.round((o.end - o.start) / 60_000))].filter(Boolean).join(' · ');
         return (
           <li key={o.id}>
             {o.ev.travel > 0 && !past && !live && (
@@ -390,13 +390,13 @@ function Cards({ d }: { d: Day }) {
             <button class={`dcard${past ? ' past' : ''}${live ? ' live' : ''}${o.ev.status === 'tentative' ? ' maybe' : ''}`} data-occ={o.id} onClick={() => push({ kind: 'event', occ: o })} style={`--c:${colorOf(o)};min-height:${50 + Math.min(54, (mins / 60) * 11)}px`}>
               <span class="dtime">
                 <time>{o.day < d ? '…' : n.time(o.startMin)}</time>
-                <time>{o.endDay > d ? '…' : n.time(o.endMin)}</time>
+                {o.end > o.start && <time>{o.endDay > d ? '…' : n.time(o.endMin)}</time>}
               </span>
               <i class="dbarc">{live && <u style={`height:${clamp(((now.value - o.start) / (o.end - o.start)) * 100, 3, 100)}%`} />}</i>
               <span class="dbody">
                 {(live || o.id === next?.id) && <span class="soon">{live ? 'Now' : `in ${span(Math.max(1, Math.round((o.start - now.value) / 60_000)))}`}</span>}
                 <b>{plainTitle(o.ev.title)}</b>
-                <em>{sub}</em>
+                {sub && <em>{sub}</em>}
                 {clash && <em class="clash"><Icon name="warning-circle" size={14} />Overlaps {plainTitle(clash.ev.title)}</em>}
               </span>
             </button>

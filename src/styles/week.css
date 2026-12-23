@@ -73,3 +73,5 @@
 .wcard.sum { --bg: var(--deep); --ink: var(--deep-ink); cursor: default; font-size: 14.500px; line-height: 1.32; }
 .wcard.sum p { padding-bottom: 5px; text-wrap: pretty; }
 .wcard.sum .chip { margin-top: 4px; }
+/* The same button stands at the top; here it needs room above the dock. */
+@media (max-width: 779px) and (max-height: 739px) { .wcard.sum .chip { display: none; } }

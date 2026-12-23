@@ -36,7 +36,13 @@ const TYPES: Record<string, string> = {
 const packed = new Map<string, { at: number; raw: Buffer; br: Buffer | null }>();
 
 async function serve(path: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
-  let file = normalize(join(files, decodeURIComponent(path)));
+  let name = '';
+  try {
+    name = decodeURIComponent(path);
+  } catch {
+    return void res.writeHead(404).end(); // "%zz" is no address
+  }
+  let file = normalize(join(files, name));
   if (file !== files && !file.startsWith(files + sep)) return void res.writeHead(404).end();
   let info = await stat(file).catch(() => null);
   if (!info?.isFile()) {

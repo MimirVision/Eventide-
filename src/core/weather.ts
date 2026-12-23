@@ -127,6 +127,26 @@ export function readForecast(j: OpenMeteo, lat: number, lon: number): Forecast {
   };
 }
 
+/** Wet hours in a row are one shower: it covers their time and is as thick as the rain is heavy. */
+export function showers(hours: (HourWx & { min: number })[]): { from: number; to: number; snow: boolean; fade: string }[] {
+  const out: { from: number; to: number; snow: boolean; mm: number[] }[] = [];
+  for (const h of hours) {
+    if (h.rain <= 0) continue;
+    const snow = h.sky === 'snow' || h.sky === 'sleet';
+    const last = out[out.length - 1];
+    if (last && last.to === h.min && last.snow === snow) {
+      last.to += 60;
+      last.mm.push(h.rain);
+    } else out.push({ from: h.min, to: h.min + 60, snow, mm: [h.rain] });
+  }
+  return out.map(({ mm, ...s }) => {
+    const black = (v: number) => `rgb(0 0 0/${v.toFixed(2)})`;
+    const k = mm.map((x) => Math.min(1, 0.34 + Math.sqrt(x) * 0.36));
+    const stops = k.map((v, i) => `${black(v)} ${(((i + 0.5) / k.length) * 100).toFixed(1)}%`);
+    return { ...s, fade: `linear-gradient(${[black(k[0] * 0.25), ...stops, black(k[k.length - 1] * 0.25)].join()})` };
+  });
+}
+
 export async function findPlaces(q: string, lang: string): Promise<(Place & { detail: string })[]> {
   const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?${new URLSearchParams({ name: q, count: '6', language: lang.slice(0, 2), format: 'json' })}`);
   if (!r.ok) throw new Error(`Place search answered ${r.status}`);

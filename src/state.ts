@@ -198,8 +198,8 @@ let wxAbort: AbortController | null = null;
 let wxTried = { for: '', at: 0 };
 const WX = 'eventide.weather';
 const wantsWeather = computed(() => settings.value.weather);
-/** The same spot, with days cut by the same clock. */
-const fits = (f: Forecast | null, p: Place, z: Zone) => !!f && f.lat === p.lat && f.lon === p.lon && (f.tz ?? z.id) === z.id;
+/** The same spot, with days cut by the same clock, and not older than a day: better no forecast than last week's. */
+const fits = (f: Forecast | null, p: Place, z: Zone) => !!f && f.lat === p.lat && f.lon === p.lon && (f.tz ?? z.id) === z.id && Date.now() - f.fetched < 86_400_000;
 effect(() => {
   const p = place.value;
   const z = zone.value;
@@ -239,7 +239,8 @@ export async function refreshWeather(): Promise<void> {
     forecast.value = next;
     local.set(WX, next);
   } catch {
-    /* offline: keep the last one, and try again in a while */
+    // Offline: keep the last one while it is worth something, and try again in a while.
+    if (wxAbort === mine && !fits(f, p, z)) forecast.value = null;
   }
 }
 

@@ -57,6 +57,18 @@ describe('store', () => {
   });
 });
 
+describe('an emptied calendar', () => {
+  it('forgets the waves of what was there before', () => {
+    const s = fresh();
+    expect(s.load(today)).toBeGreaterThan(0);
+    const v = s.version.value;
+    s.reset([], []);
+    expect(s.version.value).toBeGreaterThan(v);
+    expect(s.load(today)).toBe(0);
+    expect(s.day(today)).toEqual([]);
+  });
+});
+
 describe('words about the day', () => {
   const say = (d: number, h: number, m = 0) => briefing({ day: d, today, now: utc(today, h, m), store: fresh(), zone, names, wx: null, place: { name: 'Oslo', lat: 59.9, lon: 10.7 } });
   it('reads naturally through the day', () => {

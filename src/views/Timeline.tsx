@@ -5,7 +5,7 @@ import { moonEvent, moonPhase } from '../core/astro.ts';
 import { briefing, endWords } from '../core/briefing.ts';
 import { DAY_MS, dow, fromDay, toDay, weekNumber, type Day } from '../core/cal.ts';
 import { toHex } from '../core/color.ts';
-import { span } from '../core/locale.ts';
+import { many, span, unbroken } from '../core/locale.ts';
 import { plainTitle } from '../core/store.ts';
 import { wallToUtc } from '../core/tz.ts';
 import type { Occ } from '../core/types.ts';
@@ -22,7 +22,7 @@ import {
   canEdit, dayBg, dayInk, dayTone, fahrenheit, focus, forecast, holidayCountry, mode, moveOcc, names, now, openDay, palette, place, push, seek, settings, show, splash, store, tickTodo, tintChrome, today, view, weekStart, zone,
 } from '../state.ts';
 import { eventMenu, ghost } from './actions.ts';
-import { colorOf, isPast, nextUp, rowsFor, type Row } from './rows.ts';
+import { colorOf, isPast, nextUp, rowsFor, whereOf, type Row } from './rows.ts';
 import { Disc, Falling, sky, skyAt, SkyFill } from './Sky.tsx';
 import { Strip } from './strip.ts';
 
@@ -95,7 +95,7 @@ export function Timeline() {
     live.current = strip;
     if (was !== strip) {
       const a = anchor.current;
-      if (was.today === strip.today && a.day !== null && a.day !== strip.today) el.scrollTop = PAST + strip.top(a.day) + a.off;
+      if (was.today === strip.today && a.day !== strip.today) el.scrollTop = a.day === null ? el.scrollTop + was.gap - strip.gap : PAST + strip.top(a.day) + a.off;
     }
     paint();
   }, [strip]);
@@ -342,7 +342,7 @@ function SkyPanel({ top, h, width }: { top: number; h: number; width: number }) 
         <Falling />
         <Disc h={h} />
         <p class="brief" style={`padding-top:${safe.value.top + HEAD_H + 8}px`}>
-          {text}
+          {unbroken(text)}
         </p>
         {mode.value === 'sample' && (
           <button class="sample" onClick={() => push({ kind: 'connect' })}>
@@ -399,7 +399,7 @@ function Band({ d, top, h, width, next }: { d: Day; top: number; h: number; widt
   const ribbons = rows.filter((r) => r.kind === 'allday' && r.part);
   const holiday = rows[0]?.kind === 'holiday' ? rows[0].text : '';
   const items = rows.length - (holiday ? 1 : 0);
-  const label = [isToday && 'Today', n.full(d), holiday, items ? `${items} ${items === 1 ? 'item' : 'items'}` : 'nothing planned'].filter(Boolean).join(', ');
+  const label = [isToday && 'Today', n.full(d), holiday, items ? many(items, 'item') : 'nothing planned'].filter(Boolean).join(', ');
 
   return (
     <section ref={el} class={`band${isToday ? ' today' : ''}${drop ? ' drop' : ''}${d < t ? ' gone' : ''}`} data-day={d} style={`top:${top}px;height:${h}px;--bg:${dayBg(d)};--ink:${dayInk(d)}`}>
@@ -469,7 +469,7 @@ function Line({ r, d, next }: { r: Row; d: Day; next: Occ | null }) {
   let more = '';
   if (detail && o) {
     more = live ? `until ${endWords(o, d, n)}` : `in ${span(Math.max(1, Math.round((o.start - now.value) / 60_000)))}`;
-    if (o.ev.place) more += ` · ${o.ev.place.split(/[\n,]/)[0]}`;
+    if (o.ev.place) more += ` · ${whereOf(o, true)}`;
   }
   return (
     <li class={`ln ${r.kind}${past ? ' past' : ''}${r.done ? ' done' : ''}${o?.ev.free ? ' free' : ''}`} data-occ={o?.id}>
@@ -499,6 +499,6 @@ function monthLine(y: number, m: number): string {
   const list = store.range(from, to).filter((o) => o.day >= from || o.allDay);
   let free = 0;
   for (let d = from; d <= to; d++) if (dow(d) > 4 && !store.day(d).some((o) => !o.ev.free)) free++;
-  if (!list.length) return 'Nothing planned yet';
-  return `${list.length} planned${free ? `, ${free} open weekend ${free === 1 ? 'day' : 'days'}` : ''}`;
+  if (!list.length) return to < today.value ? 'Nothing that month' : 'Nothing planned yet';
+  return `${list.length} planned${free ? `, ${many(free, 'open weekend day')}` : ''}`;
 }

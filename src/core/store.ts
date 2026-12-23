@@ -1,5 +1,5 @@
 /** The calendar in memory: parsed files, a per-year index, and undoable changes. */
-import { signal } from '@preact/signals';
+import { batch, signal } from '@preact/signals';
 import { fromDay, toDay, type Day } from './cal.ts';
 import { occurrences, parseResource, type Change, type Parsed } from './event.ts';
 import { UTC, type Zone } from './tz.ts';
@@ -41,12 +41,16 @@ export class Store {
   }
 
   reset(calendars: Calendar[], resources: Resource[]): void {
-    this.calendars.value = calendars;
-    this.entries.clear();
-    this.singles.clear();
-    this.series.clear();
-    this.years.clear();
-    this.add(resources);
+    batch(() => {
+      this.calendars.value = calendars;
+      this.entries.clear();
+      this.singles.clear();
+      this.series.clear();
+      this.years.clear();
+      this.add(resources);
+      // Also when nothing comes in its place: an empty calendar lies flat.
+      this.version.value = this.version.peek() + 1;
+    });
   }
 
   /** Insert or replace files, touching only what changed. */
