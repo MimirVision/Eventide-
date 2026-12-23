@@ -1,8 +1,8 @@
 /** App-wide state. Views read signals; every action lives here so all views behave alike. */
 import { batch, computed, effect, signal } from '@preact/signals';
 import { DAY_MS, dow, toDay, type Day } from './core/cal.ts';
-import { createIcs, draftOf, newRhythm, rebase, removeOcc, saveEdit, setHomeZone, withUid, type Change } from './core/event.ts';
-import { detectLocale, homeAfter, Names, type Home } from './core/locale.ts';
+import { copyIcs, createIcs, draftOf, newRhythm, rebase, removeOcc, saveEdit, setHomeZone, withUid, type Change } from './core/event.ts';
+import { andList, detectLocale, homeAfter, Names, type Home } from './core/locale.ts';
 import { merge3 } from './core/merge.ts';
 import type { Friend } from './core/people.ts';
 import { asTodo, plainTitle, Store, todoState } from './core/store.ts';
@@ -46,20 +46,36 @@ export interface Settings {
   modules: ModuleId[];
   modulesOff: ModuleId[];
   schedule: 'cards' | 'hours';
-  week: 'hours' | 'cards';
+  week: 'hours' | 'three' | 'cards';
   month: 'swell' | 'detail';
   year: 'ridge' | 'dates';
   motion: 'auto' | 'full' | 'less';
   welcomed: boolean;
   /** Own name or colour for a calendar, kept on this device only. */
   looks: Record<string, { name?: string; color?: string }>;
+  /** Calendars to look at together, by name. */
+  sets: CalSet[];
+  /** The one chosen last. */
+  set: string | null;
+  /** Whether changes in a calendar are told, where it is not as usual. */
+  told: Record<string, boolean>;
+  /** What is in several calendars at once is shown once. */
+  once: boolean;
+  /** How a copy for another calendar was last made: with what it is, or only as taken. */
+  copy: { busy: boolean; as: string };
+}
+export interface CalSet {
+  id: string;
+  name: string;
+  /** The calendars it shows. */
+  cals: string[];
 }
 
 const DEFAULTS: Settings = {
   theme: 'eventide', mix: DEFAULT_MIX, appearance: 'auto', heading: 'plain', place: null, tz: null, fahrenheit: null, h12: null, weekStart: null,
   phoneWords: false, holidays: null, moon: true, weekNumbers: true, weather: true, dayFrom: 7, dayTo: 23, fullDay: false, hourPx: 52, length: 60, alert: null,
   defaultCal: null, hidden: [], friends: [], modules: ['schedule', 'todos', 'weather', 'birthdays', 'back'], modulesOff: [], schedule: 'cards', week: 'hours', month: 'swell',
-  year: 'ridge', motion: 'auto', welcomed: false, looks: {},
+  year: 'ridge', motion: 'auto', welcomed: false, looks: {}, sets: [], set: null, told: {}, once: true, copy: { busy: false, as: 'Busy' },
 };
 
 const KEY = 'eventide.settings';
@@ -138,6 +154,11 @@ const hidden = computed(() => settings.value.hidden);
 effect(() => {
   store.hidden.value = new Set(hidden.value);
 });
+const once = computed(() => settings.value.once);
+effect(() => {
+  store.once.value = once.value;
+  store.version.value = store.version.peek() + 1; // how full the days are follows from it
+});
 effect(() => {
   motionPref.value = settings.value.motion;
 });
@@ -148,6 +169,19 @@ export const mode = signal<'sample' | 'icloud' | 'local'>('sample');
 export const writable = computed(() => store.calendars.value.filter((c) => !c.readOnly && c.source !== 'birthdays'));
 /** Until someone chooses, new events stay out of shared calendars: a surprise gift in the wrong one cannot be taken back. */
 export const defaultCalendar = computed<Calendar | undefined>(() => writable.value.find((c) => c.id === settings.value.defaultCal) ?? writable.value.find((c) => !c.shared) ?? writable.value[0]);
+
+/** Every calendar, or those of a set. */
+export function useSet(s: CalSet | null): void {
+  set({ hidden: s ? store.calendars.value.map((c) => c.id).filter((id) => !s.cals.includes(id)) : [], set: s?.id ?? null });
+}
+/** The set that shows exactly what is shown now. */
+export const inUse = computed<CalSet | null>(() => {
+  const shown = store.calendars.value.map((c) => c.id).filter((id) => !settings.value.hidden.includes(id));
+  const all = new Set(store.calendars.value.map((c) => c.id));
+  const same = (s: CalSet) => s.cals.filter((id) => all.has(id)).sort().join() === [...shown].sort().join();
+  const { sets, set: last } = settings.value;
+  return sets.find((s) => s.id === last && same(s)) ?? sets.find(same) ?? null;
+});
 
 export function toggleCalendar(id: string): void {
   const h = settings.value.hidden;
@@ -336,6 +370,9 @@ export type Layer =
   | { kind: 'calendar'; id: string }
   | { kind: 'place' }
   | { kind: 'arrange' }
+  | { kind: 'news' }
+  | { kind: 'bin' }
+  | { kind: 'copy'; occ: Occ }
   | { kind: 'free'; from: Day }
   | { kind: 'scope'; verb: string; rhythm?: boolean; pick: (s: Scope | null) => void };
 export type Placed = Layer & { n: number; leaving?: boolean };
@@ -398,7 +435,7 @@ export const menu = signal<{ x: number; y: number; top: number; title: string; s
 // ---------------------------------------------------------------- changing things
 
 /** Replaced by the sync engine when a real calendar is connected. `moved`: events that had to be given another id, and so another address. */
-export const outbox: { push: (c: Change[], before: Change[]) => void; collection: (calId: string) => string; moved: Map<string, { href: string; uid: string }> } = {
+export const outbox: { push: (c: Change[], before: Change[]) => void; gone?: (o: Occ, was: string, left: string | null) => void; collection: (calId: string) => string; moved: Map<string, { href: string; uid: string }> } = {
   push: () => undefined,
   collection: (calId) => `/${calId}/`,
   moved: new Map(),
@@ -450,7 +487,8 @@ export function commit(changes: Change[], text: string, at?: { day: Day; carried
   if (!changes.length) return;
   const undo = enact(changes);
   if (at) {
-    const hit = store.day(at.day).find((o) => changes.some((c) => c.ics && o.ev.key === `${c.calId}\n${c.href}`));
+    const mine = (o: Occ) => changes.some((c) => c.ics && o.ev.key === resKey(c.calId, c.href));
+    const hit = store.day(at.day).find((o) => mine(o) || store.twins(o).some(mine));
     splash.value = { day: at.day, id: hit?.id ?? '', n: (splash.peek()?.n ?? 0) + 1, at: Date.now(), carried: !!at.carried };
   }
   say(text, { label: 'Undo', run: undo });
@@ -493,6 +531,10 @@ const askScope = (verb: string, rhythm = false): Promise<Scope | null> =>
 /** "Lunch with Kim moved to Friday 25 Dec" */
 const movedTo = (title: string, day: Day) => `${plainTitle(title)} moved to ${names.value.date(day, today.value, 'long')}`;
 
+const calName = (o: Occ): string => store.calendar(o.ev.calId)?.name ?? 'another calendar';
+/** The same event in another calendar stays where it was, and turns up there now. */
+const butNot = (o: Occ): string => (store.twins(o).length ? `, but not in ${andList(store.twins(o).map(calName))}` : '');
+
 /** One of a series that is still one: which of them is meant? Null when nobody says. How often it repeats cannot be said of one alone. */
 const scopeOf = async (o: Occ, verb: string, rhythm = false): Promise<Scope | null> => (store.current(o)?.repeats ? askScope(verb, rhythm) : 'all');
 
@@ -508,7 +550,9 @@ export async function saveDraft(o: Occ, d: Draft): Promise<boolean> {
   }
   const out = rebase(d, draftOf(o), draftOf(cur));
   const day = dayOf(out);
-  commit(settle(saveEdit(store.get(o.ev.key)!, cur, out, scope), cur.ev.calId), (day === cur.day ? 'Saved' : movedTo(out.title, day)) + (out.calId === cur.ev.calId ? '' : unseen(out.calId)), { day });
+  const old = draftOf(cur);
+  const left = out.start !== old.start || out.end !== old.end ? butNot(cur) : '';
+  commit(settle(saveEdit(store.get(o.ev.key)!, cur, out, scope), cur.ev.calId), (day === cur.day ? 'Saved' : movedTo(out.title, day)) + left + (out.calId === cur.ev.calId ? '' : unseen(out.calId)), { day });
   return true;
 }
 
@@ -527,7 +571,7 @@ export function moveOcc(was: Occ, toDay_: Day, at?: [number, number]): void {
   }
   const time = (m: number) => names.value.time(m);
   const text = toDay_ !== o.day || !at ? movedTo(d.title, toDay_) : `${plainTitle(o.ev.title)} ${at[0] === o.startMin ? `now ends at ${time(at[1])}` : `moved to ${time(at[0])}`}`;
-  commit(saveEdit(store.get(o.ev.key)!, o, d, o.repeats ? 'this' : 'all'), text, { day: toDay_, carried: true });
+  commit(saveEdit(store.get(o.ev.key)!, o, d, o.repeats ? 'this' : 'all'), text + butNot(o), { day: toDay_, carried: true });
 }
 
 /** `sure` runs once it is certain, just before it is gone: whatever shows it can close as it was. */
@@ -536,8 +580,22 @@ export async function deleteOcc(o: Occ, sure?: () => void): Promise<void> {
   if (!scope) return;
   sure?.();
   const cur = store.current(o);
-  if (cur) commit(removeOcc(store.get(o.ev.key)!, cur, scope), `Deleted ${plainTitle(cur.ev.title)}`);
+  const was = store.resource(o.ev.key)?.ics;
+  if (cur && was) {
+    const change = removeOcc(store.get(o.ev.key)!, cur, scope);
+    const also = store.twins(cur);
+    outbox.gone?.(cur, was, change[0].ics);
+    commit(change, `Deleted ${plainTitle(cur.ev.title)}${also.length ? `. Still in ${andList(also.map(calName))}` : ''}`);
+  }
   else say(`${plainTitle(o.ev.title)} had already been deleted`);
+}
+
+/** Puts a copy into another calendar without asking further. */
+export function copyTo(was: Occ, calId: string, all: boolean, as: string | null): void {
+  const o = store.current(was);
+  if (!o) return say(`${plainTitle(was.ev.title)} has been deleted`);
+  const { uid, ics } = copyIcs(store.get(o.ev.key)!, o, all, as);
+  commit([{ calId, href: `${outbox.collection(calId)}${uid}.ics`, ics }], `${as === null ? 'Copied to' : 'Shown as taken in'} ${store.calendar(calId)?.name}${unseen(calId)}`, { day: o.day });
 }
 
 export function duplicateOcc(o: Occ): void {

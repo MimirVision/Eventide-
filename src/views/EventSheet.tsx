@@ -9,9 +9,9 @@ import type { Occ } from '../core/types.ts';
 import { showTemp, SKY_NAME } from '../core/weather.ts';
 import { Icon, WxIcon, type IconName } from '../ui/Icon.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
-import { canEdit, deleteOcc, depthOf, duplicateOcc, fahrenheit, forecast, names, now, openDay, openedDay, palette, pop, push, store, tickTodo, today, zone } from '../state.ts';
-import { alarmText, eventText, ruleText, shareText, whenText } from './actions.ts';
-import { ageOf, MEET, onMap } from './rows.ts';
+import { canEdit, deleteOcc, depthOf, fahrenheit, forecast, names, now, openDay, openedDay, palette, pop, push, store, tickTodo, today, zone } from '../state.ts';
+import { alarmText, copy, eventText, ruleText, shareText, whenText } from './actions.ts';
+import { ageOf, colorOf, MEET, onMap } from './rows.ts';
 
 export const toneOf = (day: number) => {
   const p = palette.value;
@@ -63,6 +63,7 @@ export function EventSheet({ n: id, leaving, occ: given }: { n: number; leaving?
   const n = names.value;
   const ev = o.ev;
   const cal = store.calendar(ev.calId);
+  const twins = store.twins(o);
   const t = today.value;
   const edit = !!cur && canEdit(o);
   const todo = o.allDay ? todoState(ev.title) : null;
@@ -92,7 +93,7 @@ export function EventSheet({ n: id, leaving, occ: given }: { n: number; leaving?
       footer={
         <div class="acts">
           {edit && <button onClick={() => push({ kind: 'edit', draft: draftOf(o), occ: o })}><Icon name="pencil-simple" />Edit</button>}
-          <button onClick={() => { pop(id); duplicateOcc(o); }}><Icon name="copy" />Copy</button>
+          <button onClick={() => { pop(id); copy(o); }}><Icon name="copy" />Copy</button>
           <button onClick={() => void shareText(eventText(o))}><Icon name="export" />Share</button>
           {edit && <button onClick={() => void deleteOcc(o, () => pop(id))}><Icon name="trash" />Delete</button>}
         </div>
@@ -104,6 +105,7 @@ export function EventSheet({ n: id, leaving, occ: given }: { n: number; leaving?
         {cal?.shared && <em>{cal.owner ? `shared with ${cal.owner}` : 'shared'}</em>}
         {cal?.readOnly && <em>view only</em>}
         {!cur && <em>deleted just now</em>}
+        {twins.map((x) => <button key={x.id} onClick={() => { pop(id); push({ kind: 'event', occ: x }); }}><s class="dot" style={`--c:${colorOf(x)}`} />also in {store.calendar(x.ev.calId)?.name}</button>)}
       </p>
       <h2 class="etitle">
         {todo && (

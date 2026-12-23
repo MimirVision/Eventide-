@@ -6,8 +6,9 @@ import { decodeIcs } from '../core/ics.ts';
 import { resKey, type Calendar, type Resource } from '../core/types.ts';
 import { layers, local, mode, outbox, PREVIEW, say, set, settings, store, today, zone } from '../state.ts';
 import { account, LEAVING, type Account } from './account.ts';
-import { db, type CalendarRow, type Queued } from './db.ts';
-import { DEMO_CALENDARS, DEMO_FRIENDS, demoResources } from './demo.ts';
+import { db, later, type CalendarRow, type Queued } from './db.ts';
+import { DEMO_CALENDARS, DEMO_FRIENDS, demoNews, demoResources } from './demo.ts';
+import { close, journal, look, open, spread } from './journal.ts';
 
 export const COLORS = ['#ff6b5e', '#ff9234', '#ffb02e', '#e6c229', '#7bc043', '#2fb58f', '#22b8cf', '#3f9bf2', '#5b7cfa', '#9b6df2', '#d65db1', '#f2679b', '#a07855', '#8a97a6'];
 
@@ -29,12 +30,13 @@ export function dress(id: string, look: { name?: string; color?: string }): void
 }
 
 /** What the settings remember about someone's calendars. */
-const BLANK = { hidden: [], defaultCal: null, looks: {}, friends: [] };
+const BLANK = { hidden: [], defaultCal: null, looks: {}, friends: [], sets: [], set: null, told: {} };
 
 export function showSample(): void {
   batch(() => {
     store.reset(DEMO_CALENDARS.map(dressed), demoResources(today.peek(), zone.peek().id));
     mode.value = 'sample';
+    journal.value = demoNews(store.resources(), today.peek(), zone.peek(), Date.now());
     if (!settings.peek().friends.length) set({ friends: DEMO_FRIENDS });
   });
 }
@@ -44,7 +46,9 @@ export function begin(): void {
   if (mode.peek() !== 'sample') return;
   batch(() => {
     store.reset([], []);
-    set({ hidden: [], defaultCal: null, looks: {}, ...(settings.peek().friends.every((f) => DEMO_FRIENDS.some((d) => d.name === f.name)) ? { friends: [] } : {}) });
+    close();
+    look();
+    set({ hidden: [], defaultCal: null, looks: {}, sets: [], set: null, told: {}, ...(settings.peek().friends.every((f) => DEMO_FRIENDS.some((d) => d.name === f.name)) ? { friends: [] } : {}) });
     mode.value = 'local';
   });
 }
@@ -55,6 +59,8 @@ export interface News {
   gone?: string[];
   wait?: Queued[];
   done?: { key: string; rev?: number }[];
+  /** Something was added to the journal. */
+  noted?: boolean;
 }
 /** The queue for what also has to reach a server. It is icloud.ts that fills this in; the preview goes without. */
 export const relay: { queue?: (c: Change[], before: Change[]) => void; heard?: (n: News) => void } = {};
@@ -69,6 +75,7 @@ function listen(): void {
   others.onmessage = ({ data }: MessageEvent<News | 'anew'>) => {
     if (data === 'anew') stale.value = true;
     else if (mode.peek() !== 'sample') {
+      if (data.noted) later(open());
       batch(() => {
         store.remove((data.gone ?? []).filter((k) => store.resource(k)));
         store.add((data.put ?? []).filter((r) => store.calendar(r.calId) && store.resource(resKey(r.calId, r.href))?.ics !== r.ics));
@@ -105,6 +112,7 @@ export async function boot(ready?: (rows: CalendarRow[], waiting: Queued[]) => v
     /* storage is blocked: start clean */
   }
   outbox.push = keep;
+  spread.tell = () => tell({ noted: true });
   listen();
   outbox.collection = (id) => {
     const c = store.calendar(id);
@@ -121,6 +129,7 @@ export async function boot(ready?: (rows: CalendarRow[], waiting: Queued[]) => v
     }
     ready?.(cals, waiting);
   });
+  if (mode.peek() !== 'sample') await open();
 }
 
 export const sortCals = <T extends Calendar>(c: T[]): T[] => [...c].sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));

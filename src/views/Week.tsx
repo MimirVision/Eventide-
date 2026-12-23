@@ -1,7 +1,7 @@
 /** Seven columns under one wave, or a spread of eight cards. */
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 import { gaps } from '../core/briefing.ts';
-import { dow, startOfWeek, weekNumber, type Day } from '../core/cal.ts';
+import { dow, fromDay, startOfWeek, weekNumber, type Day } from '../core/cal.ts';
 import { toHex } from '../core/color.ts';
 import { andList } from '../core/locale.ts';
 import { smooth } from '../core/waves.ts';
@@ -18,12 +18,18 @@ import { Pager } from '../ui/Pager.tsx';
 import { Swell } from '../ui/swell.ts';
 import { dayBg, dayBlock, dayInk, fahrenheit, focus, forecast, goTo, landing, names, nowMin, openDay, push, set, settings, store, tintChrome, today, view, weekStart } from '../state.ts';
 import { carried, carriedFrom, dropDay, holdEvents } from './drop.ts';
-import { colorOf, firstLines, rowsFor } from './rows.ts';
+import { firstLines, rowsFor, tint } from './rows.ts';
 import { HourGrid, hourPx, hourRange } from './HourGrid.tsx';
 import { sky, skyVars, Stars } from './Sky.tsx';
 
 const weekOf = (d: Day) => Math.floor((startOfWeek(d, weekStart.value) - weekStart.value + 3) / 7);
-const firstOf = (i: number): Day => startOfWeek(i * 7 + weekStart.value, weekStart.value);
+const mondayOf = (i: number): Day => startOfWeek(i * 7 + weekStart.value, weekStart.value);
+/** Three days at a time, today and the two after it first. A phone on its side has room for the whole week. */
+const three = () => settings.value.week === 'three' && !sideways.value;
+/** How many days a page has. */
+export const stride = () => (three() ? 3 : 7);
+const pageOf = (d: Day): number => (three() ? Math.floor((d - today.value) / 3) : weekOf(d));
+const firstOf = (i: number): Day => (three() ? today.value + i * 3 : mondayOf(i));
 
 /** The hour at the upper edge. Shared, so that weeks line up as you swipe, also when one begins earlier in the day than another. */
 let kept: number | null = null;
@@ -31,9 +37,10 @@ let kept: number | null = null;
 export function WeekView() {
   const here = sideways.value || view.value === 'week';
   const day = here ? focus.value : focus.peek();
-  const index = weekOf(day);
+  const index = pageOf(day);
+  const len = stride();
   const first = firstOf(index);
-  const base = weekOf(today.value);
+  const base = pageOf(today.value);
   const n = names.value;
   const cards = settings.value.week === 'cards';
   const from = carriedFrom.value;
@@ -43,29 +50,32 @@ export function WeekView() {
   useEffect(() => {
     if (here) tintChrome(toHex(sky.value.top));
   }, [here, sky.value]);
+  // The two buttons and three layouts share the width of a phone.
+  const slim = !cards && !wide.value && !sideways.value;
   const near = (i: number) => {
-    if (weekOf(focus.peek()) !== i) focus.value = i === weekOf(today.value) ? today.value : firstOf(i) + dow(focus.peek() - weekStart.value);
+    const [d, was] = [focus.peek(), pageOf(focus.peek())];
+    if (was !== i) focus.value = i === pageOf(today.value) ? today.value : firstOf(i) + d - firstOf(was);
   };
   return (
     <div class="week" style={skyVars.value}>
       <Stars h={150} />
       <header class="head">
         <div class="head-title">
-          <Title text={`Week ${weekNumber(first, weekStart.value)}`} order={index} small={n.days(first, first + 6)} />
+          {len === 3 ? <Title text={n.days(first, first + 2)} order={index} small={wide.value || fromDay(first).m === fromDay(first + 2).m ? `Week ${weekNumber(first, weekStart.value)}` : undefined} /> : <Title text={`Week ${weekNumber(first, weekStart.value)}`} order={index} small={n.days(first, first + 6)} />}
         </div>
-        <Turn what="week" by={(x) => goTo(focus.peek() + x * 7)} />
+        <Turn what={len === 3 ? 'three days' : 'week'} by={(x) => goTo(focus.peek() + x * len)} />
         <HeadActions />
       </header>
       <div class="tools">
         <div class="chips">
-          <Chip icon="clipboard-text" onClick={() => push({ kind: 'free', from: Math.max(first, today.value) })}>Free times</Chip>
-          {!cards && <Chip on={settings.value.fullDay} icon="clock" onClick={() => set({ fullDay: !settings.value.fullDay })}>24 h</Chip>}
+          <Chip icon={slim ? undefined : 'clipboard-text'} label="Free times" onClick={() => push({ kind: 'free', from: Math.max(first, today.value) })}>{slim ? 'Free' : 'Free times'}</Chip>
+          {!cards && <Chip on={settings.value.fullDay} icon={slim ? undefined : 'clock'} onClick={() => set({ fullDay: !settings.value.fullDay })}>24 h</Chip>}
         </div>
-        <Seg small label="Week layout" value={settings.value.week} options={[['hours', 'Hours'], ['cards', 'Cards']]} onChange={(v) => set({ week: v })} />
+        <Seg small label="Week layout" value={cards ? 'cards' : len === 3 ? 'three' : 'hours'} options={sideways.value ? [['hours', 'Hours'], ['cards', 'Cards']] : [['hours', 'Hours'], ['three', '3 days'], ['cards', 'Cards']]} onChange={(v) => set({ week: v })} />
       </div>
       <div class="week-pages">
-        <Pager axis="x" index={index} min={base - 1500} max={base + 1500} keep={from === null ? null : weekOf(from)} onNear={near} onIndex={() => undefined} label="Weeks">
-          {(i, size) => (cards ? <Cards first={firstOf(i)} /> : <Hours first={firstOf(i)} w={size.w} h={size.h} />)}
+        <Pager key={len} axis="x" index={index} min={base - 1500} max={base + 1500} keep={from === null ? null : pageOf(from)} onNear={near} onIndex={() => undefined} label="Weeks">
+          {(i, size) => (cards ? <Cards first={firstOf(i)} /> : <Hours first={firstOf(i)} len={len} w={size.w} h={size.h} />)}
         </Pager>
       </div>
     </div>
@@ -74,8 +84,8 @@ export function WeekView() {
 
 const BAR = 24;
 
-function Hours({ first, w, h }: { first: Day; w: number; h: number }) {
-  const days = useMemo(() => Array.from({ length: 7 }, (_, i) => first + i), [first]);
+function Hours({ first, len, w, h }: { first: Day; len: number; w: number; h: number }) {
+  const days = useMemo(() => Array.from({ length: len }, (_, i) => first + i), [first, len]);
   const n = names.value;
   const range = hourRange(days);
   const px = hourPx();
@@ -87,21 +97,21 @@ function Hours({ first, w, h }: { first: Day; w: number; h: number }) {
   // "10 am" needs a wider margin than "10".
   const gutter = n.h12 ? 36 : 29;
   const lead = gutter + inset;
-  const col = (w - lead - end) / 7;
+  const col = (w - lead - end) / len;
   const TOP = low ? 56 : wide.value ? 110 : 96;
 
   // One wave over the whole week, as high as each day is full.
   const swell = useMemo(
     () =>
-      new Swell(7, 7, () => {
+      new Swell(len, len, () => {
         const el = root.current;
         if (!el) return;
         const at = (i: number) => (low ? 20 - swell.x[i] * 14 : 34 - swell.x[i] * 26);
-        const pts: [number, number][] = [[-30, at(0) + 5], ...Array.from({ length: 7 }, (_, i): [number, number] => [lead + (i + 0.5) * col, at(i)]), [w + 30, at(6) + 4]];
+        const pts: [number, number][] = [[-30, at(0) + 5], ...days.map((_, i): [number, number] => [lead + (i + 0.5) * col, at(i)]), [w + 30, at(len - 1) + 4]];
         el.querySelector('clipPath path')?.setAttribute('d', `${smooth(pts, 1.1)}V${h}H-30Z`);
         el.querySelectorAll<HTMLElement>('.wday').forEach((c, i) => (c.style.transform = `translateY(${at(i).toFixed(1)}px)`));
       }),
-    [w, h, lead, end, low],
+    [w, h, lead, end, low, len],
   );
   const levels = days.map((d) => store.load(d));
   const met = useRef(false);
@@ -113,7 +123,7 @@ function Hours({ first, w, h }: { first: Day; w: number; h: number }) {
   useEffect(() => () => swell.stop(), [swell]);
   const sp = landing();
   useEffect(() => {
-    if (!sp || sp.day < first || sp.day >= first + 7) return;
+    if (!sp || sp.day < first || sp.day >= first + len) return;
     swell.kick(sp.day - first, 9);
     // At an hour out of sight, it is brought into view.
     const el = scroll.current!;
@@ -148,12 +158,12 @@ function Hours({ first, w, h }: { first: Day; w: number; h: number }) {
         <clipPath id={id}><path /></clipPath>
         <g clip-path={`url(#${id})`}>
           {days.map((d, i) => (
-            <rect key={d} x={i ? lead + i * col - 0.5 : -1} y="0" width={col + (i === 0 ? lead : i === 6 ? end : 0) + 1.5} height={h} style={`fill:${dropDay.value === d ? `color-mix(in srgb, ${dayInk(d)} 16%, ${dayBg(d)})` : dayBg(d)}`} />
+            <rect key={d} x={i ? lead + i * col - 0.5 : -1} y="0" width={col + (i === 0 ? lead : i === len - 1 ? end : 0) + 1.5} height={h} style={`fill:${dropDay.value === d ? `color-mix(in srgb, ${dayInk(d)} 16%, ${dayBg(d)})` : dayBg(d)}`} />
           ))}
         </g>
       </svg>
       {/* As high as the bars below them, which lie on top: wherever something is dropped up here, it is on a day. */}
-      <div class="wdays" style={`left:${lead}px;right:${end}px;height:${TOP + strip}px`}>
+      <div class="wdays" style={`left:${lead}px;right:${end}px;height:${TOP + strip}px;grid-template-columns:repeat(${len},1fr)`}>
         {days.map((d) => {
           const wx = forecast.value?.days.find((x) => x.day === d);
           const load = store.load(d);
@@ -168,13 +178,13 @@ function Hours({ first, w, h }: { first: Day; w: number; h: number }) {
       </div>
       <div class="wall" style={`top:${TOP}px;left:${lead}px;right:${end}px;height:${strip}px`}>
         {bars.filter((b) => b.lane < lanes).map((b) => (
-          <button key={b.occ.id} data-occ={b.occ.id} class={`abar${b.to > b.from ? ' long' : ''}${carried.value === b.occ.id ? ' lifted' : ''}`} onClick={() => push({ kind: 'event', occ: b.occ })} style={`left:${(b.from / 7) * 100}%;width:calc(${((b.to - b.from + 1) / 7) * 100}% - 3px);top:${b.lane * BAR}px;--c:${colorOf(b.occ)};color:${dayInk(first + b.from)};--blk:${dayBlock(first + b.from)}`}>
+          <button key={b.occ.id} data-occ={b.occ.id} class={`abar${b.to > b.from || len === 3 ? ' long' : ''}${carried.value === b.occ.id ? ' lifted' : ''}`} onClick={() => push({ kind: 'event', occ: b.occ })} style={`left:${(b.from / len) * 100}%;width:calc(${((b.to - b.from + 1) / len) * 100}% - 3px);top:${b.lane * BAR}px;${tint(b.occ)};color:${dayInk(first + b.from)};--blk:${dayBlock(first + b.from)}`}>
             {b.text}
           </button>
         ))}
       </div>
       <div class="vscroll" ref={scroll} data-from={range[0]} onScroll={onScroll} tabIndex={-1} style={`top:${TOP + strip}px`}>
-        <HourGrid days={days} px={px} range={range} gutter={gutter} inset={inset} end={end} small col={col} />
+        <HourGrid days={days} px={px} range={range} gutter={gutter} inset={inset} end={end} small={len > 3} col={col} />
         <div class="vfoot" />
       </div>
     </div>
@@ -251,7 +261,7 @@ function Cards({ first }: { first: Day }) {
             <ul ref={i ? undefined : list}>
               {show.map((r, k) => (
                 <li key={r.key} data-occ={r.occ?.id} class={`${r.kind}${r.done ? ' done' : ''}${r.occ && carried.value === r.occ.id ? ' lifted' : ''}`}>
-                  {r.occ && <s class="dot" style={`--c:${colorOf(r.occ)}`} />}
+                  {r.occ && <s class="dot" style={tint(r.occ)} />}
                   <span>{r.time && <time>{r.time}</time>}{r.text}</span>
                   {more > 0 && k === show.length - 1 && <em>+{more}</em>}
                 </li>

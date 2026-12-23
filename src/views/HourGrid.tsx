@@ -15,7 +15,7 @@ import { onHold, type Point } from '../ui/press.ts';
 import { canEdit, dayBg, dayBlock, dayInk, forecast, landing, locale, moveOcc, names, now, nowMin, place, push, set, settings, store, today, zone } from '../state.ts';
 import { eventMenu } from './actions.ts';
 import { carried, carry, dropDay, grids, hover, nudger, SNAP, snap, type Trip } from './drop.ts';
-import { colorOf, whereOf } from './rows.ts';
+import { colorOf, tint, whereOf } from './rows.ts';
 
 export interface Spot {
   occ: Occ;
@@ -233,10 +233,12 @@ export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, c
   const lately = landing();
   const H = (h1 - h0) * px;
   const least = ((small ? 13 : 21) / px) * 60;
+  // Three days on a phone: the title may take two lines, and the hours beside it tell the time.
+  const narrow = !small && !!col && col < 180;
   // Titles in the week: what is left of a column for them, and their sizes.
-  const type = broad.value ? { pad: 17, least: 10, most: 13.5, tight: 0.01 } : { pad: 9.5, least: 9, most: 11, tight: 0.03 };
+  const type = !small ? { pad: 18, least: narrow ? 9.5 : 11, most: 15, tight: 0.01 } : broad.value ? { pad: 17, least: 10, most: 13.5, tight: 0.01 } : { pad: 9.5, least: 9, most: 11, tight: 0.03 };
   return (
-    <div class={`hgrid${small ? ' small' : ''}`} ref={el} onClick={near} style={`height:${H}px;--px:${px}px;--gut:${gutter}px;padding:0 ${end}px 0 ${lead}px`}>
+    <div class={`hgrid${small ? ' small' : ''}${narrow ? ' narrow' : ''}`} ref={el} onClick={near} style={`height:${H}px;--px:${px}px;--gut:${gutter}px;padding:0 ${end}px 0 ${lead}px`}>
       <div class="hlabels" style={`left:${inset}px;color:${dayInk(days[0])}`} aria-hidden="true">
         {Array.from({ length: h1 - h0 + 1 }, (_, i) => (
           <span key={i} style={`top:${i * px}px`}>{i && i < h1 - h0 ? n.hour(h0 + i) : ''}</span>
@@ -279,12 +281,12 @@ export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, c
                   key={o.id}
                   class={`blk${past ? ' past' : ''}${o.ev.free ? ' free' : ''}${o.ev.status === 'tentative' ? ' maybe' : ''}${carried.value === o.id || hv?.occ?.id === o.id ? ' lifted' : ''}${drop}${height < (small ? 24 : 34) ? ' tiny' : ''}${upright ? ' upright' : ''}`}
                   data-occ={o.id}
-                  style={`top:${top}px;height:${height}px;left:calc(${left * 100}% + 1px);width:calc(${wide * 100}% - 3px);z-index:${1 + x.col};--c:${colorOf(o)}`}
+                  style={`top:${top}px;height:${height}px;left:calc(${left * 100}% + 1px);width:calc(${wide * 100}% - 3px);z-index:${1 + x.col};${tint(o)}`}
                   aria-label={`${title}, ${n.range(o.startMin, o.endMin)}`}
                   onClick={() => push({ kind: 'event', occ: o })}
                 >
-                  <b lang={locale.value.tag} style={`${fit && !upright ? `font-size:${fit.size}px;` : ''}${limit}`}>{title}</b>
-                  {!small && height >= 42 && <span>{n.range(o.startMin, o.endMin)}{o.ev.place && height > 52 ? ` · ${whereOf(o, true)}` : ''}</span>}
+                  <b lang={locale.value.tag} style={`${fit && !upright ? `font-size:${narrow && !fit.whole ? 12 : fit.size}px;` : ''}${limit}`}>{title}</b>
+                  {!small && height >= (narrow ? 60 : 42) && !(narrow && col! * wide < 90) && <span>{n.range(o.startMin, o.endMin)}{o.ev.place && height > 52 && !narrow ? ` · ${whereOf(o, true)}` : ''}</span>}
                   {(!small || (mouse.value && height > 16)) && canEdit(o) && o.day === o.endDay && <i class="grip" />}
                 </button>
               );

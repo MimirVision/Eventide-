@@ -11,7 +11,7 @@ import { sunTimes } from '../core/astro.ts';
 import { useSize } from '../ui/hooks.ts';
 import { Icon, WxIcon } from '../ui/Icon.tsx';
 import { addDraft, blankDraft, fahrenheit, forecast, locale, names, nowMin, openDay, place, push, store, tickTodo, today, writable, zone } from '../state.ts';
-import { ageOf, carried, colorOf, rowsFor, whose } from './rows.ts';
+import { ageOf, carried, rowsFor, tint, whose } from './rows.ts';
 
 export function Todos({ d }: { d: Day }) {
   const [text, setText] = useState('');
@@ -27,7 +27,7 @@ export function Todos({ d }: { d: Day }) {
   const item = (o: Occ, from?: Day) => {
     const done = todoState(o.ev.title) === 'done';
     return (
-      <li key={o.id} class={done ? 'done' : undefined} data-occ={o.id} style={`--c:${colorOf(o)}`}>
+      <li key={o.id} class={done ? 'done' : undefined} data-occ={o.id} style={tint(o)}>
         <button class="tick big" aria-pressed={done} aria-label={`${done ? 'Mark as not done' : 'Mark as done'}: ${plainTitle(o.ev.title)}`} onClick={() => tickTodo(o)}>
           <Icon name="check" size={14} />
         </button>

@@ -709,6 +709,132 @@ part('links, files and hidden calendars', async ({ page, check }) => {
   check('a new one is there at once', await until(async () => !!(await page.locator('.cals .cname b', { hasText: 'Allotment' }).count())));
 });
 
+part('sets of calendars', async ({ page, check }) => {
+  const head = page.locator('.timeline button[aria-label^="Calendars and settings"]');
+  const label = () => head.getAttribute('aria-label');
+  const shut = async () => {
+    await page.keyboard.press('Escape');
+    await until(async () => !(await page.locator('.layer').count()));
+  };
+  const box = (name) => page.locator('.cals .box', { has: page.getByLabel(`Show ${name}`) });
+  await head.click();
+  await page.locator('.sets').waitFor();
+  await box('Work').click();
+  await box('Birthdays').click();
+  await page.locator('.sets').getByRole('button', { name: 'Set', exact: true }).click();
+  check('it says how many go in', /Name the 2 calendars/.test(await page.getByLabel('Name of the set').getAttribute('placeholder')));
+  await page.keyboard.type('Family');
+  await page.keyboard.press('Enter');
+  check('what is shown gets a name', await until(async () => (await page.locator('.sets .chip.on').innerText()) === 'Family'));
+  await shut();
+  check('the head says that something is left out', /showing Family/.test(await label()) && (await page.locator('.timeline .part').innerText()) === 'Family', await label());
+  const works = () => page.locator('.timeline [data-occ]', { hasText: 'Stand-up' }).count();
+  check('and it is left out', (await works()) === 0);
+  await page.keyboard.press('0');
+  check('0 brings all back', (await until(works)) > 0 && !/showing/.test(await label()));
+  await page.keyboard.press('1');
+  check('1 the first set', await until(async () => !(await works()) && /showing Family/.test(await label())));
+  await page.reload();
+  await page.locator('.timeline [data-occ]').first().waitFor();
+  check('it lasts', /showing Family/.test(await label()));
+  await head.click();
+  await box('Birthdays').click();
+  await page.getByRole('button', { name: 'Make Family look like this' }).click();
+  check('a set can be changed', await until(async () => (await page.locator('.sets .chip.on').innerText()) === 'Family'));
+  await page.getByRole('button', { name: 'Remove the set Family' }).click();
+  check('and removed, with a way back', await until(async () => /no longer a set/.test(await says(page))) && !(await page.locator('.sets .chip', { hasText: 'Family' }).count()));
+  await page.locator('.toast').getByRole('button', { name: 'Undo' }).click();
+  check('taken', await until(async () => (await page.locator('.sets .chip.on').innerText()) === 'Family'));
+  await page.locator('.sets').getByRole('button', { name: 'All', exact: true }).click();
+  check('All ticks everything', await until(async () => (await page.locator('.cals input:checked').count()) === 4));
+});
+
+part('three days', async ({ page, f, check }) => {
+  const title = async () => (await page.locator('.week .head-title').innerText()).replace(/\s+/g, ' ');
+  const here = '.page:not([inert])';
+  await page.keyboard.press('w');
+  await sleep(900);
+  await page.getByRole('radio', { name: '3 days' }).click();
+  await page.locator(`${here} .hcol`).first().waitFor();
+  await sleep(300);
+  check('today and the two after it', (await page.locator(`${here} .hcol`).count()) === 3 && /^22–24 Dec Week 52/.test(await title()), await title());
+  const fit = await page.locator('.week .tools').evaluate((t) => [t.querySelector('.chips').scrollWidth - t.querySelector('.chips').clientWidth, t.scrollWidth - t.clientWidth]);
+  check('every button has room', fit.every((x) => x <= 0), String(fit));
+  const grid = await page.locator(`${here} .hgrid`).boundingBox();
+  const col = (i) => grid.x + 29 + ((grid.width - 29) / 3) * (i + 0.5);
+  const heads = await page.locator(`${here} .wday`).evaluateAll((l) => l.map((e) => { const r = e.getBoundingClientRect(); return r.left + r.width / 2; }));
+  check('the dates stand above their days', heads.length === 3 && heads.every((x, i) => Math.abs(x - col(i)) < 4), `${heads} / ${[0, 1, 2].map(col)}`);
+  const lunch = page.locator(`${here} .blk`, { hasText: 'Lunch with' }).first();
+  await lunch.scrollIntoViewIfNeeded();
+  const a = await middle(lunch);
+  await f.drag(a, [col(2), a[1]], { hold: 460, ms: 500, steps: 24, rest: 150 });
+  check('an event can be carried two days on', await until(async () => /moved to Thursday/.test(await says(page))), await says(page));
+  await page.locator('.toast button').click();
+  await sleep(300);
+  await f.flick([330, 600], [40, 600]);
+  await sleep(900);
+  check('a swipe turns to the next three', /^25–27 Dec/.test(await title()), await title());
+  await page.keyboard.press('ArrowLeft');
+  await sleep(900);
+  await page.keyboard.press('ArrowLeft');
+  await sleep(900);
+  check('the arrows go back', /^19–21 Dec/.test(await title()), await title());
+  await page.keyboard.press('t');
+  await sleep(900);
+  check('t: today is first again', /^22–24 Dec/.test(await title()), await title());
+  await page.reload();
+  await page.locator('.timeline [data-occ]').first().waitFor();
+  await page.keyboard.press('w');
+  await sleep(900);
+  check('it lasts', (await page.locator(`${here} .hcol`).count()) === 3);
+  await page.setViewportSize({ width: 844, height: 390 });
+  await sleep(700);
+  check('on its side there is room for the week', (await page.locator(`${here} .hcol`).count()) === 7);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await sleep(700);
+  check('and back', (await page.locator(`${here} .hcol`).count()) === 3 && /^22–24 Dec/.test(await title()), await title());
+});
+
+part('a search that is a date', async ({ page, check }) => {
+  const ask = async (text) => {
+    await page.keyboard.press('/');
+    await page.getByRole('searchbox').fill(text);
+    await page.locator('.goal').waitFor();
+    const t = await page.locator('.goal').innerText();
+    await page.keyboard.press('Enter');
+    await until(async () => !(await page.locator('.layer').count()));
+    return t;
+  };
+  const t = await ask('12 march');
+  check('it says which day', /Friday,? 12 March 2027/.test(t), t);
+  check('and goes there', await until(async () => /12 March/.test(await page.locator('.dayroom').getAttribute('aria-label').catch(() => ''))), await page.locator('.dayroom').getAttribute('aria-label').catch(() => 'no day'));
+  await page.keyboard.press('Escape');
+  await sleep(600);
+  await ask('june 2028');
+  check('a month opens the month', await until(async () => /June/.test(await page.locator('.month .head-title').innerText())), await page.locator('.month .head-title').innerText());
+  await page.keyboard.press('/');
+  await page.getByRole('searchbox').fill('lunch');
+  await page.locator('.found .fbody').first().waitFor();
+  check('a word is no date', (await page.locator('.goal').count()) === 0);
+});
+
+part('what is new in the sample', async ({ page, check }) => {
+  const head = page.locator('.timeline button[aria-label^="Calendars and settings"]');
+  check('a dot', /, 3 new$/.test(await head.getAttribute('aria-label')) && (await page.locator('.timeline .new').count()) === 1, await head.getAttribute('aria-label'));
+  await head.click();
+  await page.locator('.menusheet').getByRole('button', { name: /^What’s new/ }).click();
+  await page.locator('.newsheet').waitFor();
+  check('three things', (await page.locator('.newsheet .news li').count()) === 3);
+  await page.getByRole('button', { name: 'Put Flea market back' }).click();
+  check('put back, it is no longer news', await until(async () => (await page.locator('.newsheet .news li').count()) === 2), await page.locator('.newsheet').innerText());
+  await page.keyboard.press('Escape');
+  await until(async () => (await page.locator('.layer').count()) === 1);
+  check('the dot has gone', !/new/.test(await head.getAttribute('aria-label')));
+  await page.locator('.menusheet').getByRole('button', { name: /^Recently deleted/ }).click();
+  await page.getByRole('button', { name: 'Forget it' }).click();
+  check('what is deleted can be forgotten', await until(async () => /Nothing here/.test(await page.locator('.newsheet').innerText())), await page.locator('.newsheet').innerText());
+});
+
 part('dates and times', async ({ page, check }) => {
   const enter = (label, ...values) =>
     page.getByLabel(label, { exact: true }).last().evaluate(async (e, values) => {
@@ -974,7 +1100,7 @@ part('two trips at the same time', async ({ page, check }) => {
       return { n: all.length, at: all.map((x) => Number(x.split(' ')[1])).sort((a, b) => a - b).join() };
     });
   const flip = async () => {
-    await page.locator('.timeline button[aria-label="Calendars and settings"]').click();
+    await page.locator('.timeline button[aria-label^="Calendars and settings"]').click();
     await page.getByLabel('Show Home', { exact: true }).evaluate((e) => e.click());
     await page.keyboard.press('Escape');
     await page.locator('.sheet').waitFor({ state: 'detached' });
@@ -1322,7 +1448,7 @@ const FULL = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-WR-CALNAME:Full\r\n${[
   entry('Concert', '20261224T193000', '20261224T220000'),
 ].join('')}END:VCALENDAR\r\n`;
 const own = async (page) => {
-  await page.locator(':is(.left, .pane:not([inert])) button[aria-label="Calendars and settings"]').first().click();
+  await page.locator(':is(.left, .pane:not([inert])) button[aria-label^="Calendars and settings"]').first().click();
   await page.getByRole('button', { name: 'Use my calendar' }).click();
   await page.locator('input[type=file]').first().setInputFiles({ name: 'full.ics', mimeType: 'text/calendar', buffer: Buffer.from(FULL) });
   await until(async () => /Full: 7/.test(await says(page)));

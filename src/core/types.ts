@@ -75,6 +75,8 @@ export interface CalEvent {
   people: Person[];
   geo: [number, number] | null;
   travel: number;
+  /** The id of the event it was copied from, for one put into another calendar. */
+  copyOf: string;
   /** The parsed component this came from, for lossless edits. */
   comp: Comp;
 }

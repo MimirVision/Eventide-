@@ -17,6 +17,7 @@ import { local, mode, outbox, say, store } from '../state.ts';
 import { account, LEAVING, links, remote, servers, setSync, stuck, sync } from './account.ts';
 import { api, bodyOf, changesSince, del, fetchBetween, fetchEvents, icsOf, listAll, listCalendars, pathOf, put, stop, Trouble, type Listed, type Remote, type Shelf } from './dav.ts';
 import { db, later, noRoom, type CalendarRow, type Queued } from './db.ts';
+import { came, close, reread } from './journal.ts';
 import { begin, COLORS, dressed, forgetAll, putCalendar, relay, removeCalendar, sortCals, tell, type News } from './library.ts';
 
 const DAY = 86_400_000;
@@ -247,6 +248,8 @@ async function reconcile(q: Queued, theirs: Remote | null): Promise<void> {
   }
   // Same event under a new version number is nothing a person would call a change.
   if (q.base && sameEvent(theirs.ics, q.base)) return go(now);
+  const cal = store.calendar(q.calId);
+  if (cal && q.base) came(cal, [{ href: q.href, before: q.base, after: theirs.ics }]);
   const m = merge3(q.base, mine, theirs.ics);
   if (sameEvent(m.ics, theirs.ics)) return settle(now, theirs); // everything of ours is in there already
   const r: Resource = { calId: q.calId, href: q.href, etag: theirs.etag, ics: m.ics };
@@ -295,6 +298,11 @@ function keep(calId: string, got: Remote[], gone: string[] = []): void {
   const fresh: Resource[] = got.map((g) => ({ calId, ...g })).filter((r) => !queue.has(resKey(r.calId, r.href)));
   const away = gone.map((h) => resKey(calId, h)).filter((k) => !queue.has(k));
   if (!fresh.length && !away.length) return;
+  const cal = store.calendar(calId);
+  if (cal && rows.get(calId)!.full) {
+    const was = (key: string) => store.resource(key)?.ics ?? null;
+    came(cal, [...fresh.map((r) => ({ href: r.href, before: was(resKey(calId, r.href)), after: r.ics })), ...away.filter((k) => store.resource(k)).map((k) => ({ href: k.slice(calId.length + 1), before: was(k), after: null }))]);
+  }
   for (const r of fresh) etags.set(resKey(calId, r.href), r.etag!);
   for (const k of away) etags.delete(k);
   batch(() => {
@@ -427,6 +435,8 @@ async function readFeed(row: CalendarRow, first = false): Promise<string> {
   const entry: CalendarRow = { ...row, ...cal, ctag: r.headers.get('x-feed-etag') ?? undefined, checked: Date.now(), read: Date.now(), mute: undefined };
   rows.set(row.id, entry);
   heardOf(entry);
+  const was = new Map(store.resources().filter((r) => r.calId === cal.id).map((r) => [r.href, r.ics]));
+  reread(dressed(cal), was, new Map(o.resources.map((r) => [r.href, r.ics])));
   await putCalendar(cal, o.resources, { ctag: entry.ctag, checked: entry.checked });
   return cal.name;
 }
@@ -576,6 +586,7 @@ async function leave(): Promise<void> {
   await running?.catch(() => undefined);
   drop(); // what a round under way still put there would pass for a calendar already fetched at the next sign-in
   stuck.value = [];
+  close();
   setSync({ phase: 'idle', last: null, waiting: 0, note: '' });
   const cals = store.calendars.peek();
   if (!cals.some((c) => c.source === 'local')) return forgetAll();

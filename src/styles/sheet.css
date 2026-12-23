@@ -50,7 +50,10 @@
 
 /* An event, on the colour of its day */
 .ecal { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 540; padding-top: 16px; }
+.ecal { flex-wrap: wrap; }
 .ecal em { opacity: .88; font-weight: 450; }
+.ecal button { display: inline-flex; align-items: center; gap: 6px; position: relative; font-weight: 450; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.ecal button::after { content: ''; position: absolute; inset: -12px -6px; }
 .etitle { display: flex; gap: 12px; align-items: flex-start; font-size: calc(34px * var(--head-size)); line-height: 1.06; padding: 8px 0 10px; overflow-wrap: anywhere; text-wrap: balance; }
 .etitle .tick { flex: none; margin-top: 7px; }
 .struck { text-decoration: line-through; opacity: .75; }
@@ -336,3 +339,31 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bord
   .quick .tide { overflow: clip; border-radius: inherit; }
   .layer.themes .sheet { left: auto; right: 24px; margin: 0; height: min(700px, calc(100% - 48px)); }
 }
+
+/* Sets of calendars */
+.sets { padding-bottom: 6px; }
+.sets .wrapchips { gap: 8px 6px; padding: 2px 0 8px; }
+.setname { display: flex; align-items: center; gap: 10px; min-height: 50px; padding-left: 16px; border-radius: 25px; background: color-mix(in srgb, currentColor 8%, transparent); margin-bottom: 6px; }
+.setname input { flex: 1; min-width: 0; height: 50px; border: 0; background: none; outline: none; font-size: 16.500px; }
+.setname:focus-within { box-shadow: inset 0 0 0 2px color-mix(in srgb, currentColor 40%, transparent); }
+.setname .primary { margin: 0 5px 0 0; min-height: 40px; padding: 0 18px; }
+.setact { position: relative; font-size: 14.500px; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; padding: 2px 0 8px; }
+.setact::after { content: ''; position: absolute; inset: -8px -8px -4px; }
+.count { display: inline-block; min-width: 24px; padding: 0 7px; border-radius: 12px; line-height: 24px; text-align: center; font-size: 14px; font-weight: 620; font-variant-numeric: tabular-nums; background: var(--accent); color: var(--accent-ink); }
+
+/* What is new, and what was deleted */
+.news li { align-items: center; gap: 10px; }
+.news li > :is(button, div):first-child { flex: 1; min-width: 0; display: flex; align-items: center; gap: 13px; min-height: 76px; }
+.news .fbody em { white-space: normal; }
+.news .fbody em:last-child { font-size: 13.500px; line-height: 18px; align-items: flex-start; }
+.news .fbody .dot { margin-top: 5px; }
+.news .chip { flex: none; }
+.newsheet h3 { padding-top: 14px; }
+.goal svg:last-child { flex: none; opacity: .8; }
+.goal .fday svg { display: block; margin: 0 auto; }
+
+.copyhow { display: grid; gap: 10px; padding: 4px 0 12px; }
+.copyhow .seg { display: flex; }
+.copysheet .rows button:disabled { opacity: .7; }
+.copysheet .rows em + svg { flex: none; }
+.copysheet .group .line > span { flex: none; opacity: .88; }

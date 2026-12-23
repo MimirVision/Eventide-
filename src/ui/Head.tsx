@@ -1,7 +1,8 @@
 /** The top row of every view: a large title that shrinks away, and two buttons. */
 import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
-import { push } from '../state.ts';
+import { fresh } from '../data/journal.ts';
+import { inUse, push } from '../state.ts';
 import { Icon } from './Icon.tsx';
 import { primeKeyboard } from './keyboard.ts';
 import { wide } from './motion.ts';
@@ -58,13 +59,17 @@ export function Turn({ by, what }: { by: (n: 1 | -1) => void; what: string }) {
 }
 
 export function HeadActions() {
+  const n = fresh.value.length;
+  const part = inUse.value;
   return (
     <div class="head-acts">
       <button class="round" onClick={() => { primeKeyboard(); push({ kind: 'search' }); }} aria-label="Search" aria-keyshortcuts="/">
         <Icon name="magnifying-glass" size={21} />
       </button>
-      <button class="round" onClick={() => push({ kind: 'menu' })} aria-label="Calendars and settings">
+      <button class="round" onClick={() => push({ kind: 'menu' })} aria-label={`Calendars and settings${part ? `, showing ${part.name}` : ''}${n ? `, ${n} new` : ''}`}>
         <Icon name="sliders-horizontal" size={21} />
+        {n > 0 && <s class="new" />}
+        {part && <i class="part">{part.name}</i>}
       </button>
     </div>
   );

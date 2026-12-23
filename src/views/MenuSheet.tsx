@@ -4,11 +4,12 @@ import { toHex } from '../core/color.ts';
 import { many, relativeDay } from '../core/locale.ts';
 import { contacts } from '../core/people.ts';
 import { account, links, remote, stuck, sync } from '../data/account.ts';
+import { bin, fresh, told } from '../data/journal.ts';
 import { COLORS, dress, freshColor, newCalendar, removeCalendar } from '../data/library.ts';
-import { Toggle } from '../ui/bits.tsx';
+import { Chip, Toggle } from '../ui/bits.tsx';
 import { Icon, type IconName } from '../ui/Icon.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
-import { mode, now, palette, pop, push, say, set, settings, store, today, toggleCalendar, writable, defaultCalendar, type Layer } from '../state.ts';
+import { mode, now, palette, pop, push, say, set, settings, inUse, store, today, toggleCalendar, useSet, writable, defaultCalendar, type Layer } from '../state.ts';
 
 /** "2 min ago", refreshed with the clock. */
 export const ago = (t: number): string => {
@@ -71,6 +72,42 @@ export function Stuck() {
   );
 }
 
+/** Some of the calendars together under a name: work, or what concerns the family. */
+function Sets() {
+  const [naming, setNaming] = useState<string | null>(null);
+  const cals = store.calendars.value;
+  const { sets, hidden, set: last } = settings.value;
+  if (cals.length < 2 || (cals.length < 3 && !sets.length)) return null;
+  const shown = cals.filter((c) => !hidden.includes(c.id)).map((c) => c.id);
+  const cur = inUse.value;
+  const was = !cur && shown.length < cals.length && sets.find((s) => s.id === last);
+  const save = () => {
+    const name = naming!.trim();
+    if (name) {
+      const s = { id: Date.now().toString(36), name, cals: shown };
+      set({ sets: [...sets.filter((x) => x.name.toLowerCase() !== name.toLowerCase()), s], set: s.id });
+    }
+    setNaming(null);
+  };
+  return (
+    <div class="sets">
+      <div class="wrapchips" role="group" aria-label="Sets of calendars">
+        <Chip on={shown.length === cals.length && !cur} onClick={() => useSet(null)}>All</Chip>
+        {sets.map((s) => <Chip key={s.id} on={cur?.id === s.id} onClick={() => useSet(s)}>{s.name}</Chip>)}
+        {naming === null && !cur && <Chip icon="plus" onClick={() => setNaming('')}>Set</Chip>}
+      </div>
+      {naming !== null && (
+        <form class="setname" onSubmit={(e) => { e.preventDefault(); save(); }}>
+          <input ref={(x) => x?.focus()} value={naming} onInput={(e) => setNaming(e.currentTarget.value)} onBlur={() => !naming.trim() && setNaming(null)} placeholder={shown.length < cals.length ? `Name the ${many(shown.length, 'calendar')} ticked below` : 'Name it, then untick what is not in it'} aria-label="Name of the set" maxLength={24} autocomplete="off" />
+          {naming.trim() && <button class="primary small">Save</button>}
+        </form>
+      )}
+      {was && naming === null && <button class="setact" onClick={() => set({ sets: sets.map((s) => (s.id === was.id ? { ...s, cals: shown } : s)) })}>Make {was.name} look like this</button>}
+      {cur && <button class="setact" onClick={() => { const { value: s } = settings; set({ sets: s.sets.filter((x) => x.id !== cur.id), set: null }); say(`${cur.name} is no longer a set`, { label: 'Undo', run: () => set({ sets: s.sets, set: s.set }) }); }}>Remove the set {cur.name}</button>}
+    </div>
+  );
+}
+
 export function MenuSheet({ n, leaving }: { n: number; leaving?: boolean }) {
   const cals = store.calendars.value;
   const hidden = settings.value.hidden;
@@ -103,6 +140,7 @@ export function MenuSheet({ n, leaving }: { n: number; leaving?: boolean }) {
         account.value && <SyncLine />
       )}
       <Stuck />
+      <Sets />
       <ul class="cals">
         {cals.map((c) => {
           const on = !hidden.includes(c.id);
@@ -150,6 +188,8 @@ export function MenuSheet({ n, leaving }: { n: number; leaving?: boolean }) {
         )}
       </ul>
       <ul class="rows">
+        {row('bell', 'What’s new', fresh.value.length ? <b class="count">{fresh.value.length}</b> : '', { kind: 'news' })}
+        {bin.value.length > 0 && row('trash', 'Recently deleted', String(bin.value.length), { kind: 'bin' })}
         {row('users', 'People', drifting.length ? `${drifting[0].name}${drifting.length > 1 ? ` and ${drifting.length - 1} more` : ''} drifting` : '', { kind: 'people' })}
         {row('clipboard-text', 'Free times', '', { kind: 'free', from: today.value })}
         {row('palette', 'Themes', <span class="ramp">{p.days.map((c, i) => <s key={i} style={`background:${toHex(c)}`} />)}<s style={`background:${toHex(p.today)}`} /></span>, { kind: 'themes' })}
@@ -189,6 +229,12 @@ export function CalendarSheet({ n, leaving, id }: { n: number; leaving?: boolean
           <label class="line">
             <span>New events go here</span>
             <Toggle on={defaultCalendar.value?.id === id} onChange={(v) => set({ defaultCal: v ? id : null })} label="Use for new events" />
+          </label>
+        )}
+        {(c.shared || c.source === 'icloud' || c.source === 'feed') && (
+          <label class="line">
+            <span>Changes count as news<em>those made elsewhere</em></span>
+            <Toggle on={told(c)} onChange={(v) => set({ told: { ...s.told, [id]: v } })} label="Tell changes in this calendar" />
           </label>
         )}
       </div>

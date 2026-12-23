@@ -70,9 +70,9 @@ export function Field({ type, value, min = KIND[type].min, max = KIND[type].max,
   );
 }
 
-export function Chip({ on, onClick, children, color, icon }: { on?: boolean; onClick: () => void; children: ComponentChildren; color?: string; icon?: IconName }) {
+export function Chip({ on, onClick, children, color, icon, label }: { on?: boolean; onClick: () => void; children: ComponentChildren; color?: string; icon?: IconName; label?: string }) {
   return (
-    <button class={`chip${on ? ' on' : ''}`} aria-pressed={on} onClick={onClick}>
+    <button class={`chip${on ? ' on' : ''}`} aria-pressed={on} aria-label={label} onClick={onClick}>
       {color && <s class="dot" style={`--c:${color}`} />}
       {icon && <Icon name={icon} size={15} />}
       <span class="ell">{children}</span>

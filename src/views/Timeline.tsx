@@ -21,7 +21,7 @@ import {
   dayBg, dayInk, dayTone, fahrenheit, focus, forecast, holidayCountry, landing, mode, names, now, openDay, openedDay, palette, place, push, seek, settings, show, store, tickTodo, tintChrome, today, view, weekStart, zone,
 } from '../state.ts';
 import { carried, carriedFrom, dropDay, holdEvents } from './drop.ts';
-import { colorOf, isPast, nextUp, rowsFor, whereOf, type Row } from './rows.ts';
+import { isPast, nextUp, rowsFor, tint, type Row, whereOf } from './rows.ts';
 import { Disc, Falling, sky, skyAt, SkyFill } from './Sky.tsx';
 import { Strip } from './strip.ts';
 
@@ -440,7 +440,7 @@ function Band({ d, top, h, width, next, tab }: { d: Day; top: number; h: number;
       )}
       {ribbons.map((r) => {
         const [i, of] = r.part!;
-        return <span key={r.key} class={`ribbon${i === 1 ? ' first' : isToday ? ' rises' : ''}${i === of ? ' last' : ''}`} style={`--c:${colorOf(r.occ!)};left:calc(var(--rib) + ${laneOf(r.occ!) * 5}px);top:${num === 1 && i === 1 ? MONTH + 20 : i === 1 ? 20 : isToday ? 2 : -20}px${i > 1 && !isToday ? `;--up:${(20 - crestOf(d) / 2).toFixed(1)}px;--p:color-mix(in srgb, ${dayInk(d - 1)} 22%, ${dayBg(d - 1)})` : ''}`} />;
+        return <span key={r.key} class={`ribbon${i === 1 ? ' first' : isToday ? ' rises' : ''}${i === of ? ' last' : ''}`} style={`${tint(r.occ!)};left:calc(var(--rib) + ${laneOf(r.occ!) * 5}px);top:${num === 1 && i === 1 ? MONTH + 20 : i === 1 ? 20 : isToday ? 2 : -20}px${i > 1 && !isToday ? `;--up:${(20 - crestOf(d) / 2).toFixed(1)}px;--p:color-mix(in srgb, ${dayInk(d - 1)} 22%, ${dayBg(d - 1)})` : ''}`} />;
       })}
       <div class="band-in">
         <button class="date" aria-label={label} tabIndex={tab}>
@@ -502,13 +502,13 @@ function Line({ r, d, next, tab }: { r: Row; d: Day; next: Occ | null; tab?: num
     <li class={`ln ${r.kind}${past ? ' past' : ''}${r.done ? ' done' : ''}${o?.ev.free ? ' free' : ''}${o && carried.value === o.id ? ' lifted' : ''}`} data-occ={o?.id}>
       {live ? <time>Now</time> : <At t={r.time} />}
       {r.kind === 'todo' ? (
-        <button class="tick" aria-label={r.done ? `Mark ${r.text} as not done` : `Mark ${r.text} as done`} aria-pressed={r.done} tabIndex={tab} onClick={() => tickTodo(o!)} style={`--c:${colorOf(o!)}`}>
+        <button class="tick" aria-label={r.done ? `Mark ${r.text} as not done` : `Mark ${r.text} as done`} aria-pressed={r.done} tabIndex={tab} onClick={() => tickTodo(o!)} style={tint(o!)}>
           <Icon name="check" size={11} />
         </button>
       ) : r.kind === 'birthday' ? (
         <Icon class="cake" name="cake-fill" size={15} />
       ) : (
-        <s class={`dot${o?.ev.status === 'tentative' ? ' maybe' : ''}`} style={`--c:${colorOf(o!)}`} />
+        <s class={`dot${o?.ev.status === 'tentative' ? ' maybe' : ''}`} style={tint(o!)} />
       )}
       <button class="name" tabIndex={tab}>
         <span>{r.text}</span>

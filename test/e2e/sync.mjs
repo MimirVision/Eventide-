@@ -673,6 +673,11 @@ part('links to subscribe to', async ({ ada, a, check }) => {
   now = { tag: '"2"', ics: feed(match(1, 3, 'Home match, moved'), match(3, 16, 'Cup match')) };
   await syncNow(a);
   const after = await found(a, 'match');
+  await menu(a);
+  await a.getByRole('button', { name: /^What’s new/ }).click();
+  const told = await a.locator('.news').innerText();
+  check('and are told, but not what the link reaches further than before', /Home match, moved/.test(told) && /Away match\nDeleted/.test(told) && !/Cup/.test(told) && !(await a.locator('.news').getByRole('button', { name: /Put/ }).count()), told);
+  await clear(a);
   check('changes on the other side arrive', after.length === 2 && after.some((x) => /moved/.test(x)) && after.some((x) => /Cup/.test(x)) && !after.some((x) => /Away/.test(x)), JSON.stringify(after));
   await a.reload();
   await a.locator('.dock').waitFor();
@@ -754,6 +759,123 @@ part('a link in an older alphabet', async ({ ada, a, check }) => {
   await clear(a);
   check('and every letter is right', (await found(a, 'Første øvelse på Ås')).length === 1);
 }, 'ada');
+
+part('what is new', async ({ a, b, check, family, home, ics, has }) => {
+  const dot = () => a.locator('[aria-label^="Calendars and settings"]').first().getAttribute('aria-label');
+  const list = async (name) => {
+    await menu(a);
+    await a.locator('.menusheet').getByRole('button', { name }).click();
+    await a.locator('.newsheet').waitFor();
+    await atRest(a);
+    return (await a.locator('.newsheet .fbody').allInnerTexts()).map((t) => t.replace(/\n/g, ' | '));
+  };
+  check('nothing is new to someone who has just connected', !/new/.test(await dot()), await dot());
+  await edit(b, 'Pizza night', { Title: 'Taco night', Place: 'The Anchor' });
+  await quick(b, 'Board games in 2 days at 19 in Family');
+  await quick(b, 'A slip in 2 days at 20 in Family');
+  await remove(b, 'Cabin weekend');
+  await remove(b, 'Swimming lesson', 'Only this one');
+  await until(() => has(family, 'Board games') && !has(family, 'Cabin') && has(family, 'EXDATE'));
+  await quick(a, 'Choir in 3 days at 18 in Family');
+  await until(() => has(family, 'Choir'));
+  await syncNow(a);
+  await remove(b, 'A slip');
+  await until(() => !has(family, 'A slip'));
+  await syncNow(a);
+  check('a dot says so', /, 4 new$/.test(await dot()), await dot());
+  const news = await list(/^What’s new/);
+  const about = (t) => news.find((x) => x.startsWith(t)) ?? '';
+  check('what the other person changed is told', /Was called Pizza night, now at The Anchor/.test(about('Taco night')), news.join('\n'));
+  check('and added', /^Board games \| New\. /.test(about('Board games')), about('Board games'));
+  check('and deleted', /^Cabin weekend \| Deleted\. /.test(about('Cabin')), about('Cabin'));
+  check('and a single date of a series', /Left out this once/.test(about('Swimming')), about('Swimming'));
+  check('but not what one did oneself, or what came and went', news.length === 4, news.join('\n'));
+  if (process.env.SHOTS) await a.screenshot({ path: `${process.env.SHOTS}/news.png` });
+  await a.locator('.news button', { hasText: 'Taco night' }).click();
+  check('a tap opens it', await a.getByRole('dialog', { name: 'Taco night' }).waitFor().then(() => true));
+  await clear(a);
+  check('seen, the dot goes', await until(async () => !/new/.test(await dot())), await dot());
+  await a.reload();
+  await a.locator('.dock').waitFor();
+  check('and stays away', !/new/.test(await dot()));
+  check('the list is still there', (await list(/^What’s new/)).length === 4);
+  await a.getByRole('button', { name: 'Put Cabin weekend back' }).click();
+  await until(() => has(family, 'Cabin'));
+  check('what the other person deleted can be put back', has(family, 'Cabin') && (await says(a, /Cabin weekend is back/)) === true);
+  await syncNow(b);
+  check('for both', (await found(b, 'cabin')).length === 1);
+  await clear(a);
+
+  // ---- what one deleted oneself
+  await remove(a, 'Dentist');
+  await until(() => !has(home, 'Dentist'));
+  const lessons = (await found(a, 'swimming lesson')).length;
+  await remove(a, 'Swimming lesson', 'This one and all after it');
+  await until(() => /UNTIL/.test(ics(family, 'Swimming')));
+  const bin = await list(/^Recently deleted/);
+  check('one’s own deletions wait there', bin.some((x) => /^Dentist .*Home & away, deleted just now/.test(x)) && bin.some((x) => x.startsWith('Swimming lesson')) && !bin.some((x) => /Cabin/.test(x)), bin.join('\n'));
+  if (process.env.SHOTS) await a.screenshot({ path: `${process.env.SHOTS}/bin.png` });
+  await a.getByRole('button', { name: 'Put Dentist back' }).click();
+  await until(() => has(home, 'Dentist'));
+  check('and come back with everything', /Harbour Street 4/.test(ics(home, 'Dentist')) && home.files.size === 2);
+  check('and leave the list', await until(async () => !(await a.locator('.newsheet').innerText()).includes('Dentist')));
+  await clear(a);
+  await edit(b, 'Taco night', { Title: 'Pizza after all' });
+  await list(/^Recently deleted/);
+  await a.getByRole('button', { name: 'Put Swimming lesson back' }).first().click();
+  await until(() => !/UNTIL/.test(ics(family, 'Swimming')));
+  await clear(a);
+  check('the rest of a series too', !/UNTIL/.test(ics(family, 'Swimming')) && (await found(a, 'swimming lesson')).length === lessons, ics(family, 'Swimming'));
+
+  // ---- not from this calendar
+  await menu(a);
+  await a.getByRole('button', { name: /Family/ }).last().click();
+  await a.getByRole('switch', { name: 'Tell changes in this calendar' }).click();
+  await clear(a);
+  await syncNow(a);
+  check('a calendar can be left out', !/new/.test(await dot()), await dot());
+});
+
+part('a copy in another calendar', async ({ a, b, check, family, home, ics, has, count }) => {
+  const copy = async (title) => {
+    await open(a, title);
+    await a.locator('.layer').last().getByRole('button', { name: 'Copy' }).click();
+    await a.locator('.copysheet').waitFor();
+    await atRest(a);
+  };
+  await copy('Dentist');
+  check('goes where one may write', (await a.locator('.copysheet .rows').innerText()).replace(/\n/g, ' ') === 'Family shared with Ben', await a.locator('.copysheet .rows').innerText());
+  await a.getByRole('radio', { name: 'Only that I’m busy' }).click();
+  if (process.env.SHOTS) await a.screenshot({ path: `${process.env.SHOTS}/copy.png` });
+  await a.locator('.copysheet .rows button').click();
+  await until(() => has(family, 'SUMMARY:Busy'));
+  const t = ics(family, 'SUMMARY:Busy');
+  check('it says no more than was meant', !/Dentist|Harbour|LOCATION/.test(t) && /X-EVENTIDE-COPY:DENT-1/.test(t), t);
+  check('here it is one thing', (await found(a, 'dentist')).length === 1 && (await found(a, 'busy')).length === 0, JSON.stringify(await found(a, 'busy')));
+  await syncNow(b);
+  check('the other person sees that the time is taken', (await found(b, 'busy')).length === 1 && (await found(b, 'dentist')).length === 0);
+  await open(a, 'Dentist');
+  await a.getByRole('button', { name: 'also in Family' }).click();
+  check('from one to the other', await a.getByRole('dialog', { name: 'Busy' }).waitFor().then(() => true));
+  await clear(a);
+  await copy('Dentist');
+  check('not twice', await a.locator('.copysheet .rows button').isDisabled());
+  await clear(a);
+  await edit(a, 'Dentist', { 'Start time': '11:00' });
+  check('moved, it says that the other has not', (await says(a, /Saved, but not in Family/)) === true, await toast(a));
+  await a.locator('.toast').getByRole('button', { name: 'Undo' }).click();
+  await until(() => /T090000/.test(ics(home, 'Dentist')));
+  await remove(a, 'Dentist');
+  check('deleting one says that the other is still there', (await says(a, /Deleted Dentist\. Still in Family/)) === true, await toast(a));
+  await until(() => !has(home, 'Dentist'));
+  check('and it is', count(family, 'SUMMARY:Busy') === 1 && (await found(a, 'busy')).length === 1);
+  await copy('Swimming lesson').catch(() => undefined);
+  await a.getByRole('radio', { name: 'What it is' }).click();
+  await a.getByRole('radio', { name: 'Every date' }).click();
+  await a.locator('.copysheet .rows button', { hasText: 'Home & away' }).click();
+  await until(() => has(home, 'Swimming'));
+  check('a series can go as a whole', /RRULE:FREQ=WEEKLY/.test(ics(home, 'Swimming')) && count(family, 'Swimming') === 1);
+});
 
 part('an address for the car', async ({ ada, a, home, ics, has, check }) => {
   // The real service is out of reach here; the answers are written as its documentation has them.
@@ -944,6 +1066,8 @@ part('two windows and somebody else', async ({ w, ada, a, b, check, family, ics,
   await until(() => /Bring a cake/.test(ics(family, 'Pizza')));
   await syncNow(a);
   await syncNow(two);
+  const dots = () => Promise.all([a, two].map((p) => p.locator('[aria-label^="Calendars and settings"]').first().getAttribute('aria-label')));
+  check('what the other person did is news in both windows, once', await until(async () => (await dots()).every((x) => /, 1 new$/.test(x))), String(await dots()));
   const t = ics(family, 'Pizza');
   check('everything all three did is in', /Pizza evening/.test(t) && /Harbour hall/.test(t) && /Bring a cake/.test(t) && /pizza\.example/.test(t) && count(family, 'Pizza') === 1, t);
   check('and both show it', (await found(a, 'pizza evening')).length === 1 && (await found(two, 'pizza evening')).length === 1);

@@ -18,6 +18,8 @@ export class Store {
   calendars = signal<Calendar[]>([]);
   /** Calendars switched off by the person. */
   hidden = signal<ReadonlySet<string>>(new Set());
+  /** What stands in several calendars at the same time is shown once. */
+  once = signal(true);
   /** Bumped whenever events change. Every reader below reads it too, so whatever shows a day hears of changes to it. */
   version = signal(0);
   zone: Zone = UTC;
@@ -192,7 +194,28 @@ export class Store {
     const list = this.year(fromDay(d).y).days.get(d);
     if (!list) return [];
     if (only) return list.filter((o) => o.ev.calId === only);
-    return hidden.size ? list.filter((o) => !hidden.has(o.ev.calId)) : list;
+    const seen = hidden.size ? list.filter((o) => !hidden.has(o.ev.calId)) : list;
+    if (!this.once.value || seen.length < 2) return seen;
+    const lone = seen.filter((o) => !seen.some((x) => alike(o, x) && this.before(x, o)));
+    return lone.length < seen.length ? lone : seen;
+  }
+
+  /** Which of two that are the same stands for both: an original before its copy, one that can be edited, the calendar further up. */
+  private before(a: Occ, b: Occ): boolean {
+    const rank = (o: Occ) => {
+      const i = this.calendars.value.findIndex((c) => c.id === o.ev.calId);
+      return (o.ev.copyOf ? 1e6 : 0) + (this.calendars.value[i]?.readOnly ? 1e3 : 0) + i;
+    };
+    const d = rank(a) - rank(b);
+    return d < 0 || (d === 0 && a.id < b.id);
+  }
+
+  /** The same thing in other calendars that are shown. */
+  twins(o: Occ): Occ[] {
+    void this.version.value;
+    if (!this.once.value) return [];
+    const hidden = this.hidden.value;
+    return (this.year(fromDay(o.day).y).days.get(o.day) ?? []).filter((x) => !hidden.has(x.ev.calId) && alike(o, x));
   }
 
   /** Each visible occurrence touching the range, once. */
@@ -221,8 +244,9 @@ export class Store {
   }
 
   occurrence(id: string, near: Day): Occ | undefined {
+    void this.version.value;
     for (const d of [near, near - 1, near + 1]) {
-      const o = this.day(d).find((x) => x.id === id);
+      const o = this.year(fromDay(d).y).days.get(d)?.find((x) => x.id === id && !this.hidden.value.has(x.ev.calId));
       if (o) return o;
     }
     return undefined;
@@ -243,6 +267,11 @@ export class Store {
     }
   }
 }
+
+const name = (o: Occ) => o.ev.title.trim().toLowerCase();
+/** The same thing in two calendars: one a copy of the other, or by the same name at the same time. */
+export const alike = (a: Occ, b: Occ): boolean =>
+  a.start === b.start && a.end === b.end && a.allDay === b.allDay && a.ev.calId !== b.ev.calId && (name(a) === name(b) || a.ev.copyOf === b.ev.uid || b.ev.copyOf === a.ev.uid);
 
 export const order = (a: Occ, b: Occ): number =>
   a.allDay !== b.allDay ? (a.allDay ? -1 : 1) : a.allDay ? a.day - b.day || b.endDay - a.endDay || a.ev.title.localeCompare(b.ev.title) : a.start - b.start || b.end - a.end || a.ev.title.localeCompare(b.ev.title);

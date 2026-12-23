@@ -20,6 +20,11 @@ export interface Row {
 }
 
 export const colorOf = (o: Occ): string => store.calendar(o.ev.calId)?.color ?? '#888';
+/** The same for a style, with a second colour when it is in another calendar too. */
+export const tint = (o: Occ): string => {
+  const [other] = store.twins(o);
+  return `--c:${colorOf(o)}${other ? `;--c2:${colorOf(other)}` : ''}`;
+};
 
 /** The address of a call. */
 export const MEET = /https?:\/\/(?:[\w-]+\.)*(?:zoom\.us|teams\.microsoft\.com|teams\.live\.com|meet\.google\.com|meet\.example\.com|webex\.com|whereby\.com|facetime\.apple\.com|gotomeet\.me|meet\.jit\.si)\/[^\s<>")\]]+/i;

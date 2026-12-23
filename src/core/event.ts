@@ -21,6 +21,9 @@ export const setHomeZone = (id: string) => {
 };
 export const getHomeZone = () => homeZone;
 
+/** Says what a copy in another calendar was made from. */
+const COPY = 'X-EVENTIDE-COPY';
+
 export function parseResource(calId: string, href: string, ics: string): Parsed {
   const key = `${calId}\n${href}`;
   const tree = parseICS(ics);
@@ -103,6 +106,7 @@ function readEvent(c: Comp, key: string, calId: string, vtz: Zones): CalEvent | 
     people: readPeople(c),
     geo,
     travel: Math.max(0, parseDuration(prop(c, 'X-APPLE-TRAVEL-DURATION')?.value ?? '')),
+    copyOf: prop(c, COPY)?.value ?? '',
     comp: c,
   };
 }
@@ -428,6 +432,37 @@ export function createIcs(d: Draft, now = Date.now(), uid = newUid()): { uid: st
     ],
     comps: [ev],
   };
+  return { uid, ics: finish(root) };
+}
+
+/** What goes along when an event is copied for other people to see. */
+const TOLD = new Set(['DTSTART', 'DTEND', 'DURATION', 'RRULE', 'EXDATE', 'RDATE', 'RECURRENCE-ID', 'SUMMARY', 'LOCATION', 'GEO', 'X-APPLE-STRUCTURED-LOCATION', 'STATUS', 'TRANSP']);
+/**
+ * The same event for another calendar, as a thing of its own: title, time and place. Notes, links, guests and alerts stay
+ * behind. `as`: what it says there instead of its title, and then the place is left out too. `all`: with every date of its series.
+ */
+export function copyIcs(p: Parsed, o: Occ, all: boolean, as: string | null, now = Date.now(), uid = newUid()): { uid: string; ics: string } {
+  const from = p.master?.uid ?? o.ev.uid;
+  const root = cloneComp(p.root);
+  root.props = root.props.filter((x) => x.name !== 'METHOD' && !x.name.startsWith('X-WR-'));
+  if (!all) {
+    const d = draftOf(o);
+    const made = createIcs({ ...d, rule: null, notes: '', url: '', alarms: [], travel: 0, ...(as === null ? {} : { title: as, place: '', geo: null }) }, now, uid);
+    root.comps = parseICS(made.ics).find((c) => c.name === 'VCALENDAR')!.comps;
+  }
+  for (const c of root.comps) {
+    if (c.name !== 'VEVENT') continue;
+    if (all) {
+      c.comps = [];
+      c.props = c.props.filter((x) => TOLD.has(x.name) && !(as !== null && ['LOCATION', 'GEO', 'X-APPLE-STRUCTURED-LOCATION'].includes(x.name)));
+      setProp(c, 'UID', uid);
+      setProp(c, 'CREATED', utcStamp(now));
+      setProp(c, 'SEQUENCE', '0');
+      touch(c, now);
+      if (as !== null) setProp(c, 'SUMMARY', escapeText(as));
+    }
+    setProp(c, COPY, from);
+  }
   return { uid, ics: finish(root) };
 }
 

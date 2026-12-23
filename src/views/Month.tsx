@@ -23,7 +23,7 @@ import { toHex } from '../core/color.ts';
 import { canEdit, dayBg, dayInk, fahrenheit, focus, forecast, landing, names, openDay, openedDay, push, set, settings, show, store, tintChrome, today, view, weekStart } from '../state.ts';
 import { eventMenu } from './actions.ts';
 import { carried, carriedFrom, carry, dropDay, holdEvents, type Trip } from './drop.ts';
-import { colorOf, firstLines, foremost, inLines, isBar, rowsFor, type Row } from './rows.ts';
+import { colorOf, firstLines, foremost, inLines, isBar, rowsFor, tint, type Row } from './rows.ts';
 import { sky, skyVars, Stars } from './Sky.tsx';
 
 /** One calendar on its own, or null for all. Shared with the year view. */
@@ -426,7 +426,7 @@ function Titles({ rows, more }: { rows: (Row | null)[]; more: number }) {
     <span class="titles">
       {rows.map((r, k) =>
         r ? (
-          <i key={r.key} class={`tt ${r.kind}${isBar(r) ? ' bar' : ''}${r.done ? ' done' : ''}${r.occ && carried.value === r.occ.id ? ' lifted' : ''}`} data-occ={r.occ?.id} style={r.occ ? `--c:${colorOf(r.occ)}` : undefined}>
+          <i key={r.key} class={`tt ${r.kind}${isBar(r) ? ' bar' : ''}${r.done ? ' done' : ''}${r.occ && carried.value === r.occ.id ? ' lifted' : ''}`} data-occ={r.occ?.id} style={r.occ ? `${tint(r.occ)}` : undefined}>
             {!isBar(r) && r.text}
           </i>
         ) : (
@@ -474,7 +474,7 @@ function Panel({ d }: { d: Day }) {
           {show.map((r, i) => (
             <li key={r.key} class={`ln ${r.kind}${r.done ? ' done' : ''}${r.occ && carried.value === r.occ.id ? ' lifted' : ''}`} data-occ={r.occ?.id}>
               <At t={r.time} />
-              {r.occ ? <s class="dot" style={`--c:${colorOf(r.occ)}`} /> : <s />}
+              {r.occ ? <s class="dot" style={tint(r.occ)} /> : <s />}
               <button class="name">
                 <span>{r.text}</span>
                 {more > 0 && i === show.length - 1 && <em>+{more}</em>}

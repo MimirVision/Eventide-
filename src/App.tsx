@@ -5,12 +5,12 @@ import { Add, Dock, dockAt, VIEWS } from './ui/Dock.tsx';
 import { Ghost, Menu, Toast } from './ui/Float.tsx';
 import { useFrame, useRest } from './ui/hooks.ts';
 import { composing, focused, handTo } from './ui/keyboard.ts';
-import { dayOnShow, focus, goTo, layers, menu, openedDay, pop, push, show, today, undoLast, view, type View } from './state.ts';
+import { dayOnShow, focus, goTo, layers, menu, openedDay, pop, push, settings, show, today, undoLast, useSet, view, type View } from './state.ts';
 import { covered, DayLayer } from './views/Day.tsx';
 import { Layers } from './views/Layers.tsx';
 import { MonthView } from './views/Month.tsx';
 import { Timeline } from './views/Timeline.tsx';
-import { WeekView } from './views/Week.tsx';
+import { stride, WeekView } from './views/Week.tsx';
 import { Welcome, welcoming } from './views/Welcome.tsx';
 import { YearView } from './views/Year.tsx';
 import { tips } from './views/tips.ts';
@@ -135,7 +135,7 @@ function keys(e: KeyboardEvent): void {
   }
   if (typing(e) || layers.value.some((l) => !l.leaving) || menu.value) return;
   const go = (n: number) => {
-    const d = openedDay.value ? focus.value + n : view.value === 'week' || sideways.value ? focus.value + n * 7 : view.value === 'month' ? addMonths(focus.value, n) : view.value === 'year' ? addMonths(focus.value, n * 12) : focus.value + n;
+    const d = openedDay.value ? focus.value + n : view.value === 'week' || sideways.value ? focus.value + n * stride() : view.value === 'month' ? addMonths(focus.value, n) : view.value === 'year' ? addMonths(focus.value, n * 12) : focus.value + n;
     if (openedDay.value) openedDay.value = { day: d, from: null, num: null };
     goTo(d);
   };
@@ -152,6 +152,8 @@ function keys(e: KeyboardEvent): void {
     y: () => ((openedDay.value = null), show('year')),
     ArrowLeft: () => go(-1),
     ArrowRight: () => go(1),
+    0: () => useSet(null),
+    ...Object.fromEntries(settings.value.sets.slice(0, 9).map((s, i) => [i + 1, () => useSet(s)])),
   };
   const f = act[e.key.length === 1 ? e.key.toLowerCase() : e.key];
   if (!f) return;

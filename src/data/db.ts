@@ -181,6 +181,24 @@ export const db = {
     return (await all<{ key: string; value: T }>('meta')).find((r) => r.key === key)?.value;
   },
   setMeta: (key: string, value: unknown) => write('meta', [{ key, value }]),
+  /** Reads and writes in one go, so that no other window comes between. */
+  changeMeta: <T>(key: string, change: (was: T | undefined) => T): Promise<T> =>
+    run<T>(
+      (db, ok, no) => {
+        const tx = db.transaction('meta', 'readwrite');
+        const s = tx.objectStore('meta');
+        let value: T;
+        const r = s.get(key);
+        r.onsuccess = () => void s.put({ key, value: (value = change((r.result as { value: T } | undefined)?.value)) });
+        tx.oncomplete = () => ok(value);
+        tx.onerror = tx.onabort = () => no(tx.error);
+      },
+      () => {
+        const value = change((memory.meta.get(key) as { value: T } | undefined)?.value);
+        memory.meta.set(key, { key, value });
+        return value;
+      },
+    ),
   wipe: () => sweep({ resources: 'all', calendars: 'all', queue: 'all', meta: 'all' }),
   /** Deletes everything that came from a server; calendars made from files stay. Says whether there was any. */
   async leave(): Promise<boolean> {

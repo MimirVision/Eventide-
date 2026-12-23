@@ -1,9 +1,12 @@
 /** A believable sample calendar for a household, laid out around today's date. */
 import { addMonths, DAY_MS, dow, fromDay, toDay, type Day } from '../core/cal.ts';
 import { createIcs } from '../core/event.ts';
+import { difference, type Entry } from '../core/news.ts';
 import { parseRule } from '../core/rrule.ts';
 import { seeded } from '../core/waves.ts';
 import type { Friend } from '../core/people.ts';
+import { resKey } from '../core/types.ts';
+import type { Zone } from '../core/tz.ts';
 import type { Calendar, Draft, Resource } from '../core/types.ts';
 
 export const DEMO_CALENDARS: Calendar[] = [
@@ -127,5 +130,31 @@ export function demoResources(today: Day, tz: string): Resource[] {
       put('home', pick(HOME, 30), d, s, s + 120 + Math.floor(seeded(d, 31) * 3) * 30);
     }
   }
+  return out;
+}
+
+/** What Nora has been up to, and something deleted by mistake. */
+export function demoNews(res: Resource[], today: Day, zone: Zone, now: number): Entry[] {
+  const H = 3_600_000;
+  const out: Entry[] = [];
+  const say = (kind: Entry['kind'], r: Resource | undefined, ago: number, x: Partial<Entry> = {}) => {
+    const key = r && resKey(r.calId, r.href);
+    const d = key && difference(key, null, r.ics, zone, today);
+    if (d) out.push({ ...d, kind, ids: [`sample-${out.length}`], at: now - ago * H, key, cal: DEMO_CALENDARS.find((c) => c.id === r.calId)!.name, own: false, ...x });
+  };
+  const titled = (t: string) => res.find((r) => r.ics.includes(`SUMMARY:${t}`));
+  const lost = (calId: string, title: string, day: Day, from: number, to: number, place = ''): Resource => {
+    const uid = `lost-${title.length}`;
+    const draft: Draft = { title, calId, allDay: false, tz: zone.id, start: day * DAY_MS + from * 60_000, end: day * DAY_MS + to * 60_000, place, geo: null, notes: '', url: '', rule: null, alarms: [], travel: 0 };
+    return { calId, href: `/${calId}/${uid}.ics`, ics: createIcs(draft, 0, uid).ics };
+  };
+  say('added', titled('Film night'), 3);
+  say('changed', titled('Parents’ evening'), 21, { parts: ['time'] });
+  const moved = out.at(-1);
+  if (moved?.kind === 'changed') moved.was = { ...moved.now, startMin: moved.now.startMin - 60, endMin: moved.now.endMin - 60 };
+  const market = lost('home', 'Flea market', today + 3, 17 * 60, 19 * 60, 'Old Square');
+  say('deleted', market, 26, { ics: market.ics, left: null });
+  const yoga = lost('personal', 'Yoga', today + 6, 18 * 60, 19 * 60);
+  say('deleted', yoga, 50, { ics: yoga.ics, left: null, own: true });
   return out;
 }

@@ -189,7 +189,7 @@ export async function clear(page) {
 /** Presses a button of the view that is on screen; the others sit beside it. */
 export async function press(page, label) {
   const at = await page.evaluate((l) => {
-    for (const b of document.querySelectorAll(`button[aria-label="${l}"]`)) {
+    for (const b of document.querySelectorAll(`button[aria-label^="${l}"]`)) {
       const r = b.getBoundingClientRect();
       if (r.width && r.left >= 0 && r.right <= innerWidth) return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
     }

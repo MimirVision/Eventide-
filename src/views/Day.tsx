@@ -26,7 +26,7 @@ import { backOf, Birthdays, birthdaysNear, LookingBack, Todos, Weather } from '.
 import { carried, carriedFrom, dropDay, holdEvents } from './drop.ts';
 import { rise, sink } from './flood.ts';
 import { HOUR, HourGrid, hourPx, hourRange } from './HourGrid.tsx';
-import { colorOf, nextUp, rowsFor, whereOf } from './rows.ts';
+import { nextUp, rowsFor, tint, whereOf } from './rows.ts';
 
 const REACH = 15000;
 const BAR = 58;
@@ -335,7 +335,7 @@ function Schedule({ d }: { d: Day }) {
         <div class="dayall">
           {rows.map((r) => (
             <button key={r.key} class={`chip${carried.value === r.occ!.id ? ' lifted' : ''}`} data-occ={r.occ!.id} onClick={() => push({ kind: 'event', occ: r.occ! })}>
-              {r.kind === 'birthday' ? <Icon name="cake-fill" size={15} /> : <s class="dot" style={`--c:${colorOf(r.occ!)}`} />}
+              {r.kind === 'birthday' ? <Icon name="cake-fill" size={15} /> : <s class="dot" style={tint(r.occ!)} />}
               {r.text}
               {r.part && <em>{r.part[0]} of {r.part[1]}</em>}
             </button>
@@ -407,7 +407,7 @@ function Cards({ d }: { d: Day }) {
                 Leave at {n.time(o.startMin - o.ev.travel)}, {span(o.ev.travel)} on the way
               </p>
             )}
-            <button class={`dcard${past ? ' past' : ''}${live ? ' live' : ''}${o.ev.status === 'tentative' ? ' maybe' : ''}${carried.value === o.id ? ' lifted' : ''}`} data-occ={o.id} onClick={() => push({ kind: 'event', occ: o })} style={`--c:${colorOf(o)};min-height:${50 + Math.min(54, (mins / 60) * 11)}px`}>
+            <button class={`dcard${past ? ' past' : ''}${live ? ' live' : ''}${o.ev.status === 'tentative' ? ' maybe' : ''}${carried.value === o.id ? ' lifted' : ''}`} data-occ={o.id} onClick={() => push({ kind: 'event', occ: o })} style={`${tint(o)};min-height:${50 + Math.min(54, (mins / 60) * 11)}px`}>
               <span class="dtime">
                 <time>{o.day < d ? '…' : n.time(o.startMin)}</time>
                 {o.end > o.start && <time>{o.endDay > d ? '…' : n.time(o.endMin)}</time>}

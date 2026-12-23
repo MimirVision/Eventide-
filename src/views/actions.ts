@@ -7,7 +7,7 @@ import type { RRule } from '../core/rrule.ts';
 import { plainTitle, todoState } from '../core/store.ts';
 import { zoneFor } from '../core/tz.ts';
 import type { Occ } from '../core/types.ts';
-import { canEdit, deleteOcc, duplicateOcc, menu, names, push, say, tickTodo, today, zone } from '../state.ts';
+import { canEdit, deleteOcc, duplicateOcc, menu, names, push, say, tickTodo, today, writable, zone } from '../state.ts';
 import { draftOf, lastDay } from '../core/event.ts';
 import type { Point } from '../ui/press.ts';
 
@@ -61,6 +61,9 @@ export async function shareText(text: string, done = 'Copied'): Promise<void> {
 
 export const eventText = (o: Occ): string => [plainTitle(o.ev.title), whenText(o), o.ev.place, o.ev.url].filter(Boolean).join('\n');
 
+/** Into another calendar when there is one, otherwise beside it as a new event. */
+export const copy = (o: Occ): void => (writable.value.some((c) => c.id !== o.ev.calId) ? push({ kind: 'copy', occ: o }) : duplicateOcc(o));
+
 /** Pass null to close. */
 export function eventMenu(o: Occ | null, p?: Point, node?: Element): void {
   if (!o || !p) {
@@ -80,7 +83,7 @@ export function eventMenu(o: Occ | null, p?: Point, node?: Element): void {
     items: [
       ...(todo ? [{ label: todo === 'done' ? 'Not done' : 'Done', icon: 'check', run: () => tickTodo(o) }] : []),
       ...(edit ? [{ label: 'Edit', icon: 'pencil-simple', run: () => push({ kind: 'edit', draft: draftOf(o), occ: o }) }] : []),
-      { label: 'Duplicate', icon: 'copy', run: () => duplicateOcc(o) },
+      { label: 'Copy', icon: 'copy', run: () => copy(o) },
       { label: 'Share as text', icon: 'export', run: () => void shareText(eventText(o)) },
       ...(edit ? [{ label: 'Delete', icon: 'trash', danger: true, run: () => void deleteOcc(o) }] : []),
     ],
