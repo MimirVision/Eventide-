@@ -1,7 +1,7 @@
 /** How a day opens: the water of the place it was tapped rises until it fills the page, and sinks back to where the day belongs. */
 import type { Day } from '../core/cal.ts';
 import { crest, PERIOD } from '../ui/Crest.tsx';
-import { EASE, halt, leave, run } from '../ui/motion.ts';
+import { calm, drop, EASE, halt, leave, run } from '../ui/motion.ts';
 import { dayBg, numeralIn, view, type Numeral, type OpenDay, type View } from '../state.ts';
 
 const UP = 620;
@@ -25,7 +25,15 @@ const going = new WeakSet<HTMLElement>();
  * and everything stays in step.
  */
 const frames = (el: Element): Element[] => [el, el.firstElementChild!, el.firstElementChild!.firstElementChild!];
-const move = (el: Element, from: Point[], goal: Point[], back: boolean) => Promise.all(frames(el).map((x, i) => run(x, [to(from[i]), to(goal[i])], back ? DOWN : UP, EASE.glide, 0, back)));
+/** Water spreads before it rises, and sinks before it draws together: the sides, which have no waves, are out of sight most of the time. */
+const move = (el: Element, from: Point[], goal: Point[], back: boolean) =>
+  Promise.all(
+    frames(el).map((x, i) => {
+      const [a, b] = [from[i], goal[i]];
+      const k = back ? 0.3 : 0.7;
+      return run(x, [to(a), { ...to([(back ? a : b)[0], a[1] + (b[1] - a[1]) * k]), offset: k }, to(b)], back ? DOWN : UP, EASE.glide, 0, back);
+    }),
+  );
 
 /** A wave along the upper edge of the water or, upside down, along the lower one. It is the one of the place itself where that has one from side to side. */
 function wave(room: HTMLElement, day: Day, own: SVGSVGElement | null, down: boolean): HTMLElement {
@@ -71,10 +79,8 @@ function flood(room: HTMLElement, day: Day, box: DOMRect, r: DOMRect, place: Ele
     if (back && down) void run(e, FADE, DOWN, 'linear', 0, true);
     return move(e, line(from), line(goal), back);
   };
-  if (right < box.width) {
-    if (top) void edge(false);
-    if (bottom) void edge(true);
-  }
+  if (top) void edge(false);
+  if (bottom) void edge(true);
   waves.set(room, edges);
   return move(room, from, goal, back).then(() => edges.forEach((e) => e.remove()));
 }
@@ -116,16 +122,19 @@ function echo(room: HTMLElement, place: Element, box: DOMRect, r: DOMRect): void
   void run(frame, [{ opacity: 1 }, { opacity: 0 }], 150, 'linear').then(() => frame.remove());
 }
 
+/** A day without a place in the view behind: its water comes up from the bottom, and goes back down there. */
+const below = (box: DOMRect) => new DOMRect(box.left, box.bottom + 2 * WAVE, box.width, 0);
+
 export function rise(room: HTMLElement, { day, from, num: small, by: place }: OpenDay): Promise<unknown> {
+  if (calm.value) return run(room, [{ opacity: 0 }, { opacity: 1 }], 140);
   const box = room.getBoundingClientRect();
   const num = room.querySelector(`${PAGE} .hnum`);
   if (num && small) void run(num, [flight(num, small), { transform: 'none' }], UP);
   room.querySelectorAll(small ? `${PAGE} .arrive` : `${PAGE} :is(.hnum, .arrive)`).forEach((x, i) => void run(x, [{ opacity: 0, transform: 'translateY(26px)' }, { opacity: 1, transform: 'none' }], UP, EASE.glide, 110 + i * 48));
   void run(room.querySelector('.dbar'), [{ opacity: 0 }, { opacity: 1 }], 400, 'linear', 160);
-  if (!from?.height) return run(room, [{ transform: 'translateY(60px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 460);
-  if (place?.matches('.band, .panel, .wcard, .wday') && from.right > box.left + 1) echo(room, place, box, from);
+  if (from?.height && place?.matches('.band, .panel, .wcard, .wday') && from.right > box.left + 1) echo(room, place, box, from);
   deeper(room, box, false);
-  return flood(room, day, box, from, place, false);
+  return flood(room, day, box, from?.height ? from : below(box), place, false);
 }
 
 /** Where a day is to be seen in the view behind the page. */
@@ -140,14 +149,19 @@ function home(day: Day): Element | null {
 
 const FADE: Keyframe[] = [{ opacity: 1 }, { opacity: 1, offset: 0.55 }, { opacity: 0 }];
 
-export function sink(room: HTMLElement, day: Day, pulled: number): Promise<unknown> {
+/** `pulled`: the speed it was let go of, if it was pulled down by hand. */
+export function sink(room: HTMLElement, day: Day, pulled: number | null): Promise<unknown> {
   going.add(room);
-  const box = room.getBoundingClientRect();
-  const place = pulled > 0 ? null : home(day);
-  const r = place?.getBoundingClientRect();
-  if (!r || r.bottom < box.top + 24 || r.top > box.bottom - 24) {
+  if (pulled !== null || calm.value) {
     waves.get(room)?.forEach((e) => e.remove());
-    return leave(room, { transform: `translateY(${pulled + 160}px)`, opacity: 0 }, 260, 'ease-in');
+    return drop(room, pulled ?? 0);
+  }
+  const box = room.getBoundingClientRect();
+  let place = home(day);
+  let r = place?.getBoundingClientRect();
+  if (!r || r.bottom < box.top + 24 || r.top > box.bottom - 24) {
+    place = null;
+    r = below(box);
   }
   // The date goes back to where it came from. Everything else is gone before it lands, and what is written there comes through at the end.
   const num = room.querySelector(`${PAGE} .hnum`);

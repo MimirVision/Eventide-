@@ -90,6 +90,18 @@ export function leave(el: Element | null | undefined, to: Keyframe, ms: number, 
   return run(el, [from, to], ms, ease, 0, true);
 }
 
+/** Down and out of sight. Let go of by hand it keeps the speed it had, put away with a button it starts from rest. */
+export function drop(el: HTMLElement, speed = 0): Promise<void> {
+  if (calm.value) return leave(el, { opacity: 0 }, 140);
+  const m = new DOMMatrix(getComputedStyle(el).transform);
+  const far = Math.max(1, innerHeight - el.getBoundingClientRect().top + 24);
+  const v = Math.max(0, speed);
+  const ms = Math.max(140, Math.min(280, far / (v || 0.01)));
+  const k = Math.min(1, (v * ms) / far);
+  m.f += far;
+  return leave(el, { transform: m.toString() }, ms, `cubic-bezier(.4,${(0.4 * k).toFixed(2)},.9,${(0.6 + 0.3 * k).toFixed(2)})`);
+}
+
 /** Changes the whole picture in one fade: sky, water and words turn at the same moment. Where a browser cannot, each colour finds its own way. */
 export function dissolve(change: () => void): void {
   if (calm.value || !document.startViewTransition) return change();

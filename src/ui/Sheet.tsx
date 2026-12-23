@@ -5,7 +5,7 @@ import { gone, pop } from '../state.ts';
 import { Crest } from './Crest.tsx';
 import { Icon } from './Icon.tsx';
 import { useBack } from './keyboard.ts';
-import { calm, EASE, leave, run, wide } from './motion.ts';
+import { calm, drop, EASE, leave, run, wide } from './motion.ts';
 import { onPull } from './pull.ts';
 import { surface } from './tone.ts';
 
@@ -28,12 +28,13 @@ export interface SheetProps {
 export function Sheet({ n, leaving, title, side, children, footer, tall, tone, label, class: cls = '' }: SheetProps) {
   const panel = useRef<HTMLDivElement>(null);
   const veil = useRef<HTMLDivElement>(null);
+  const speed = useRef(0);
   const close = () => pop(n);
 
   useLayoutEffect(() => {
     const el = panel.current!;
     void run(veil.current, [{ opacity: 0 }, { opacity: 1 }], 260, 'linear');
-    if (wide.value) void run(el, [{ transform: 'translateY(36px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 420);
+    if (wide.value || calm.value) void run(el, [{ transform: 'translateY(36px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 420);
     else {
       void run(el, [{ transform: 'translateY(102%)' }, { transform: 'none' }], 640, EASE.float);
       el.querySelectorAll('.crest path').forEach((x) => void run(x, [{ transform: 'scaleY(2.6)' }, { transform: 'scaleY(.7)', offset: 0.6 }, { transform: 'scaleY(1)' }], 1300, 'ease-out'));
@@ -47,12 +48,7 @@ export function Sheet({ n, leaving, title, side, children, footer, tall, tone, l
     const el = panel.current!;
     el.style.pointerEvents = 'none';
     void leave(veil.current, { opacity: 0 }, 240);
-    const out = calm.value
-      ? Promise.resolve()
-      : wide.value
-        ? leave(el, { transform: 'translateY(30px)', opacity: 0 }, 200, 'ease-in')
-        : leave(el, { transform: `translateY(${Math.ceil(el.offsetHeight * 1.04)}px)` }, 280, 'cubic-bezier(.4,0,.9,.6)');
-    void out.then(() => gone(n));
+    void (wide.value ? leave(el, { transform: 'translateY(30px)', opacity: 0 }, 200, 'ease-in') : drop(el, speed.current)).then(() => gone(n));
   }, [leaving]);
 
   useEffect(() => {
@@ -61,7 +57,10 @@ export function Sheet({ n, leaving, title, side, children, footer, tall, tone, l
       panel: () => el,
       scroller: (t) => t.closest<HTMLElement>('.sheet-body') ?? null,
       move: (y) => (el.style.transform = y ? `translateY(${y}px)` : ''),
-      close,
+      close: (v) => {
+        speed.current = v;
+        close();
+      },
     });
   }, []);
 

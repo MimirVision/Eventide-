@@ -14,7 +14,7 @@ import { Crest } from '../ui/Crest.tsx';
 import { Icon, type IconName } from '../ui/Icon.tsx';
 import { draft } from '../ui/hot.ts';
 import { useBack } from '../ui/keyboard.ts';
-import { EASE, leave, run, wide } from '../ui/motion.ts';
+import { calm, EASE, leave, run, wide } from '../ui/motion.ts';
 import { surface } from '../ui/tone.ts';
 import { addDraft, blankDraft, defaultCalendar, gone, holidayCountry, locale, names, now, nowMin, pop, push, say, store, today, writable, zone } from '../state.ts';
 import { alarmText, ruleText } from './actions.ts';
@@ -107,7 +107,8 @@ export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: a
   const last = Math.floor((d.end - 1) / DAY_MS);
 
   useLayoutEffect(() => {
-    void run(panel.current, [{ transform: wide.value ? 'translateY(-30px)' : 'translateY(-104%)', opacity: wide.value ? 0 : 1 }, { transform: 'none', opacity: 1 }], 560, EASE.float);
+    const fades = wide.value || calm.value;
+    void run(panel.current, [{ transform: fades ? 'translateY(-30px)' : 'translateY(-104%)', opacity: fades ? 0 : 1 }, { transform: 'none', opacity: 1 }], 560, EASE.float);
     input.current?.focus({ preventScroll: true });
     input.current?.setSelectionRange(first.length, first.length);
   }, []);
@@ -115,7 +116,8 @@ export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: a
     if (!leaving) return;
     input.current?.blur();
     const el = panel.current!;
-    void leave(el, { transform: `translateY(${-Math.ceil(el.offsetHeight * 1.08)}px)` }, 260, 'cubic-bezier(.4,0,.9,.6)').then(() => gone(id));
+    const up = `translateY(${-Math.ceil(el.offsetHeight * 1.08)}px)`;
+    void (wide.value || calm.value ? leave(el, { transform: 'translateY(-30px)', opacity: 0 }, 200, 'ease-in') : leave(el, { transform: up }, 260, 'cubic-bezier(.4,0,.9,.6)')).then(() => gone(id));
   }, [leaving]);
   useBack(panel, leaving);
   useLayoutEffect(() => {

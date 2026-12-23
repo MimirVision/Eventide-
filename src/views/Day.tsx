@@ -66,7 +66,8 @@ export function DayLayer() {
 function DayRoom({ open, leaving, gone }: { open: OpenDay; leaving: boolean; gone: () => void }) {
   const [root, size] = useSize<HTMLDivElement>();
   const [day, setDay] = useState(open.day);
-  const pulled = useRef(0);
+  /** The speed it was let go of, pulled down by hand. */
+  const pulled = useRef<number | null>(null);
   const t = today.value;
   const n = names.value;
   const close = () => (openedDay.value = null);
@@ -112,11 +113,13 @@ function DayRoom({ open, leaving, gone }: { open: OpenDay; leaving: boolean; gon
       panel: () => el,
       scroller: (x) => x.closest<HTMLElement>('.dscroll') ?? el.querySelector<HTMLElement>('.page:not([inert]) .dscroll'),
       move: (y) => {
-        pulled.current = y;
         el.style.transform = y ? `translateY(${y}px) scale(${1 - Math.min(0.06, y / 5000)})` : '';
         el.style.borderRadius = y ? '30px' : '';
       },
-      close,
+      close: (v) => {
+        pulled.current = v;
+        close();
+      },
     });
   }, []);
 

@@ -7,7 +7,8 @@ interface PullOptions {
   /** The scroller inside it, if the touch began on one. */
   scroller?: (target: Element) => HTMLElement | null;
   move: (y: number) => void;
-  close: () => void;
+  /** Let go of, at so many pixels a millisecond. */
+  close: (speed: number) => void;
 }
 
 export function onPull(el: HTMLElement, o: PullOptions): () => void {
@@ -62,7 +63,7 @@ export function onPull(el: HTMLElement, o: PullOptions): () => void {
   const end = () => {
     if (mode === 'pull') {
       const h = o.panel()?.offsetHeight ?? 600;
-      if (v > 0.55 || (s.value > Math.min(170, h * 0.3) && v > -0.2)) o.close();
+      if (v > 0.55 || (s.value > Math.min(170, h * 0.3) && v > -0.2)) o.close(v);
       else s.to(0, v * 1000);
     }
     mode = 'idle';
