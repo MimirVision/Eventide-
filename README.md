@@ -72,6 +72,7 @@ It prints an `https` address that only your own devices can open. Install the ap
 - **On the phone:** a full copy of your calendars, so the app opens instantly and works offline.
 - **At Apple:** the calendars themselves, as before. Stop using Eventide and nothing is lost.
 - **On your server:** nothing. It passes requests on to iCloud. Your app-specific password sits in an encrypted cookie on your phone, and only your server has the key.
+- **Addresses** are looked up while you type in the *Place* field of an event, at [Photon](https://photon.komoot.io), a free service on top of [OpenStreetMap](https://www.openstreetmap.org/copyright). It receives what you type there, roughly where your calendar's place is (to about 10 km), and your IP address. Nothing else about the event.
 - **Weather** comes from [Open-Meteo](https://open-meteo.com), which receives the coordinates of the place you picked and, like any website, your IP address. No account, no name, no events.
 
 Signing out removes the iCloud calendars from the device. To cut off access completely, delete the app-specific password at Apple.
@@ -79,6 +80,7 @@ Signing out removes the iCloud calendars from the device. To cut off access comp
 ## Good to know
 
 - **Write it as you would say it:** "Dinner with Kim Friday 19:30 at Corner Café". English always works, and so does the language of the phone or of the country it lives in if that is German, Dutch, Norwegian, Danish, Swedish, French, Spanish or Italian. Words in quotes are left alone, and the buttons below the line change what was understood.
+- **Places:** type a name or an address into *Place* and choose from the list. The event then has the full address and the spot on the map, which is what Maps and a car's navigation go by. Next time the name is enough. Under *Settings*, *Place* you say where it should look first.
 - **Hold an event** for its menu, or hold and drag it to another day or hour: in the list, the month and the week, and from the page of a day to the week at its top. With a mouse, drag right away, also between the list and the month or week beside it; the menu is on the right button, and Escape cancels. Held at the side of a week, a month or a day, the page turns.
 - **Two fingers** stretch the hours, and switch the month between waves and titles. **Turn the phone sideways** for the week across the whole screen.
 - **On a keyboard:** N for something new, / to search, T for today, D, W, M and Y for the views, the arrows to move on, and Ctrl or ⌘ with Z to take back the last change. Once Tab has come to a day of the list or of the month, the arrows go from day to day. In the search, Enter opens what is found first and the arrows go through the rest.

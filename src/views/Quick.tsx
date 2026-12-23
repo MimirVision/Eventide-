@@ -8,7 +8,7 @@ import { distant, relativeDay, span } from '../core/locale.ts';
 import { parseQuick, type Parse } from '../core/nlp.ts';
 import { firstOn } from '../core/rrule.ts';
 import { asTodo, plainTitle } from '../core/store.ts';
-import { habitFor, offers, suggest, usualHour, type Habit } from '../core/suggest.ts';
+import { habitFor, offers, suggest, usualHour, whole, type Habit } from '../core/suggest.ts';
 import type { Draft } from '../core/types.ts';
 import { Field } from '../ui/bits.tsx';
 import { Icon, type IconName } from '../ui/Icon.tsx';
@@ -57,7 +57,9 @@ export function toDraft(p: Parse, base: { day?: Day; from?: number; to?: number 
   d.title = todo ? asTodo(p.title, false) : p.title;
   const named = p.calendar && writable.value.find((c) => c.name === p.calendar)?.id;
   d.calId = m.calId ?? named ?? (habit && writable.value.some((c) => c.id === habit.calId) ? habit.calId : (defaultCalendar.value?.id ?? ''));
-  d.place = m.place ?? (p.place || habit?.place || '');
+  // The address of a place that has been used before comes along with its name.
+  if (m.place !== undefined) d.place = m.place;
+  else Object.assign(d, whole(store, p.place || habit?.place || ''));
   d.url = p.url;
   if (allDay) {
     d.allDay = true;
@@ -212,7 +214,7 @@ export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: a
           </select>
         </label>
         {d.rule && <Extra icon="repeat" text={ruleText(d.rule, d.tz)} off={() => drop({ rule: null })} />}
-        {d.place && <Extra icon="map-pin" text={d.place} off={() => back('place')} />}
+        {d.place && <Extra icon="map-pin" text={d.place.split('\n')[0]} off={() => back('place')} />}
         {d.url && <Extra icon="link-simple" text={d.url.replace(/^https?:\/\/(?:www\.)?/i, '')} off={() => back('link')} />}
         {d.alarms.map((a) => <Extra key={a} icon="bell" text={alarmText(a, d.allDay)} off={() => drop({ alert: null })} />)}
       </div>

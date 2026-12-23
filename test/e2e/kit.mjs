@@ -86,7 +86,7 @@ export async function world({ main = 5401, pod = 5402, port = 8790, servers, com
   async function phone(name, { at = url, ...options } = {}) {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, timezoneId: 'Europe/Oslo', locale: 'en-GB', ...options });
     // The weather comes from elsewhere; these tests stay on this machine.
-    await ctx.route(/open-meteo\.com/, (r) => r.abort());
+    await ctx.route(/open-meteo\.com|photon\.komoot\.io/, (r) => r.abort());
     ctx.setDefaultTimeout(6000);
     // The last things that were pressed and where they landed, for when something goes wrong.
     await ctx.addInitScript(() => {

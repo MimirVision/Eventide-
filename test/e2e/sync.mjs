@@ -755,6 +755,72 @@ part('a link in an older alphabet', async ({ ada, a, check }) => {
   check('and every letter is right', (await found(a, 'Første øvelse på Ås')).length === 1);
 }, 'ada');
 
+part('an address for the car', async ({ ada, a, home, ics, has, check }) => {
+  // The real service is out of reach here; the answers are written as its documentation has them.
+  const asked = [];
+  const hit = (properties, coordinates) => ({ type: 'Feature', properties: { country: 'Norge', countrycode: 'NO', ...properties }, geometry: { type: 'Point', coordinates } });
+  const opera = hit({ type: 'house', name: 'Operahuset', street: 'Kirsten Flagstads plass', housenumber: '1', postcode: '0150', city: 'Oslo' }, [10.7531, 59.9075]);
+  const road = hit({ type: 'street', osm_key: 'highway', name: 'Storgata', postcode: '0184', city: 'Oslo' }, [10.7522, 59.9148]);
+  let down = false;
+  await ada.ctx.route(/photon\.komoot\.io/, async (r) => {
+    const q = new URL(r.request().url()).searchParams;
+    asked.push(q);
+    if (down) return r.abort();
+    await r.fulfill({ json: { type: 'FeatureCollection', features: /oper/i.test(q.get('q')) ? [opera] : /storg/i.test(q.get('q')) ? [road] : [] } });
+  });
+  const field = a.getByLabel('Place', { exact: true });
+  const finds = a.locator('.finds button');
+  const fresh = async (text) => {
+    await a.locator('.dock .add').click();
+    await a.getByLabel('Describe it').fill(text);
+    await a.getByRole('button', { name: 'Details', exact: true }).click();
+    await field.waitFor();
+  };
+  const add = async () => {
+    await a.locator('.savebar .primary').click();
+    await a.locator('.editor').waitFor({ state: 'detached' });
+  };
+  await fresh('Ballet in 3 days at 19');
+  await field.click();
+  await field.pressSequentially('operaen', { delay: 30 });
+  await finds.first().waitFor();
+  check('a name finds its address', /Operahuset\s+Kirsten Flagstads plass 1, 0150 Oslo, Norge/.test(await finds.first().innerText()), await finds.first().innerText());
+  check('not every letter is asked for', asked.length < 4, String(asked.length));
+  check('and only roughly from where', /^-?\d+\.\d$/.test(asked[0].get('lat')) && /^-?\d+\.\d$/.test(asked[0].get('lon')), String(asked[0]));
+  const view = await finds.first().boundingBox();
+  check('it can be seen above the buttons', view.y > 0 && view.y + view.height < (await a.locator('.savebar').boundingBox()).y, JSON.stringify(view));
+  if (process.env.SHOTS) await a.screenshot({ path: `${process.env.SHOTS}/address.png` });
+  await finds.first().click();
+  check('chosen, it stands on one line', (await field.inputValue()) === 'Operahuset, Kirsten Flagstads plass 1, 0150 Oslo, Norge' && (await finds.count()) === 0, await field.inputValue());
+  await add();
+  await until(() => has(home, 'Ballet'));
+  const sent = ics(home, 'Ballet').replace(/\r\n /g, '');
+  check('the calendar gets name, address and the spot on the map', sent.includes('LOCATION:Operahuset\\nKirsten Flagstads plass 1\\, 0150 Oslo\\, Norge') && /X-APPLE-STRUCTURED-LOCATION;VALUE=URI;X-APPLE-RADIUS=100;X-ADDRESS="Kirsten Flagstads plass 1, 0150 Oslo, Norge";X-TITLE=Operahuset:geo:59\.907500,10\.753100/.test(sent), sent.match(/LOCATION.*/g)?.join(' // '));
+  await fresh('Dinner in 4 days at 18 at Operahuset');
+  check('a place used before brings its address along', /Kirsten Flagstads plass 1/.test(await field.inputValue()), await field.inputValue());
+  await add();
+  await until(() => has(home, 'Dinner'));
+  check('and its spot on the map', /geo:59\.907500,10\.753100/.test(ics(home, 'Dinner').replace(/\r\n /g, '')));
+  await fresh('Plumber in 5 days at 10');
+  await field.click();
+  await field.pressSequentially('storgata 212', { delay: 20 });
+  await until(async () => /212/.test(await finds.first().innerText().catch(() => '')));
+  await field.press('ArrowDown');
+  await a.keyboard.press('Enter');
+  check('by keyboard, with a number the map does not know', (await field.inputValue()) === 'Storgata 212, 0184 Oslo, Norge', await field.inputValue());
+  await add();
+  await until(() => has(home, 'Plumber'));
+  check('which is not sent to the middle of the street', !/geo:/.test(ics(home, 'Plumber')) && /Storgata 212/.test(ics(home, 'Plumber')));
+  down = true;
+  await fresh('Coffee in 6 days at 10');
+  await field.click();
+  await field.fill('Behind the old mill');
+  check('without an answer it says so', await until(async () => /Could not look up/.test(await a.locator('.editor .source').innerText().catch(() => ''))));
+  await add();
+  await until(() => has(home, 'Coffee'));
+  check('and keeps what was typed', ics(home, 'Coffee').includes('LOCATION:Behind the old mill'));
+}, 'ada');
+
 part('a place for the weather', async ({ ada, a, check }) => {
   const towns = { ber: [['Bern', 46.95, 7.45]], bergen: [['Bergen', 60.39, 5.32], ['Bergen op Zoom', 51.5, 4.29]], nowhereton: [] };
   await ada.ctx.route(/geocoding-api\.open-meteo\.com/, async (r) => {

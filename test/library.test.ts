@@ -5,7 +5,7 @@ import { setHomeZone } from '../src/core/event.ts';
 import { find } from '../src/core/find.ts';
 import { decodeIcs } from '../src/core/ics.ts';
 import { Store } from '../src/core/store.ts';
-import { habitFor, offers, often, suggest, suggestPlaces, usualHour } from '../src/core/suggest.ts';
+import { habitFor, offers, often, suggest, suggestPlaces, usualHour, whole } from '../src/core/suggest.ts';
 import { wallToUtc, zoneFor } from '../src/core/tz.ts';
 import { DEMO_CALENDARS, demoResources } from '../src/data/demo.ts';
 
@@ -98,6 +98,7 @@ describe('suggestions from habit', () => {
     expect(suggest(s, 'climbing', now).some((x) => x.title === 'Climbing')).toBe(false); // nothing left to complete
     expect(habitFor(s, 'climbing')?.place).toBe('Rockworks');
     expect(suggestPlaces(s, 'rock')).toEqual(['Rockworks']);
+    expect(whole(s, 'nowhere')).toEqual({ place: 'nowhere', geo: null });
   });
   it('offers, before anything is typed, only what does not come round by itself', () => {
     const s = fresh();

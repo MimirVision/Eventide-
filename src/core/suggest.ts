@@ -19,19 +19,31 @@ export interface Habit {
   runs: number;
 }
 
-let cache: { store: Store; version: number; list: Habit[]; places: string[] } | null = null;
+export interface Spot {
+  place: string;
+  geo: [number, number] | null;
+}
 
-function learn(store: Store): { list: Habit[]; places: string[] } {
+let cache: { store: Store; version: number; list: Habit[]; places: string[]; spots: Map<string, Spot & { good: number; last: number }> } | null = null;
+
+function learn(store: Store): NonNullable<typeof cache> {
   const v = store.version.value;
   if (cache?.store === store && cache.version === v) return cache;
   const by = new Map<string, Habit & { starts: Map<number, number>; at: Map<string, number> }>();
   const places = new Map<string, number>();
+  const spots: NonNullable<typeof cache>['spots'] = new Map();
   for (const { ev, p } of store.events()) {
     const cal = store.calendar(ev.calId);
     if (!cal || cal.readOnly || cal.source === 'birthdays') continue;
     const place = ev.place.split('\n')[0].trim();
     const w = weight(ev);
     if (place && !/^https?:/.test(place)) places.set(place, (places.get(place) ?? 0) + w);
+    if (place) {
+      // The one that says most about where it is, and of those the latest: people move.
+      const good = (ev.place.trim() !== place ? 1 : 0) + (ev.geo ? 1 : 0);
+      const had = spots.get(place.toLowerCase());
+      if (!had || good > had.good || (good === had.good && ev.startUtc > had.last)) spots.set(place.toLowerCase(), { place: ev.place.trim(), geo: ev.geo, good, last: ev.startUtc });
+    }
     const title = plainTitle(ev.title);
     const key = title.toLowerCase();
     let h = by.get(key);
@@ -55,7 +67,7 @@ function learn(store: Store): { list: Habit[]; places: string[] } {
     const s = top(h.starts) ?? -1;
     return { title: h.title, calId: h.calId, place: top(h.at) ?? '', start: s < 0 ? null : s, length: h.length, todo: h.todo, count: h.count, last: h.last, hand: h.hand, runs: h.runs };
   });
-  cache = { store, version: v, list, places: [...places].sort((a, b) => b[1] - a[1]).map(([p]) => p) };
+  cache = { store, version: v, list, places: [...places].sort((a, b) => b[1] - a[1]).map(([p]) => p), spots };
   return cache;
 }
 
@@ -119,6 +131,12 @@ export function habitFor(store: Store, title: string): Habit | undefined {
 export function suggestPlaces(store: Store, q: string, n = 5): string[] {
   const want = fold(q.trim());
   return learn(store).places.filter((p) => fold(p) !== want && (!want || fold(p).includes(want))).slice(0, n);
+}
+
+/** A place that has been used before, with its address and its spot on the map if they are known. */
+export function whole(store: Store, name: string): Spot {
+  const s = learn(store).spots.get(name.trim().toLowerCase());
+  return s ? { place: s.place, geo: s.geo } : { place: name, geo: null };
 }
 
 const HOURS: [number, RegExp][] = [

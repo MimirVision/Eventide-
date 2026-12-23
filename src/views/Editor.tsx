@@ -5,13 +5,13 @@ import { asLink, draftOf, endAt, lastDay as endOf, meant, moveRule, newRhythm, u
 import { span } from '../core/locale.ts';
 import { firstOn, formatRule, parseRule, WD, type RRule } from '../core/rrule.ts';
 import { asTodo, plainTitle, todoState } from '../core/store.ts';
-import { suggestPlaces } from '../core/suggest.ts';
 import { zoneFor } from '../core/tz.ts';
 import type { Draft, Occ } from '../core/types.ts';
 import { Chip, Field, Toggle } from '../ui/bits.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { entered } from '../ui/keyboard.ts';
 import { clamp } from '../ui/motion.ts';
+import { PlaceField } from './PlaceField.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
 import { addDraft, blankDraft, layers, names, pop, push, saveDraft, say, store, weekStart, writable, zone } from '../state.ts';
 import { alarmText, ruleText } from './actions.ts';
@@ -28,7 +28,6 @@ export function Editor({ n: id, leaving, draft, todo: ticked, occ }: { n: number
   const [d, setD] = useState<Draft>(() => unticked(draft));
   const [todo, setTodo] = useState(ticked ?? !!todoState(draft.title));
   const base = useMemo(() => occ && draftOf(occ), [occ]);
-  const [placing, setPlacing] = useState(false);
   const title = useRef<HTMLTextAreaElement>(null);
   const up = (p: Partial<Draft>) => setD((x) => ({ ...x, ...p }));
   const on = day(d.start);
@@ -99,7 +98,6 @@ export function Editor({ n: id, leaving, draft, todo: ticked, occ }: { n: number
     const written = base ? JSON.stringify([d, todo]) !== JSON.stringify([unticked(base), !!todoState(base.title)]) : (d.title + d.place + d.notes + d.url).trim();
     if (written) say('Not saved', { label: 'Keep editing', run: () => push({ kind: 'edit', draft: d, todo, occ }) });
   }, [leaving]);
-  const places = placing ? suggestPlaces(store, d.place) : [];
   // The title is as tall as its text, from the start and after the phone is turned.
   useLayoutEffect(() => {
     const el = title.current!;
@@ -208,15 +206,7 @@ export function Editor({ n: id, leaving, draft, todo: ticked, occ }: { n: number
       </div>
 
       <div class="group">
-        <label class="line text">
-          <Icon name="map-pin" size={19} />
-          <input value={d.place} placeholder="Place" aria-label="Place" autocomplete="off" onFocus={() => setPlacing(true)} onBlur={() => setTimeout(() => setPlacing(false), 200)} onInput={(e) => up({ place: e.currentTarget.value, geo: null })} />
-        </label>
-        {places.length > 0 && (
-          <div class="quicklen">
-            {places.map((p) => <Chip key={p} onClick={() => { up({ place: p, geo: null }); setPlacing(false); }}>{p}</Chip>)}
-          </div>
-        )}
+        <PlaceField place={d.place} set={up} />
         {!d.allDay && (
           <label class="line">
             <span>Time to get there</span>

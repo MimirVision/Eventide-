@@ -296,14 +296,17 @@ function applyDraft(c: Comp, d: Draft, now: number, vtz: Zones = new Map()): voi
   timeProps(c, d, vtz);
   const placeWas = text(c, 'LOCATION').trim();
   setProp(c, 'LOCATION', d.place.trim() ? escapeText(d.place.trim()) : null);
-  if (d.place.trim() !== placeWas || !d.place.trim()) {
+  if (d.place.trim() !== placeWas || !d.place.trim() || (d.geo && d.geo.join() !== readGeo(c)?.join())) {
+    // The first line is its name, the rest its address. Apple shows the map only if this says the same as LOCATION.
+    const [name, ...address] = d.place.trim().split('\n').map((x) => x.replace(/["\r]+/g, ' ').trim()).filter(Boolean);
     setProp(c, 'X-APPLE-STRUCTURED-LOCATION', null);
     setProp(c, 'GEO', null);
     if (d.geo && d.place.trim())
       setProp(c, 'X-APPLE-STRUCTURED-LOCATION', `geo:${d.geo[0].toFixed(6)},${d.geo[1].toFixed(6)}`, {
         VALUE: ['URI'],
         'X-APPLE-RADIUS': ['100'],
-        'X-TITLE': [d.place.trim().replace(/["\r\n]+/g, ' ')],
+        ...(address.length && { 'X-ADDRESS': [address.join(', ')] }),
+        'X-TITLE': [name],
       });
   }
   if (d.notes !== text(c, 'DESCRIPTION')) setProp(c, 'DESCRIPTION', d.notes.trim() ? escapeText(d.notes) : null);

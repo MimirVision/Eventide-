@@ -117,6 +117,12 @@ input[type=date]::-webkit-calendar-picker-indicator, input[type=time]::-webkit-c
 .line.text input, .line.text textarea, .bigtitle, .bigname { flex: 1; min-width: 0; width: 100%; background: none; border: 0; outline: none; font-size: 16.500px; padding: 0; }
 .line.text input { height: 50px; }
 .line.text textarea { padding: 14px 0; resize: none; line-height: 1.35; field-sizing: content; max-height: 260px; }
+.finds { list-style: none; padding: 0 0 4px 32px; }
+.finds li + li { border-top: 1px solid color-mix(in srgb, currentColor 11%, transparent); }
+.finds button { display: block; width: 100%; min-height: 52px; padding: 7px 0; text-align: left; overflow-wrap: anywhere; }
+.finds b { display: block; font-size: 16.500px; line-height: 21px; font-weight: 560; }
+.finds em { display: block; font-size: 14px; line-height: 19px; opacity: .9; }
+.source { padding: 4px 0 12px 32px; }
 .line.text.notes { align-items: flex-start; white-space: normal; }
 .line.text.notes > svg { margin-top: 15px; }
 .sheet ::placeholder { color: currentColor; opacity: .76; }
@@ -313,7 +319,7 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bord
 }
 
 @media (hover: hover) {
-  .rows button:hover span, .addcal button:hover, .line:is(button):hover span:first-child { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1.500px; }
+  .rows button:hover span, .finds button:hover b, .addcal button:hover, .line:is(button):hover span:first-child { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1.500px; }
   .choice:hover, .acts button:hover { background: color-mix(in srgb, currentColor 11%, transparent); }
 }
 
