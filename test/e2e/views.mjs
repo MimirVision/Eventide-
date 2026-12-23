@@ -722,6 +722,34 @@ part('dates and times', async ({ page, check }) => {
   check('and taken away for all day', (await chip.innerText()).trim() === 'All day', await chip.innerText());
 });
 
+part('another rhythm', async ({ page, check }) => {
+  // Only the days around the ones on show are there.
+  const days = async () => (await page.locator('.timeline [data-occ]', { hasText: 'Design review' }).evaluateAll((l) => l.map((x) => x.closest('[data-day]').dataset.day - 20809))).filter((d) => d >= 0 && d < 15).join(' ');
+  const edit = async () => {
+    await page.locator('.timeline [data-day="20816"] [data-occ]', { hasText: 'Design review' }).click();
+    await page.locator('.layer.event').getByRole('button', { name: 'Edit' }).click();
+    await page.locator('.editor .bigtitle').waitFor();
+  };
+  const save = async () => {
+    await page.locator('.editor').getByRole('button', { name: 'Save' }).click();
+    await page.locator('.layer.scope .choice').first().waitFor();
+    return (await page.locator('.layer.scope .choice').allInnerTexts()).join();
+  };
+  await edit();
+  await page.getByLabel('Place', { exact: true }).fill('Room 2');
+  check('another place can be for one of them', /^Only this one,/.test(await save()));
+  await page.keyboard.press('Escape');
+  await until(async () => !(await page.locator('.layer.scope').count()));
+  await page.getByLabel('Repeat', { exact: true }).selectOption('fortnight');
+  const asked = await save();
+  check('how often it comes cannot', asked === 'This one and all after it,All of them, past ones too', asked);
+  await page.locator('.layer.scope').getByRole('button', { name: 'All of them, past ones too' }).click();
+  await until(async () => !(await page.locator('.layer').count()));
+  check('every other week, counted from the one it was said of', await until(async () => (await days()) === '7'), await days());
+  await page.locator('.toast').getByRole('button', { name: 'Undo' }).click();
+  check('and back', await until(async () => /7 14/.test(await days())), await days());
+});
+
 part('keys', async ({ page, check }) => {
   const at = async () => (await dock(page)).trim();
   await page.keyboard.press('m');
