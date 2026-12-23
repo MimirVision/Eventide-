@@ -1,7 +1,7 @@
 /** Every field, for when one line is not enough. */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { DAY_MS, daysInMonth, dow, fromDay, type Day } from '../core/cal.ts';
-import { asLink, draftOf, endAt, lastDay as endOf, moveRule, untilOn } from '../core/event.ts';
+import { asLink, draftOf, endAt, lastDay as endOf, meant, moveRule, newRhythm, untilOn } from '../core/event.ts';
 import { span } from '../core/locale.ts';
 import { firstOn, formatRule, parseRule, WD, type RRule } from '../core/rrule.ts';
 import { asTodo, plainTitle, todoState } from '../core/store.ts';
@@ -38,12 +38,30 @@ export function Editor({ n: id, leaving, draft, todo: ticked, occ }: { n: number
   /** As it was with a time, in case "all day" is switched on by mistake. */
   const timed = useRef<Draft | null>(null);
 
-  const start = (ms: number) => {
-    // "The second Tuesday" was said of the day it had then. A series that has it already is moved when it is saved.
-    const { rule } = d;
-    const nth = rule && rule !== base?.rule && rule.freq === 'MONTHLY' && rule.byday.length === 1 && rule.byday[0].n;
-    up({ start: ms, end: ms + len, rule: nth ? moveRule(rule, on, day(ms)) : rule });
+  /** The day its rhythm was said of, unless that is the one the series has had all along. */
+  const [said, setSaid] = useState<Day | null>(() => (occ && !newRhythm(occ, draft) ? null : on));
+  /** The rule as it is on the day chosen above. A series moves as a whole, and so does "the second Tuesday". Somebody who has just said Monday and Friday means those. */
+  const rule = useMemo((): RRule | null => {
+    const r = d.rule;
+    if (!r) return null;
+    const due = occ && meant(occ);
+    const from = said ?? day(due!);
+    const moved = said === null ? on !== day(base!.start) : r.freq === 'MONTHLY' && r.byday.length === 1 && r.byday[0].n;
+    const along = moved ? moveRule(r, from, on) : r;
+    if (!r.until) return along;
+    // Its last day moves along with it, unless that was chosen here.
+    const own = said === null && r.until === base!.rule?.until;
+    const z = zoneFor(d.tz) ?? zone.value;
+    const last = endOf(r.until, z, own ? due! - from * DAY_MS : 0)! + (own && moved ? on - from : 0);
+    return { ...along, until: untilOn(Math.max(on, last), d.allDay, z) };
+  }, [d.rule, d.allDay, d.tz, on, said]);
+  const repeat = (r: RRule | null) => {
+    // Its own rhythm, perhaps by a detour, and at most another end: the series is what it was.
+    const own = base?.rule && r && !newRhythm(occ!, { ...d, rule: r });
+    setSaid(own ? null : on);
+    up({ rule: own ? { ...base.rule!, until: r.until === rule?.until ? d.rule!.until : r.until, count: r.count } : r });
   };
+  const start = (ms: number) => up({ start: ms, end: ms + len });
   /** The end as it was when one of its fields was entered: on the way to 22:30, keys and wheels pass through 02:30, which is not meant. */
   const kept = useRef(d.end);
   const enter = () => (kept.current = d.end);
@@ -60,9 +78,11 @@ export function Editor({ n: id, leaving, draft, todo: ticked, occ }: { n: number
     }
   };
   const save = async () => {
-    // "Mondays" starts on a Monday. One event of a series may be moved anywhere, as long as the rule is left alone.
-    const wait = d.rule && (!base?.rule || formatRule(d.rule) !== formatRule(base.rule)) ? (firstOn(d.rule, on) - on) * DAY_MS : 0;
-    const out = { ...d, start: d.start + wait, end: d.end + wait, url: d.url === base?.url ? d.url : asLink(d.url), title: todo ? asTodo(d.title.trim() || 'To-do', !!occ && todoState(occ.ev.title) === 'done') : d.title.trim() || 'New event' };
+    // "Mondays" starts on a Monday. A series that is one already finds its own first day.
+    const wait = rule && !occ?.repeats ? (firstOn(rule, on) - on) * DAY_MS : 0;
+    // Its own rhythm is handed on as it was, and moved there, together with all that belongs to the series.
+    const own = said === null && d.rule && { ...d.rule, until: d.rule.until === base!.rule?.until ? d.rule.until : rule!.until };
+    const out = { ...d, rule: own || rule, start: d.start + wait, end: d.end + wait, url: d.url === base?.url ? d.url : asLink(d.url), title: todo ? asTodo(d.title.trim() || 'To-do', !!occ && todoState(occ.ev.title) === 'done') : d.title.trim() || 'New event' };
     if (occ) {
       if (!(await saveDraft(occ, out))) return;
       const under = layers.value.find((l) => l.kind === 'event' && !l.leaving);
@@ -162,7 +182,7 @@ export function Editor({ n: id, leaving, draft, todo: ticked, occ }: { n: number
       </div>
 
       <div class="group">
-        <RepeatField d={d} up={up} />
+        <RepeatField d={{ ...d, rule }} set={repeat} />
         <div class="line">
           <span>Alert</span>
           <span class="chosen">
@@ -269,7 +289,7 @@ function presets(on: Day): Partial<Record<Preset, string>> {
 }
 const bare = (r: RRule) => formatRule({ ...r, until: undefined, count: undefined, wkst: 0 });
 
-function RepeatField({ d, up }: { d: Draft; up: (p: Partial<Draft>) => void }) {
+function RepeatField({ d, set }: { d: Draft; set: (r: RRule | null) => void }) {
   const on = day(d.start);
   const n = names.value;
   const list = useMemo(() => presets(on), [on]);
@@ -287,11 +307,16 @@ function RepeatField({ d, up }: { d: Draft; up: (p: Partial<Draft>) => void }) {
     never: 'Never', daily: 'Every day', weekdays: 'Every weekday', weekly: `Every ${n.weekday(on)}`, fortnight: `Every other ${n.weekday(on)}`,
     monthly: 'Every month', nth: `The ${nth} ${n.weekday(on)} of the month`, last: `The last ${n.weekday(on)} of the month`, yearly: 'Every year', custom: 'Something else',
   };
+  /** The fields of "something else" stay open while somebody is in them, also when the rhythm has a name of its own by now. */
+  const own = (rule: RRule) => {
+    setCustom(true);
+    set(rule);
+  };
   const pick = (v: Preset) => {
     setCustom(v === 'custom');
-    if (v === 'never') up({ rule: null });
-    else if (v === 'custom') up({ rule: d.rule ?? parseRule('FREQ=WEEKLY')! });
-    else up({ rule: { ...parseRule(list[v]!)!, until: d.rule?.until, count: d.rule?.count } });
+    if (v === 'never') set(null);
+    else if (v === 'custom') set(d.rule ?? parseRule('FREQ=WEEKLY')!);
+    else set({ ...parseRule(list[v]!)!, until: d.rule?.until, count: d.rule?.count });
   };
   const r = d.rule;
   const z = zoneFor(d.tz) ?? zone.value;
@@ -311,10 +336,10 @@ function RepeatField({ d, up }: { d: Draft; up: (p: Partial<Draft>) => void }) {
           <div class="line">
             <span>Every</span>
             <span class="pair">
-              <select value={r.interval} aria-label="Interval" onChange={(e) => up({ rule: { ...r, interval: Number(e.currentTarget.value) } })}>
+              <select value={r.interval} aria-label="Interval" onChange={(e) => own({ ...r, interval: Number(e.currentTarget.value) })}>
                 {[...new Set([...Array.from({ length: 12 }, (_, i) => i + 1), r.interval])].map((i) => <option key={i} value={i}>{i}</option>)}
               </select>
-              <select value={r.freq} aria-label="Unit" onChange={(e) => up({ rule: { ...r, freq: e.currentTarget.value as RRule['freq'], byday: [], bymonthday: [], bymonth: [], bysetpos: [] } })}>
+              <select value={r.freq} aria-label="Unit" onChange={(e) => own({ ...r, freq: e.currentTarget.value as RRule['freq'], byday: [], bymonthday: [], bymonth: [], bysetpos: [] })}>
                 {(['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'] as const).map((f, i) => <option key={f} value={f}>{['day', 'week', 'month', 'year'][i]}{r.interval > 1 ? 's' : ''}</option>)}
               </select>
             </span>
@@ -327,7 +352,7 @@ function RepeatField({ d, up }: { d: Draft; up: (p: Partial<Draft>) => void }) {
                   <button key={w} class={sel ? 'on' : ''} aria-pressed={sel} aria-label={n.wd(w, 'long')} onClick={() => {
                     const cur = r.byday.length ? r.byday.map((b) => b.wd) : [dow(on)];
                     const next = sel ? cur.filter((x) => x !== w) : [...cur, w];
-                    if (next.length) up({ rule: { ...r, byday: next.sort((a, b) => a - b).map((x) => ({ n: 0, wd: x })) } });
+                    if (next.length) own({ ...r, byday: next.sort((a, b) => a - b).map((x) => ({ n: 0, wd: x })) });
                   }}>{n.wd(w, 'narrow')}</button>
                 );
               })}
@@ -342,14 +367,14 @@ function RepeatField({ d, up }: { d: Draft; up: (p: Partial<Draft>) => void }) {
           <span class="pair">
             <select value={end} aria-label="Repeat until" onChange={(e) => {
               const v = e.currentTarget.value;
-              up({ rule: { ...r, until: v === 'date' ? until(untilDay()) : undefined, count: v === 'count' ? 10 : undefined } });
+              set({ ...r, until: v === 'date' ? until(untilDay()) : undefined, count: v === 'count' ? 10 : undefined });
             }}>
               <option value="never">Forever</option>
               <option value="date">A date</option>
               <option value="count">A number of times</option>
             </select>
-            {end === 'date' && <Field type="date" value={untilDay()} min={on} label="Last date" set={(v) => up({ rule: { ...r, until: until(v) } })} />}
-            {end === 'count' && <Field type="number" value={r.count!} label="Number of times" set={(v) => up({ rule: { ...r, count: v } })} />}
+            {end === 'date' && <Field type="date" value={untilDay()} min={on} label="Last date" set={(v) => set({ ...r, until: until(v) })} />}
+            {end === 'count' && <Field type="number" value={r.count!} label="Number of times" set={(v) => set({ ...r, count: v })} />}
           </span>
         </div>
       )}

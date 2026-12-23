@@ -182,7 +182,7 @@ export function Connect({ n, leaving }: { n: number; leaving?: boolean }) {
   );
 }
 
-export function ScopeSheet({ n, leaving, verb, pick }: { n: number; leaving?: boolean; verb: string; pick: (s: Scope | null) => void }) {
+export function ScopeSheet({ n, leaving, verb, rhythm, pick }: { n: number; leaving?: boolean; verb: string; rhythm?: boolean; pick: (s: Scope | null) => void }) {
   const done = (s: Scope) => {
     pick(s);
     pop(n);
@@ -193,8 +193,8 @@ export function ScopeSheet({ n, leaving, verb, pick }: { n: number; leaving?: bo
   }, [leaving]);
   return (
     <Sheet n={n} leaving={leaving} title={`${verb} which ones?`} class="scope">
-      <p>This event repeats.</p>
-      <button class="choice" onClick={() => done('this')}>Only this one</button>
+      <p>{rhythm ? 'You changed how it repeats.' : 'This event repeats.'}</p>
+      {!rhythm && <button class="choice" onClick={() => done('this')}>Only this one</button>}
       <button class="choice" onClick={() => done('future')}>This one and all after it</button>
       <button class="choice" onClick={() => done('all')}>All of them, past ones too</button>
     </Sheet>

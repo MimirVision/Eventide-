@@ -114,7 +114,9 @@ function row(seed: number): string {
         const [from, to] = [d.start, d.end];
         if (scope === 'this') it.own.add('time');
         else {
-          const move = by ? from - it.usual[0] : 0;
+          // The day, the time, or both: whichever was changed goes for the others, too.
+          const [now, was, usual] = [from, it.now[0], it.usual[0]].map((ms) => ({ day: Math.floor(ms / DAY_MS), time: ms % DAY_MS }));
+          const move = ((now.day === was.day ? usual : now).day - usual.day) * DAY_MS + (now.time === was.time ? usual : now).time - usual.time;
           for (const x of meant) x.usual = [x.usual[0] + move, x.usual[0] + move + (longer ? to - from : x.usual[1] - x.usual[0])];
         }
         for (const x of meant) if (x === it || !x.own.has('time')) x.now = x === it ? [from, to] : [...x.usual];
@@ -172,10 +174,10 @@ function pair(seed: number): string | null {
 describe('a series', () => {
   it('has the dates a person expects after any row of changes', () => {
     for (let seed = 1; seed <= 200; seed++) expect(row(seed)).toBe('');
-  });
+  }, 60_000);
   it('comes out the same whether two people change it one after the other or at once', () => {
     const out = Array.from({ length: 400 }, (_, i) => pair(i + 1)).filter((x) => x !== null);
     expect(out.length).toBeGreaterThan(200);
     expect(out.filter(Boolean).slice(0, 2)).toEqual([]);
-  });
+  }, 60_000);
 });

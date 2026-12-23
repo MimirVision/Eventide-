@@ -139,7 +139,7 @@ export function EventSheet({ n: id, leaving, occ: given }: { n: number; leaving?
         {ev.travel > 0 && <Fact icon="car">Leave at {n.time(o.startMin - ev.travel)}, {span(ev.travel)} on the way</Fact>}
         {wx && <Fact icon={<WxIcon sky={wx.sky} size={21} night={o.startMin < 360 || o.startMin > 1260} />}>{SKY_NAME[wx.sky]}, {showTemp(wx.temp, fahrenheit.value)}{wx.rain > 0 ? `, ${wx.rain}\u00a0mm that hour` : ''}</Fact>}
         {local && <Fact icon="clock">{local}</Fact>}
-        {rule && <Fact icon="repeat">{ruleText(rule, p!.master!.start.tz)}</Fact>}
+        {rule && <Fact icon="repeat">{ruleText(rule, p!.master!.start.tz, p!.master!.start.ms)}</Fact>}
         {ev.alarms.length > 0 && <Fact icon="bell">{ev.alarms.filter((a) => a.at === undefined).map((a) => (a.related ? `${alarmText(a.min).replace('At the start', 'At the end')}${a.min ? ' the end' : ''}` : alarmText(a.min, o.allDay))).join(', ') || 'At a set time'}</Fact>}
         {ev.people.length > 0 && (
           <Fact icon="users">

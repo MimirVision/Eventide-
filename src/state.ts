@@ -1,7 +1,7 @@
 /** App-wide state. Views read signals; every action lives here so all views behave alike. */
 import { batch, computed, effect, signal } from '@preact/signals';
 import { DAY_MS, dow, toDay, type Day } from './core/cal.ts';
-import { createIcs, draftOf, rebase, removeOcc, saveEdit, setHomeZone, withUid, type Change } from './core/event.ts';
+import { createIcs, draftOf, newRhythm, rebase, removeOcc, saveEdit, setHomeZone, withUid, type Change } from './core/event.ts';
 import { detectLocale, homeAfter, Names, type Home } from './core/locale.ts';
 import { merge3 } from './core/merge.ts';
 import type { Friend } from './core/people.ts';
@@ -309,7 +309,7 @@ export type Layer =
   | { kind: 'place' }
   | { kind: 'arrange' }
   | { kind: 'free'; from: Day }
-  | { kind: 'scope'; verb: string; pick: (s: Scope | null) => void };
+  | { kind: 'scope'; verb: string; rhythm?: boolean; pick: (s: Scope | null) => void };
 export type Placed = Layer & { n: number; leaving?: boolean };
 
 export const layers = signal<Placed[]>([]);
@@ -457,18 +457,19 @@ export function addDraft(d: Draft, text?: string): void {
   commit([{ calId: d.calId, href: `${outbox.collection(d.calId)}${uid}.ics`, ics }], (text ?? `Added ${plainTitle(d.title)}, ${when}`) + unseen(d.calId), { day });
 }
 
-const askScope = (verb: string): Promise<Scope | null> =>
+const askScope = (verb: string, rhythm = false): Promise<Scope | null> =>
   // The question is open already: a second tap is not a second question.
-  layers.value.some((l) => l.kind === 'scope' && !l.leaving) ? Promise.resolve(null) : new Promise((pick) => push({ kind: 'scope', verb, pick }));
+  layers.value.some((l) => l.kind === 'scope' && !l.leaving) ? Promise.resolve(null) : new Promise((pick) => push({ kind: 'scope', verb, rhythm, pick }));
 
 /** "Lunch with Kim moved to Friday 25 Dec" */
 const movedTo = (title: string, day: Day) => `${plainTitle(title)} moved to ${names.value.day(day, { weekday: 'long', day: 'numeric', month: 'short' })}`;
 
-/** One of a series that is still one: which of them is meant? Null when nobody says. */
-const scopeOf = async (o: Occ, verb: string): Promise<Scope | null> => (store.current(o)?.repeats ? askScope(verb) : 'all');
+/** One of a series that is still one: which of them is meant? Null when nobody says. How often it repeats cannot be said of one alone. */
+const scopeOf = async (o: Occ, verb: string, rhythm = false): Promise<Scope | null> => (store.current(o)?.repeats ? askScope(verb, rhythm) : 'all');
 
 export async function saveDraft(o: Occ, d: Draft): Promise<boolean> {
-  const scope = await scopeOf(o, 'Change');
+  const { rule } = draftOf(o);
+  const scope = await scopeOf(o, 'Change', newRhythm(o, d) || rule?.until !== d.rule?.until || rule?.count !== d.rule?.count);
   if (!scope) return false;
   // Somebody else may have changed it since it was opened here, or deleted it.
   const cur = store.current(o);

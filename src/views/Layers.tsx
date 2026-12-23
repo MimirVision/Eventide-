@@ -40,6 +40,6 @@ function One({ l }: { l: Placed }) {
     case 'place': return <PlaceSheet {...p} />;
     case 'arrange': return <Arrange {...p} />;
     case 'free': return <FreeTimes {...p} from={l.from} />;
-    case 'scope': return <ScopeSheet {...p} verb={l.verb} pick={l.pick} />;
+    case 'scope': return <ScopeSheet {...p} verb={l.verb} rhythm={l.rhythm} pick={l.pick} />;
   }
 }

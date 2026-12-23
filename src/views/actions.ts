@@ -1,4 +1,5 @@
 /** Menus and sharing for events, used from every view. */
+import { DAY_MS } from '../core/cal.ts';
 import { yearOf } from '../core/find.ts';
 import { span } from '../core/locale.ts';
 import { describeRule } from '../core/nlp.ts';
@@ -26,10 +27,10 @@ export function alarmText(min: number, allDay = false): string {
   return d < 1 ? `That day, ${at}` : d === 1 ? `The day before, ${at}` : d % 7 ? `${d} days before, ${at}` : `${d === 7 ? 'A week' : `${d / 7} weeks`} before, ${at}`;
 }
 
-/** "Every Tuesday, until 17 June". */
-export function ruleText(r: RRule, tz?: string): string {
+/** "Every Tuesday, until 17 June", of an event that starts at this time on the clock. */
+export function ruleText(r: RRule, tz?: string, start = 0): string {
   const n = names.value;
-  const last = r.until ? lastDay(r.until, zoneFor(tz) ?? zone.value) : null;
+  const last = r.until ? lastDay(r.until, zoneFor(tz) ?? zone.value, start - Math.floor(start / DAY_MS) * DAY_MS) : null;
   return describeRule(r, (i, w) => n.wd(i, w), last === null ? '' : n.dayMonth(last, 'long', yearOf(last) !== yearOf(today.value)));
 }
 

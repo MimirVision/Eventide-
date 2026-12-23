@@ -11,6 +11,32 @@ export interface Opened {
   skipped: number;
 }
 
+const STAMPS = new Set(['DTSTAMP', 'CREATED', 'LAST-MODIFIED', 'SEQUENCE']);
+const says = (cs: Comp[]) => cs.map((c) => serialize({ ...c, props: c.props.filter((p) => !STAMPS.has(p.name)) })).join('');
+const version = (c: Comp) => Number(prop(c, 'SEQUENCE')?.value) || 0;
+
+/** Some files give the same UID to several events. Each gets one of its own then, unless it is an older version or a copy of another. */
+function tellApart(uid: string, comps: Comp[], taken: (uid: string) => boolean): Map<string, Comp[]> {
+  const sets: Comp[][] = [];
+  const early: Comp[] = [];
+  for (const c of comps)
+    if (!prop(c, 'RECURRENCE-ID')) sets.push([c]);
+    else (sets.at(-1) ?? early).push(c);
+  if (sets.length < 2) return new Map([[uid, comps]]);
+  sets[0].push(...early);
+  const newest = Math.max(...sets.map(([c]) => version(c)));
+  const [first, ...others] = new Map(sets.filter(([c]) => version(c) === newest).map((s) => [says(s), s])).values();
+  const out = new Map([[uid, first]]);
+  for (const set of others) {
+    // Said by its date, so that it is the same one when the file is read again.
+    let own = `${uid}-${prop(set[0], 'DTSTART')?.value}`;
+    while (out.has(own) || taken(own)) own += '+';
+    for (const c of set) setProp(c, 'UID', own);
+    out.set(own, set);
+  }
+  return out;
+}
+
 /** One file per UID, the way calendar servers keep them, each with only the zones it needs. */
 export function splitIcs(source: string, calId: string, fallback = 'Imported'): Opened {
   const roots = parseICS(source).filter((c) => c.name === 'VCALENDAR');
@@ -33,7 +59,7 @@ export function splitIcs(source: string, calId: string, fallback = 'Imported'): 
   }
   const resources: Resource[] = [];
   let skipped = 0;
-  for (const [uid, comps] of groups) {
+  for (const [uid, comps] of [...groups].flatMap(([uid, cs]) => [...tellApart(uid, cs, (x) => groups.has(x))])) {
     const need = new Set(comps.flatMap((c) => c.props.flatMap((p) => p.params.TZID ?? [])));
     const root: Comp = {
       name: 'VCALENDAR',

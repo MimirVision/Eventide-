@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import ICAL from 'ical.js';
 import { DAY_MS, toDay, type Day } from '../src/core/cal.ts';
-import { again, asLink, createIcs, draftOf, endAt, lastDay, moveRule, occurrences, parseResource, rebase, removeOcc, saveEdit, setHomeZone, untilOn, type Change, type Parsed } from '../src/core/event.ts';
+import { again, asLink, createIcs, draftOf, endAt, lastDay, moveRule, newRhythm, occurrences, parseResource, rebase, removeOcc, saveEdit, setHomeZone, untilOn, type Change, type Parsed } from '../src/core/event.ts';
 import { firstOn, formatRule, parseRule } from '../src/core/rrule.ts';
 import { zoneFor } from '../src/core/tz.ts';
 import type { Draft, Occ } from '../src/core/types.ts';
@@ -359,6 +359,63 @@ describe('editing a weekly series', () => {
     expect(moved('FREQ=MONTHLY;BYMONTHDAY=1', toDay(2027, 1, 1), toDay(2027, 2, 28), 2, 'future')).toBe('01-01 02-01 02-28 03-31 04-30 05-31 06-30 07-31');
     // The second Wednesday can come before the second Tuesday.
     expect(moved('FREQ=MONTHLY;BYDAY=2TU', toDay(2027, 9, 14), toDay(2027, 10, 13), 1)).toBe('09-08 10-13 11-10 12-08 01-12 02-09 03-08 04-12');
+  });
+  it('keeps the date on which another rhythm was chosen', () => {
+    const p = make({ start: wall(2026, 12, 1, 18), end: wall(2026, 12, 1, 19), rule: parseRule('FREQ=WEEKLY') });
+    const o = list(p, toDay(2026, 12, 22), toDay(2026, 12, 22))[0];
+    const days = (rule: string, scope: 'all' | 'future', d: Partial<Draft> = {}) => {
+      const cs = saveEdit(p, o, { ...draftOf(o), ...d, rule: parseRule(rule) }, scope, NOW);
+      agree(apply(cs), cs);
+      return list(apply(cs), toDay(2026, 11, 1), toDay(2027, 9, 1)).slice(0, 5).map((x) => new Date(x.day * DAY_MS).toISOString().slice(5, 10)).join(' ');
+    };
+    expect(days('FREQ=WEEKLY;INTERVAL=2', 'all')).toBe('12-08 12-22 01-05 01-19 02-02');
+    expect(days('FREQ=WEEKLY;INTERVAL=2', 'future')).toBe('12-01 12-08 12-15 12-22 01-05');
+    expect(days('FREQ=MONTHLY', 'all')).toBe('12-22 01-22 02-22 03-22 04-22');
+    expect(days('FREQ=DAILY;INTERVAL=4', 'all')).toBe('12-02 12-06 12-10 12-14 12-18');
+    expect(days('FREQ=MONTHLY', 'all', { start: wall(2026, 12, 23, 18), end: wall(2026, 12, 23, 19) })).toBe('12-23 01-23 02-23 03-23 04-23');
+    // Mondays, said on a Tuesday: all of them, from the first one on.
+    expect(days('FREQ=WEEKLY;BYDAY=MO', 'all')).toBe('12-07 12-14 12-21 12-28 01-04');
+    // Two times, counted from here, since counted from the first one it would be over by now.
+    expect(days('FREQ=DAILY;COUNT=2', 'all')).toBe('12-22 12-23');
+  });
+  it('knows another rhythm from the same one on another day or in other words', () => {
+    const [o] = list(make({ rule: parseRule('FREQ=WEEKLY') }), toDay(2026, 12, 29), toDay(2026, 12, 29));
+    const is = (rule: string | null, by = 0) => newRhythm(o, { ...draftOf(o), rule: rule && parseRule(rule), start: o.start + by * DAY_MS } as Draft);
+    expect([is('FREQ=WEEKLY'), is('FREQ=WEEKLY', 2), is('FREQ=WEEKLY;BYDAY=TU'), is('FREQ=WEEKLY;BYDAY=TH', 2), is('FREQ=WEEKLY;COUNT=4')]).toEqual([false, false, false, false, false]);
+    expect([is(null), is('FREQ=DAILY'), is('FREQ=WEEKLY;BYDAY=TU', 2), is('FREQ=WEEKLY;BYDAY=TU,TH'), is('FREQ=WEEKLY;INTERVAL=2')]).toEqual([true, true, true, true, true]);
+  });
+  it('says the last day on which there can be one', () => {
+    const p = make({ start: wall(2026, 12, 1, 18), end: wall(2026, 12, 1, 19), rule: parseRule('FREQ=WEEKLY') });
+    const [o] = list(p, toDay(2026, 12, 22), toDay(2026, 12, 22));
+    const [first] = apply(removeOcc(p, o, 'future', NOW));
+    expect(first.master!.rule!.until).toBe('20261221T225959Z');
+    // Written by others: a second before the next one, or the start of the last one.
+    const six = 18 * 3_600_000;
+    expect([lastDay('20261222T165959Z', OSLO, six), lastDay('20261222T170000Z', OSLO, six), lastDay('20261222', OSLO, six)]).toEqual([21, 22, 22].map((d) => toDay(2026, 12, d)));
+    // An extra date in the evening, after the usual one of that day.
+    const { ics } = createIcs(draft({ start: wall(2026, 12, 1, 10), end: wall(2026, 12, 1, 11), rule: parseRule('FREQ=WEEKLY') }), NOW);
+    const extra = parseResource('cal', '/c/x.ics', ics.replace('RRULE:FREQ=WEEKLY', 'RDATE;TZID=Europe/Oslo:20261215T200000\r\n$&'));
+    const late = list(extra, toDay(2026, 12, 15), toDay(2026, 12, 15)).at(-1)!;
+    expect(show(list(apply(removeOcc(extra, late, 'future', NOW)), toDay(2026, 12, 1), toDay(2027, 1, 1)))).toEqual(['12-01 10:00 Swim', '12-08 10:00 Swim', '12-15 10:00 Swim']);
+  });
+  it('moves the last day along', () => {
+    const p = make({ start: wall(2026, 12, 1, 18), end: wall(2026, 12, 1, 19), rule: parseRule('FREQ=WEEKLY;UNTIL=20270305T225959Z') });
+    const [o] = list(p, toDay(2026, 12, 22), toDay(2026, 12, 22));
+    const moved = (by: number, scope: 'all' | 'future') => apply(saveEdit(p, o, { ...draftOf(o), start: draftOf(o).start + by * DAY_MS, end: draftOf(o).end + by * DAY_MS }, scope, NOW)).at(-1)!;
+    expect([moved(2, 'all'), moved(-3, 'future'), moved(30, 'all')].map((x) => x.master!.rule!.until)).toEqual(['20270307T225959Z', '20270302T225959Z', '20270404T215959Z']);
+    expect([p, moved(2, 'all'), moved(30, 'all')].map((x) => list(x, 20000, 22000).length)).toEqual([14, 14, 14]);
+  });
+  it('hands on to the others only what was changed', () => {
+    const p = make({ start: wall(2026, 12, 1, 18), end: wall(2026, 12, 1, 19), rule: parseRule('FREQ=WEEKLY') });
+    const at = (x: Parsed, d: number) => list(x, toDay(2026, 12, d), toDay(2026, 12, d))[0];
+    const to = (o: Occ, d: number, h: number) => ({ ...draftOf(o), start: wall(2026, 12, d, h), end: wall(2026, 12, d, h + 1) });
+    const [own] = apply(saveEdit(p, at(p, 22), to(at(p, 22), 23, 11), 'this', NOW));
+    const after = (d: number, h: number) => show(list(apply(saveEdit(own, at(own, 23), to(at(own, 23), d, h), 'all', NOW)), toDay(2026, 12, 14), toDay(2027, 1, 3)));
+    // On a Wednesday at eleven, for once. An hour later: the others stay on their Tuesdays. A day later: they keep their time.
+    expect(after(23, 12)).toEqual(['12-15 12:00 Swim', '12-23 12:00 Swim', '12-29 12:00 Swim']);
+    expect(after(24, 11)).toEqual(['12-17 18:00 Swim', '12-24 11:00 Swim', '12-31 18:00 Swim']);
+    // What it says there: still one of every Tuesday.
+    expect(formatRule(draftOf(at(own, 23)).rule!)).toBe('FREQ=WEEKLY;BYDAY=TU');
   });
   it('moves every other week along when it falls on two days', () => {
     const p = make({ start: wall(2026, 12, 7, 18), end: wall(2026, 12, 7, 19), rule: parseRule('FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,FR') });

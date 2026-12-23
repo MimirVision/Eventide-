@@ -43,6 +43,26 @@ describe('whole calendar files', () => {
     s.reset([], o.resources);
     expect(s.range(toDay(2026, 12, 1), toDay(2026, 12, 5)).map((x) => `${x.startMin / 60} ${x.ev.title}`)).toEqual(['7 Row', '12 Row late', '7 Row']);
   });
+  it('tells events apart that were given the same UID', () => {
+    const ev = (day: string, title: string, ...more: string[]) => ['BEGIN:VEVENT', 'UID:1', `DTSTAMP:2026${day}T000000Z`, `DTSTART:202612${day.slice(-2)}T100000Z`, `SUMMARY:${title}`, ...more, 'END:VEVENT'];
+    const read = (...evs: string[][]) => splitIcs(['BEGIN:VCALENDAR', ...evs.flat(), 'END:VCALENDAR'].join('\n'), 'f').resources;
+    const seen = (r: ReturnType<typeof read>) => {
+      const s = new Store();
+      s.zone = zone;
+      s.reset([], r);
+      return s.range(toDay(2026, 12, 1), toDay(2026, 12, 31)).map((x) => `${x.day - toDay(2026, 12, 0)} ${x.ev.title}`);
+    };
+    const [run, swim, row] = [ev('1201', 'Run', 'RRULE:FREQ=WEEKLY;COUNT=3'), ev('1202', 'Swim'), ev('1203', 'Row')];
+    const moved = ['BEGIN:VEVENT', 'UID:1', 'RECURRENCE-ID:20261208T100000Z', 'DTSTART:20261209T100000Z', 'SUMMARY:Run late', 'END:VEVENT'];
+    const all = read(run, moved, swim, row);
+    expect(all.map((r) => r.href)).toEqual(['/f/1.ics', '/f/1-20261202T100000Z.ics', '/f/1-20261203T100000Z.ics']);
+    expect(seen(all)).toEqual(['1 Run', '2 Swim', '3 Row', '9 Run late', '15 Run']);
+    // The same names in any order, or a feed would be all new each time it is read.
+    expect(read(swim, row).map((r) => r.href)).toEqual(['/f/1.ics', '/f/1-20261203T100000Z.ics']);
+    // The same one twice, and an older version of it.
+    expect(seen(read(swim, ev('1202', 'Swim')))).toEqual(['2 Swim']);
+    expect(seen(read(ev('1204', 'Swim', 'SEQUENCE:2'), swim))).toEqual(['4 Swim']);
+  });
   it('does not choke on files that are not calendars', () => {
     for (const junk of ['', 'hello', 'BEGIN:VCALENDAR', 'BEGIN:VCALENDAR\nBEGIN:VEVENT\nEND:VCALENDAR', '\u0000\u0001', 'BEGIN:VEVENT\nDTSTART:20260101\nEND:VEVENT']) expect(splitIcs(junk, 'x').resources).toEqual([]);
   });

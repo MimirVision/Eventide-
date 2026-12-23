@@ -206,10 +206,10 @@ function planOf(m: CalEvent, vtz: Zones): Plan {
   };
 }
 
-/** The day a rule that ends on a date says it ends. */
-export function lastDay(until: string, zone: Zone): Day | null {
+/** The last day on which an event with this rule can fall. One that starts at ten is over for good the day before when its rule ends at nine. */
+export function lastDay(until: string, zone: Zone, clock = 0): Day | null {
   const w = readWhen({ name: 'UNTIL', params: {}, value: until });
-  return w && wallDay(w.tz === 'UTC' ? utcToWall(zone, w.ms) : w.ms);
+  return w && wallDay((w.tz === 'UTC' ? utcToWall(zone, w.ms) : w.ms) - (w.allDay ? 0 : clock));
 }
 /** A last day the way the standard wants it: as a date for all-day events, otherwise as the last second of that day in UTC. */
 export const untilOn = (last: Day, allDay: boolean, zone: Zone): string => (allDay ? stamp(last * DAY_MS, true) : utcStamp(wallToUtc(zone, (last + 1) * DAY_MS - 1000)));
@@ -400,8 +400,8 @@ function ruleProp(c: Comp, d: Draft, rule = d.rule): void {
   let until = rule?.until;
   if (until) {
     const zone = zoneFor(d.tz) ?? homeZone;
-    const last = lastDay(until, zone);
     const on = wallDay(d.start);
+    const last = lastDay(until, zone, d.start - on * DAY_MS);
     if (last !== null && (last < on || /T/.test(until) === d.allDay)) until = untilOn(Math.max(last, on), d.allDay, zone);
     const s = readWhen(prop(c, 'DTSTART')!);
     if (s && !s.allDay && !s.tz) until = until.replace(/^(\d{8}T\d{6})Z$/, (z) => stamp(utcToWall(zone, readWhen({ name: 'UNTIL', params: {}, value: z })!.ms)));
@@ -428,23 +428,33 @@ export function createIcs(d: Draft, now = Date.now(), uid = newUid()): { uid: st
   return { uid, ics: finish(root) };
 }
 
+/** When a date of a series is by the rule, also when it was moved by itself. */
+export function meant(o: Occ): number {
+  const { allDay, start, recurrenceId } = o.ev;
+  const at = recurrenceId === null ? o.start : o.rid;
+  return allDay ? at : utcToWall(zoneFor(start.tz) ?? getHomeZone(), at);
+}
+
 /** Draft that reproduces an occurrence, ready to edit. */
 export function draftOf(o: Occ): Draft {
   const ev = o.ev;
   const tz = ev.allDay ? getHomeZone().id : (zoneFor(ev.start.tz)?.id ?? getHomeZone().id);
   const zone = zoneFor(tz) ?? getHomeZone();
+  const start = ev.allDay ? o.start : utcToWall(zone, o.start);
+  const due = wallDay(meant(o));
   return {
     title: ev.title,
     calId: ev.calId,
     allDay: ev.allDay,
-    start: ev.allDay ? o.start : utcToWall(zone, o.start),
+    start,
     end: ev.allDay ? o.end : utcToWall(zone, o.end),
     tz,
     place: ev.place,
     geo: ev.geo,
     notes: ev.notes,
     url: ev.url,
-    rule: ev.series,
+    // Moved from its Tuesday to a Wednesday, it is still one of every Tuesday.
+    rule: ev.series && due !== wallDay(start) ? spelled(ev.series, due) : ev.series,
     alarms: ev.alarms.filter((a) => a.at === undefined && !a.related).map((a) => a.min),
     travel: ev.travel,
   };
@@ -518,7 +528,11 @@ function truncate(p: Parsed, root: Comp, rid: number, now: number): void {
   const was = p.master!;
   const m = root.comps[p.root.comps.indexOf(was.comp)];
   const zone = zoneOf(was.start, zonesIn(p.root));
-  const until = was.allDay ? stamp(rid - DAY_MS, true) : was.start.tz ? utcStamp(rid - 1000) : stamp(utcToWall(zone, rid) - 1000);
+  const plan = planOf(was, zonesIn(p.root));
+  // Up to and including the day before, which is also how people say it. An extra date may come later on the day of a usual one.
+  const day = plan.day(rid);
+  const last = plan.at(day) < rid ? day : day - 1;
+  const until = was.allDay || was.start.tz ? untilOn(last, was.allDay, zone) : stamp((last + 1) * DAY_MS - 1000);
   if (was.rule) setProp(m, 'RRULE', formatRule({ ...was.rule, count: undefined, until }));
   trim(m, zone, (t) => t < rid);
   touch(m, now);
@@ -547,7 +561,12 @@ function lend(d: Draft, was: Draft, usual: Draft): Draft {
   if (d.allDay !== was.allDay || was.allDay !== usual.allDay) return out;
   const [from, to] = [zoneFor(d.tz), zoneFor(usual.tz)];
   const here = (ms: number) => (d.allDay || d.tz === usual.tz || !from || !to ? ms : utcToWall(to, wallToUtc(from, ms)));
-  const start = d.start === was.start ? usual.start : here(d.start);
+  // Another day or another time: what was left as it was says nothing about the others.
+  const [now, then] = [here(d.start), here(was.start)];
+  const [day, due] = [wallDay(now), wallDay(usual.start)];
+  const moved = day !== wallDay(then);
+  const clock = now - then === (day - wallDay(then)) * DAY_MS ? usual.start - due * DAY_MS : now - day * DAY_MS;
+  const start = (moved ? day : due) * DAY_MS + clock;
   const length = d.end - d.start === was.end - was.start ? usual.end - usual.start : d.end - d.start;
   return { ...out, start, end: start + length, tz: usual.tz };
 }
@@ -592,11 +611,12 @@ function saveSeries(p: Parsed, o: Occ, d: Draft, whole: boolean, now: number, ui
   const from = whole ? plan.first : plan.day(o.rid);
   // Left as it was, the rhythm moves along: "the second Tuesday" may become the third Friday.
   const along = m.rule && moveRule(m.rule, wallDay(usual.start), wallDay(all.start));
-  const kept = [m.rule, along].some((r) => rhythm(r) === rhythm(d.rule));
+  const kept = !newRhythm(o, d) || rhythm(d.rule) === rhythm(along);
   const rule = d.rule && { ...(kept ? along! : d.rule), count: d.rule.count, until: d.rule.until };
-  // "Mondays" start on a Monday, and the second Wednesday is not in every month the day after the second Tuesday.
+  // The second Wednesday is not in every month the day after the second Tuesday. A new rhythm was chosen on this date, so this date is part of it.
   const lead = wallDay(start);
-  if (rule && (!kept || firstOn(m.rule!, plan.first) === plan.first)) start += ((kept ? nearest(rule, lead) : firstOn(rule, lead)) - lead) * DAY_MS;
+  if (rule && !kept) start += (opening(rule, lead, wallDay(all.start)) - lead) * DAY_MS;
+  else if (rule && firstOn(m.rule!, plan.first) === plan.first) start += (nearest(rule, lead) - lead) * DAY_MS;
   const first = wallDay(start);
 
   const c = whole ? at(m.comp) : cloneComp(m.comp);
@@ -610,8 +630,10 @@ function saveSeries(p: Parsed, o: Occ, d: Draft, whole: boolean, now: number, ui
   };
   let next = write(rule);
   if (kept && rule?.until && rule.until === m.rule?.until && (days || shift || recast)) {
-    // As many of them as before, on whichever days they fall now.
+    // The last day moves along, so that there are as many of them as before, on whichever days they fall now.
     const n = plan.days(from, Infinity).length;
+    const end = lastDay(rule.until, plan.zone, m.start.ms - plan.first * DAY_MS)! + days;
+    next = write({ ...rule, until: untilOn(end, all.allDay, zone) });
     if (next.plan.days(first, Infinity).length !== n) {
       const last = expandRule({ ...rule, until: undefined, count: n }, first, first, Infinity).pop() ?? first;
       next = write({ ...rule, until: untilOn(last, all.allDay, zone) });
@@ -732,6 +754,31 @@ export function moveRule(was: RRule, oldDay: Day, newDay: Day): RRule {
   }
   if (rule.bymonth.length === 1 && rule.bymonth[0] === od.m) rule.bymonth = [nd.m];
   return rule;
+}
+/** The rule with what it leaves unsaid: "every week" is every Tuesday when it is said of one. */
+function spelled(r: RRule, on: Day): RRule {
+  const { m, d } = fromDay(on);
+  if (r.byday.length || r.bymonthday.length || r.byweekno.length || r.byyearday.length) return r;
+  if (r.freq === 'WEEKLY') return { ...r, byday: [{ n: 0, wd: dow(on) }] };
+  if (r.freq === 'MONTHLY') return { ...r, bymonthday: [d] };
+  return r.freq === 'YEARLY' ? { ...r, bymonth: r.bymonth.length ? r.bymonth : [m], bymonthday: [d] } : r;
+}
+/** Has the person chosen another rhythm for the series than the one it has? Moving it to another day is none. */
+export function newRhythm(o: Occ, d: Draft): boolean {
+  const { rule, start } = draftOf(o);
+  if (!d.rule || !rule) return d.rule !== rule;
+  if (rhythm(d.rule) === rhythm(rule)) return false;
+  const [due, on] = [wallDay(meant(o)), wallDay(d.start)];
+  const own = on === wallDay(start) ? spelled(rule, due) : spelled(moveRule(rule, due, on), on);
+  return rhythm(spelled(d.rule, on)) !== rhythm(own);
+}
+/** The first day from `from` on where a series can start that has this day in it, or else the next one that fits the rule. Counted to the end before it gets there, it starts here. */
+function opening(rule: RRule, from: Day, on: Day): Day {
+  const r = { ...spelled(rule, on), count: undefined, until: undefined };
+  const goal = firstOn(r, on);
+  const has = (d: Day, count?: number) => expandRule({ ...r, count }, d, goal, goal).length > 0;
+  for (let d = firstOn(r, Math.min(from, goal)), i = 0; d < goal && i < 800; d = firstOn(r, d + 1), i++) if (has(d)) return has(d, rule.count) ? d : goal;
+  return goal;
 }
 /** The day next to this one on which the rule falls. */
 function nearest(r: RRule, day: Day): Day {
