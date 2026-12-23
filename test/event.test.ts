@@ -1,8 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import ICAL from 'ical.js';
 import { DAY_MS, toDay, type Day } from '../src/core/cal.ts';
-import { again, createIcs, draftOf, lastDay, occurrences, parseResource, rebase, removeOcc, saveEdit, setHomeZone, untilOn, type Change, type Parsed } from '../src/core/event.ts';
-import { firstOn, parseRule } from '../src/core/rrule.ts';
+import { again, asLink, createIcs, draftOf, endAt, lastDay, moveRule, occurrences, parseResource, rebase, removeOcc, saveEdit, setHomeZone, untilOn, type Change, type Parsed } from '../src/core/event.ts';
+import { firstOn, formatRule, parseRule } from '../src/core/rrule.ts';
 import { zoneFor } from '../src/core/tz.ts';
 import type { Draft, Occ } from '../src/core/types.ts';
 
@@ -269,6 +269,17 @@ describe('editing a weekly series', () => {
     expect(on('FREQ=YEARLY;BYMONTH=6;BYMONTHDAY=12', wed)).toBe('2027-06-12');
     expect(on('FREQ=DAILY;INTERVAL=3', wed)).toBe('2026-12-23');
   });
+  it('moves "the fourth Tuesday" along with the day', () => {
+    const moved = (rule: string, a: Day, b: Day) => formatRule(moveRule(parseRule(rule)!, a, b)).replace(/^FREQ=/, '');
+    const tue22 = toDay(2026, 12, 22);
+    expect(moved('FREQ=MONTHLY;BYDAY=4TU', tue22, toDay(2027, 1, 8))).toBe('MONTHLY;BYDAY=2FR');
+    expect(moved('FREQ=MONTHLY;BYDAY=4TU', tue22, toDay(2026, 12, 29))).toBe('MONTHLY;BYDAY=-1TU'); // not every month has a fifth
+    expect(moved('FREQ=MONTHLY;BYDAY=-1TU', toDay(2026, 12, 29), toDay(2027, 1, 29))).toBe('MONTHLY;BYDAY=-1FR');
+    expect(moved('FREQ=MONTHLY;BYDAY=-1TU', toDay(2026, 12, 29), toDay(2027, 1, 5))).toBe('MONTHLY;BYDAY=1TU');
+    expect(moved('FREQ=WEEKLY;BYDAY=TU,TH', tue22, toDay(2026, 12, 23))).toBe('WEEKLY;BYDAY=WE,FR');
+    expect(moved('FREQ=MONTHLY;BYMONTHDAY=22', tue22, toDay(2027, 1, 5))).toBe('MONTHLY;BYMONTHDAY=5');
+    expect(moved('FREQ=MONTHLY;BYDAY=4TU', tue22, tue22)).toBe('MONTHLY;BYDAY=4TU');
+  });
   it('reads quotes in the names of guests', () => {
     const p = parseResource('cal', '/c/x.ics', "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:x\r\nDTSTART:20261224T100000Z\r\nATTENDEE;CN=\"Berg, Anna ^'Annie^'\":mailto:a@example.com\r\nSUMMARY:Tea\r\nEND:VEVENT\r\nEND:VCALENDAR");
     expect(p.master!.people[0].name).toBe('Berg, Anna "Annie"');
@@ -278,5 +289,44 @@ describe('editing a weekly series', () => {
     const os = list(p, toDay(2027, 3, 20), toDay(2027, 4, 6));
     expect(os.map((o) => o.startMin)).toEqual([1140, 1140, 1140]);
     expect(os[1].start - os[0].start).toBe(7 * DAY_MS - 3600_000);
+  });
+});
+
+it('knows an address on the web without its beginning', () => {
+  for (const s of ['example.com', 'www.example.com/a?b=1', 'tickets.example.co.uk/e/123#x', 'blåbær.no', 'example.com:8080/a']) expect(asLink(` ${s} `)).toBe(`https://${s}`);
+  for (const s of ['', 'https://example.com', 'http://example.com', 'mailto:a@example.com', 'a@example.com', 'webcal://example.com/a.ics', 'Room 4.12', '3.5', 'see example.com', 'message:%3Cabc@x.com%3E', 'gate B.']) expect(asLink(s)).toBe(s);
+});
+
+describe('an end that is typed', () => {
+  const start = wall(2026, 12, 22, 20);
+  const at = (min: number, was: number, from = start) => new Date(endAt(min, from, was)).toISOString().slice(5, 16).replace('T', ' ');
+  const same = wall(2026, 12, 22, 21);
+  it('stays on its day while it is after the start', () => {
+    expect(at(22 * 60 + 30, same)).toBe('12-22 22:30');
+    expect(at(20 * 60 + 1, same)).toBe('12-22 20:01');
+  });
+  it('goes past midnight when it is earlier than the start, or the same', () => {
+    expect(at(150, same)).toBe('12-23 02:30');
+    expect(at(0, same)).toBe('12-23 00:00');
+    expect(at(20 * 60, same)).toBe('12-23 20:00');
+  });
+  it('comes back from there', () => {
+    // Typing 22:30 goes by way of 02:30; what counts is where the end was before.
+    expect(at(22 * 60 + 30, wall(2026, 12, 23, 2, 30))).toBe('12-22 22:30');
+    expect(at(23 * 60, wall(2026, 12, 23, 1))).toBe('12-22 23:00');
+    expect(at(120, wall(2026, 12, 23, 1))).toBe('12-23 02:00');
+  });
+  it('leaves the last day of something long alone', () => {
+    expect(at(17 * 60, wall(2026, 12, 24, 9))).toBe('12-24 17:00');
+    expect(at(6 * 60, wall(2026, 12, 24, 9))).toBe('12-24 06:00');
+  });
+  it('is never before the start', () => {
+    for (let from = 0; from < 1440; from += 95)
+      for (let was = 15; was < 4000; was += 185)
+        for (let min = 0; min < 1440; min += 55) {
+          const a = wall(2026, 12, 22) + from * 60_000;
+          const e = endAt(min, a, a + was * 60_000);
+          if (e <= a || (e / 60_000) % 1440 !== min) throw new Error(`${from} ${was} ${min}`);
+        }
   });
 });

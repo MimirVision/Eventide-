@@ -149,6 +149,12 @@ describe('public calendar links', () => {
     expect(got).toEqual(['https://calendars.icloud.com/holidays/no.ics']);
     expect((await feed('https://x.example.com/a.ics', e, false)).status).toBe(401);
   });
+  it('are handed on letter by letter, whatever alphabet they are in', async () => {
+    const old = Uint8Array.from('BEGIN:VCALENDAR\r\nX-WR-CALNAME:Skolerute \xc5s\r\nEND:VCALENDAR\r\n', (c) => c.charCodeAt(0));
+    const r = await feed('https://x.example.com/a.ics', { ...env, fetchPublic: async () => new Response(old, { headers: { 'content-type': 'text/calendar; charset=ISO-8859-1; x="\u00e5"' } }) });
+    expect(r.headers.get('content-type')).toBe('text/calendar; charset=ISO-8859-1');
+    expect([...new Uint8Array(await r.arrayBuffer())]).toEqual([...old]);
+  });
   it('never lead into the local network', async () => {
     const e: Env = { ...env, fetchPublic: async () => new Response('', { status: 302, headers: { location: 'http://169.254.169.254/latest/' } }) };
     expect((await feed('https://ok.example.com/a.ics', e)).status).toBe(400);

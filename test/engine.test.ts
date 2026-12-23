@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import ICAL from 'ical.js';
 import rr from 'rrule';
 import tzFixture from './fixtures/tz.json';
-import { addMonths, dow, fromDay, isoWeek, toDay, weekNumber } from '../src/core/cal.ts';
+import { addMonths, dow, fromDay, isoTime, isoWeek, parseIsoTime, toDay, weekNumber } from '../src/core/cal.ts';
 import { escapeText, formatDuration, parseDuration, parseICS, serialize, unescapeText } from '../src/core/ics.ts';
 import { expandRule, formatRule, parseRule, WD } from '../src/core/rrule.ts';
 import { vtimezone, wallToUtc, zoneFor } from '../src/core/tz.ts';
@@ -36,6 +36,11 @@ describe('civil dates', () => {
     expect(fromDay(addMonths(toDay(2027, 1, 31), 1))).toEqual({ y: 2027, m: 2, d: 28 });
     expect(fromDay(addMonths(toDay(2028, 2, 29), 12))).toEqual({ y: 2029, m: 2, d: 28 });
   });
+});
+
+it('writes and reads the time of a time field', () => {
+  expect([0, 5, 570, 1439].map(isoTime)).toEqual(['00:00', '00:05', '09:30', '23:59']);
+  expect(['00:00', '09:30', '23:59:30', '', '9:30'].map(parseIsoTime)).toEqual([0, 570, 1439, null, null]);
 });
 
 describe('time zones', () => {

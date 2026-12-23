@@ -276,22 +276,22 @@ async function feed(req: Request, env: Env): Promise<Response> {
     }
     if (res.status === 304) return new Response(null, { status: 304, headers: { 'cache-control': 'no-store' } });
     if (!res.ok) throw new Problem(502, 'link', `That link answered with an error (${res.status}).`);
-    const text = await capped(res, MAX_FEED);
-    if (!/BEGIN:VCALENDAR/i.test(text.slice(0, 4000))) throw new Problem(415, 'link', 'There is no calendar at that link. If it is a web page, look for its .ics or "subscribe" link.');
-    const h: Record<string, string> = { 'content-type': 'text/calendar; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
+    // Handed on as it is: the app finds out how it is written.
+    const file = await capped(res, MAX_FEED);
+    if (!/BEGIN:VCALENDAR/i.test(new TextDecoder().decode(file.subarray(0, 4000)))) throw new Problem(415, 'link', 'There is no calendar at that link. If it is a web page, look for its .ics or "subscribe" link.');
+    const written = /charset="?([\w-]{2,20})/i.exec(res.headers.get('content-type') ?? '')?.[1];
+    const h: Record<string, string> = { 'content-type': `text/calendar${written ? `; charset=${written}` : ''}`, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
     const tag = res.headers.get('etag');
     if (tag) h['x-feed-etag'] = tag;
-    return new Response(text, { headers: h });
+    return new Response(file, { headers: h });
   }
   throw new Problem(502, 'link', 'That link kept redirecting.');
 }
-async function capped(res: Response, max: number): Promise<string> {
+async function capped(res: Response, max: number): Promise<Uint8Array<ArrayBuffer>> {
   const reader = res.body?.getReader();
-  if (!reader) return '';
-  const parts: string[] = [];
-  const dec = new TextDecoder();
+  const parts: Uint8Array[] = [];
   let n = 0;
-  for (;;) {
+  while (reader) {
     const { done, value } = await reader.read();
     if (done) break;
     n += value.length;
@@ -299,9 +299,15 @@ async function capped(res: Response, max: number): Promise<string> {
       await reader.cancel();
       throw new Problem(413, 'link', 'That calendar is too large.');
     }
-    parts.push(dec.decode(value, { stream: true }));
+    parts.push(value);
   }
-  return parts.join('') + dec.decode();
+  const out = new Uint8Array(n);
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.length;
+  }
+  return out;
 }
 
 /** Names that can only mean something inside a private network, and every numeric address, are refused. */

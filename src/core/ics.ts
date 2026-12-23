@@ -13,6 +13,22 @@ export interface Comp {
   comps: Comp[];
 }
 
+/**
+ * The text of a calendar file. They should be in UTF-8, but older exports often are not: a file without a single letter
+ * beyond ASCII that makes sense as UTF-8, and with some that do not, was written in another way.
+ */
+export function decodeIcs(bytes: Uint8Array, charset = ''): string {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes);
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes);
+  const s = new TextDecoder().decode(bytes);
+  if (!s.includes('\ufffd') || /[^\x00-\x7f\ufffd]/.test(s)) return s;
+  try {
+    return new TextDecoder(charset && !/^(?:utf-?8|us-ascii)$/i.test(charset) ? charset : 'windows-1252').decode(bytes);
+  } catch {
+    return s; // an alphabet the browser has not heard of
+  }
+}
+
 export function parseICS(text: string): Comp[] {
   const lines = text.replace(/\r\n|\r/g, '\n').replace(/\n[ \t]/g, '').split('\n');
   const root: Comp = { name: 'ROOT', props: [], comps: [] };

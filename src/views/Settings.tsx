@@ -56,7 +56,7 @@ export function SettingsSheet({ n, leaving }: { n: number; leaving?: boolean }) 
         <div class="line"><span>Hours to show</span><span class="pair">{hours('dayFrom', 0, 12)}{hours('dayTo', 15, 24)}</span></div>
         <label class="line"><span>Time zone</span>
           <select value={s.tz ?? ''} onChange={(e) => set({ tz: e.currentTarget.value || null })}>
-            <option value="">Follow the phone ({deviceZoneId().split('/').pop()!.replace(/_/g, ' ')})</option>
+            <option value="">Follow this device ({deviceZoneId().split('/').pop()!.replace(/_/g, ' ')})</option>
             {zones().map((z) => <option key={z} value={z}>{z.replace(/_/g, ' ')}</option>)}
           </select>
         </label>
@@ -69,7 +69,7 @@ export function SettingsSheet({ n, leaving }: { n: number; leaving?: boolean }) 
         </label>
         {flag('weekNumbers', 'Week numbers')}
         {flag('moon', 'New and full moons')}
-        {!/^en/i.test(locale.value.tag) && flag('phoneWords', 'Dates in the phone’s language')}
+        {!/^en/i.test(locale.value.tag) && flag('phoneWords', 'Dates in this device’s language')}
       </div>
 
       <h3>New events</h3>
@@ -127,24 +127,35 @@ export function PlaceSheet({ n, leaving }: { n: number; leaving?: boolean }) {
   const [hits, setHits] = useState<(Place & { detail: string })[]>([]);
   const [note, setNote] = useState('');
   const run = useRef(0);
+  /** What `hits` were found for, and whether Enter was pressed before they were there. */
+  const got = useRef('');
+  const eager = useRef(false);
+  const show = (list: typeof hits, want: string) => {
+    got.current = want;
+    if (eager.current && list[0]) pick(list[0]);
+    else setHits(list);
+    eager.current = false;
+  };
   useEffect(() => {
     const want = q.trim();
     const id = ++run.current;
     const near = knownPlaces(want, placeForZone(zone.value.id)).slice(0, want ? 8 : 12);
     setNote('');
     if (PREVIEW || want.length < 2) {
-      setHits(near);
+      show(near, want);
       if (PREVIEW && want && !near.length) setNote('The preview knows about sixty large cities. The installed app finds any place.');
       return;
     }
     const t = setTimeout(async () => {
       try {
         const found = await findPlaces(want, locale.value.tag);
-        if (id === run.current) setHits(found);
+        if (id !== run.current) return;
+        show(found, want);
         if (!found.length) setNote('No place by that name.');
       } catch {
         if (id !== run.current) return;
-        setHits(near);
+        eager.current = false; // the nearest guess is not what was asked for
+        show(near, want);
         setNote('Could not look that up. Check the connection.');
       }
     }, 260);
@@ -156,14 +167,18 @@ export function PlaceSheet({ n, leaving }: { n: number; leaving?: boolean }) {
   };
   return (
     <Sheet n={n} leaving={leaving} title="Place" class="placesheet" tall>
-      <form class="sbar" onSubmit={(e) => { e.preventDefault(); if (hits[0]) pick(hits[0]); }}>
+      <form class="sbar" onSubmit={(e) => {
+        e.preventDefault();
+        if (got.current !== q.trim()) eager.current = !!q.trim();
+        else if (q.trim() && hits[0]) pick(hits[0]);
+      }}>
         <Icon name="magnifying-glass" size={20} />
-        <input type="search" value={q} onInput={(e) => setQ(e.currentTarget.value)} placeholder="Town or city" aria-label="Town or city" autocomplete="off" enterkeyhint="search" />
+        <input type="search" value={q} onInput={(e) => { eager.current = false; setQ(e.currentTarget.value); }} placeholder="Town or city" aria-label="Town or city" autocomplete="off" enterkeyhint="search" />
       </form>
       <ul class="rows">
         {!PREVIEW && 'geolocation' in navigator && !q && (
           <li>
-            <button onClick={() => navigator.geolocation.getCurrentPosition((g) => pick({ name: 'Here', lat: +g.coords.latitude.toFixed(2), lon: +g.coords.longitude.toFixed(2) }), () => setNote('The phone did not share its location. Type a place instead.'), { maximumAge: 600_000, timeout: 9000 })}>
+            <button onClick={() => (setNote('Looking…'), navigator.geolocation.getCurrentPosition((g) => pick({ name: 'Here', lat: +g.coords.latitude.toFixed(2), lon: +g.coords.longitude.toFixed(2) }), () => setNote('Your location was not shared. Type a place instead.'), { maximumAge: 600_000, timeout: 9000 }))}>
               <Icon name="map-pin" size={20} /><span>Where I am now</span>
             </button>
           </li>
@@ -209,6 +224,7 @@ export function Arrange({ n, leaving }: { n: number; leaving?: boolean }) {
                 onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); setDrag({ id: m, y: e.clientY, dy: 0 }); }}
                 onPointerMove={(e) => {
                   if (!drag || drag.id !== m) return;
+                  if (!e.buttons) return setDrag(null);
                   let dy = e.clientY - drag.y;
                   const step = Math.round(dy / ROW);
                   if (step && i + step >= 0 && i + step < s.modules.length) {

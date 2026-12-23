@@ -4,7 +4,7 @@ import { toHex } from '../core/color.ts';
 import { many, relativeDay } from '../core/locale.ts';
 import { contacts } from '../core/people.ts';
 import { account, remote, stuck, sync } from '../data/account.ts';
-import { COLORS, dress, newCalendar, removeCalendar } from '../data/library.ts';
+import { COLORS, dress, freshColor, newCalendar, removeCalendar } from '../data/library.ts';
 import { Toggle } from '../ui/bits.tsx';
 import { Icon, type IconName } from '../ui/Icon.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
@@ -133,7 +133,7 @@ export function MenuSheet({ n, leaving }: { n: number; leaving?: boolean }) {
                   New calendar, on this device only
                 </button>
               ) : (
-                <form onSubmit={(e) => { e.preventDefault(); if (naming.trim()) void newCalendar(naming.trim(), COLORS[7]); setNaming(null); }}>
+                <form onSubmit={(e) => { e.preventDefault(); if (naming.trim()) void newCalendar(naming.trim(), freshColor()); setNaming(null); }}>
                   <span class="box plus"><Icon name="plus" size={15} /></span>
                   <input ref={(x) => x?.focus()} value={naming} onInput={(e) => setNaming(e.currentTarget.value)} onBlur={() => !naming.trim() && setNaming(null)} placeholder="Name it" aria-label="Name of the calendar" />
                   {naming.trim() && <button class="primary small">Add</button>}

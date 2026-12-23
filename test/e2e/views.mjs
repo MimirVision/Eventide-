@@ -561,6 +561,87 @@ part('closed by a slip', async ({ page, f, check }) => {
 });
 
 // What a picker or a keyboard passes on along the way: the hour before the one that is meant, and nothing at all when it is emptied.
+part('links, files and hidden calendars', async ({ page, check }) => {
+  const shut = async () => {
+    while (await page.locator('.layer').count()) await page.keyboard.press('Escape').then(() => sleep(400));
+  };
+  const add = async (text) => {
+    await page.keyboard.press('n');
+    await page.locator('.quick textarea').fill(text);
+  };
+  // ---- a link in quick entry
+  await add('Webinar https://ex.com/2026/12/24/live friday 10');
+  const chips = () => page.locator('.quick .qchips .chip').allInnerTexts();
+  check('a link is a link, not a date', (await chips()).some((x) => x.trim() === 'ex.com/2026/12/24/live') && /25/.test((await chips())[0]), (await chips()).join(' | '));
+  await page.locator('.quick .chip', { hasText: 'ex.com' }).click();
+  await page.keyboard.press('Enter');
+  check('taken back, it stays where it was written', await until(async () => /Added Webinar https:/.test(await says(page))), await says(page));
+  await page.locator('.toast button').click();
+  await add('Webinar https://ex.com/2026/12/24/live friday 10');
+  await page.keyboard.press('Enter');
+  check('left alone, it is no part of the name', await until(async () => /Added Webinar, Fri 25 Dec/.test(await says(page))), await says(page));
+  await page.locator('.timeline [data-occ]', { hasText: 'Webinar' }).first().click();
+  await page.locator('.layer.event').waitFor();
+  check('it can be followed', (await page.locator('.layer.event a').first().getAttribute('href')) === 'https://ex.com/2026/12/24/live');
+  await page.locator('.layer.event').getByRole('button', { name: 'Edit' }).click();
+  await page.getByLabel('Link', { exact: true }).fill('example.com/tickets?id=4');
+  await page.locator('.editor').getByRole('button', { name: 'Save' }).click();
+  await until(async () => !(await page.locator('.layer').count()));
+  await page.locator('.timeline [data-occ]', { hasText: 'Webinar' }).first().click();
+  await page.locator('.layer.event').waitFor();
+  check('nobody has to type https', (await page.locator('.layer.event a').first().getAttribute('href')) === 'https://example.com/tickets?id=4');
+  await shut();
+
+  // ---- into a calendar that is hidden
+  const menu = () => page.getByRole('button', { name: 'Calendars and settings' }).first().click();
+  await menu();
+  const name = (await page.locator('.cals .cname', { hasText: 'new events go here' }).locator('b').innerText()).trim();
+  await page.getByLabel(`Show ${name}`, { exact: true }).evaluate((e) => e.click());
+  await shut();
+  await add('Haircut tomorrow 10');
+  await page.keyboard.press('Enter');
+  check('something added to a hidden calendar does not just vanish', await until(async () => (await says(page)).includes(`Added Haircut, tomorrow. ${name} is hidden`)), await says(page));
+  await menu();
+  await page.getByLabel(`Show ${name}`, { exact: true }).evaluate((e) => e.click());
+  await shut();
+
+  // ---- files
+  const ics = (title, extra = '') => Buffer.from(`BEGIN:VCALENDAR\r\nX-WR-CALNAME:Rowing\r\n${extra}BEGIN:VEVENT\r\nUID:${title}\r\nDTSTART:20261224T100000Z\r\nDTEND:20261224T110000Z\r\nSUMMARY:${title}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`, 'latin1');
+  const open = async (...files) => {
+    await shut();
+    await menu();
+    await page.locator('.menusheet').getByRole('button', { name: /Use my calendar|Connect or import/ }).click();
+    await page.locator('.connect input[type=file]').setInputFiles(files.map(([n, buffer]) => ({ name: n, mimeType: 'text/calendar', buffer })));
+  };
+  await open(['good.ics', ics('Row')], ['bad.pdf', Buffer.from('%PDF-1.7')]);
+  await page.locator('.connect .oops').waitFor();
+  check('with a wrong file among them, none is taken', /bad\.pdf is not a calendar file/.test(await page.locator('.connect .oops').innerText()) && !(await page.locator('.timeline [data-occ]', { hasText: /^.*Row$/ }).count()));
+  await open(['old.ics', ics('Rot\u00f8r p\u00e5 \u00c5sen')]);
+  check('an older file keeps its letters', await until(async () => /Rowing: 1 entry added/.test(await says(page))) && (await until(async () => (await page.locator('.timeline [data-occ]', { hasText: 'Rot\u00f8r p\u00e5 \u00c5sen' }).count()) === 1)), await says(page));
+  await open(['good.ics', ics('Row')]);
+  check('two of the same name can be told apart', await until(async () => /Rowing 2: 1 entry added/.test(await says(page))), await says(page));
+
+  // ---- calendars of one's own
+  await menu();
+  for (const x of ['Garden', 'Boat']) {
+    await page.getByRole('button', { name: 'New calendar, on this device only' }).click();
+    await page.getByLabel('Name of the calendar').fill(x);
+    await page.keyboard.press('Enter');
+    await page.getByLabel(`Show ${x}`, { exact: true }).waitFor({ state: 'attached' });
+  }
+  const colours = await page.locator('.cals .box:not(.plus)').evaluateAll((l) => l.map((e) => e.style.getPropertyValue('--c').toLowerCase()));
+  check('each gets a colour of its own', new Set(colours).size === colours.length, colours.join(' '));
+  await page.getByRole('button', { name: 'Options for Garden' }).click();
+  const field = page.locator('.calsheet .bigname');
+  await field.fill('   ');
+  await field.press('Enter');
+  check('an emptied name stays as it was', await until(async () => (await field.inputValue()) === 'Garden'), await field.inputValue());
+  await field.fill('Allotment');
+  await field.press('Enter');
+  await page.keyboard.press('Escape');
+  check('a new one is there at once', await until(async () => !!(await page.locator('.cals .cname b', { hasText: 'Allotment' }).count())));
+});
+
 part('dates and times', async ({ page, check }) => {
   const enter = (label, ...values) =>
     page.getByLabel(label, { exact: true }).last().evaluate(async (e, values) => {

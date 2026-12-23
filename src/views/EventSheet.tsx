@@ -2,7 +2,7 @@
 import type { ComponentChildren } from 'preact';
 import { endWords, hoursOf } from '../core/briefing.ts';
 import { toHex } from '../core/color.ts';
-import { draftOf } from '../core/event.ts';
+import { asLink, draftOf } from '../core/event.ts';
 import { relativeDay, span } from '../core/locale.ts';
 import { plainTitle, todoState } from '../core/store.ts';
 import { utcToWall, wallDay, wallMinutes, zoneFor } from '../core/tz.ts';
@@ -20,8 +20,8 @@ export const toneOf = (day: number) => {
 };
 
 /** Addresses without the full stop that ends the sentence, mail addresses, and numbers to ring that begin with their country. */
-const LINK = /(https?:\/\/[^\s<>")\]]*[^\s<>")\].,;:!?'’]|[\w.+-]+@[\w-]+(?:\.[\w-]+)+|(?<![\w+])\+\d[\d ()./-]{6,}\d)/gi;
-const target = (s: string) => (/^https?:/i.test(s) ? s : s[0] === '+' ? `tel:${s.replace(/[^\d+]/g, '')}` : `mailto:${s}`);
+const LINK = /((?:https?:\/\/|(?<![\w.@/-])www\.)[^\s<>")\]]*[^\s<>")\].,;:!?'’]|[\w.+-]+@[\w-]+(?:\.[\w-]+)+|(?<![\w+])\+\d[\d ()./-]{6,}\d)/gi;
+const target = (s: string) => (/^https?:/i.test(s) ? s : /^www\./i.test(s) ? `https://${s}` : s[0] === '+' ? `tel:${s.replace(/[^\d+]/g, '')}` : `mailto:${s}`);
 
 export function Linked({ text }: { text: string }) {
   return (
@@ -69,7 +69,8 @@ export function EventSheet({ n: id, leaving, occ: given }: { n: number; leaving?
   const todo = o.allDay ? todoState(ev.title) : null;
   const p = store.get(ev.key);
   const rule = p?.master?.rule;
-  const link = (MEET.exec(ev.url) ?? MEET.exec(ev.place) ?? MEET.exec(ev.notes))?.[0];
+  const url = asLink(ev.url);
+  const link = (MEET.exec(url) ?? MEET.exec(ev.place) ?? MEET.exec(ev.notes))?.[0];
   // The button already leads to the call.
   const where = (link ? ev.place.replace(link, '').replace(/[\s:,;|(–-]+$/gm, '') : ev.place).trim();
   const wx = !o.allDay ? hoursOf(forecast.value, o.day, zone.value).reduce<ReturnType<typeof hoursOf>[number] | null>((a, h) => (h.min <= o.startMin ? h : a), null) : null;
@@ -150,7 +151,7 @@ export function EventSheet({ n: id, leaving, occ: given }: { n: number; leaving?
             ))}
           </Fact>
         )}
-        {ev.url && ev.url !== link && <Fact icon="link-simple"><Linked text={ev.url} /></Fact>}
+        {url && url !== link && <Fact icon="link-simple"><Linked text={url} /></Fact>}
         {ev.notes.trim() && <Fact icon="note-blank"><p class="notes"><Linked text={ev.notes.trim()} /></p></Fact>}
         {again && <Fact icon="clock-counter-clockwise">{again}</Fact>}
       </ul>

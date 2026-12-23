@@ -3,6 +3,7 @@ import { joinIcs, splitIcs } from '../src/core/bundle.ts';
 import { DAY_MS, toDay } from '../src/core/cal.ts';
 import { setHomeZone } from '../src/core/event.ts';
 import { find } from '../src/core/find.ts';
+import { decodeIcs } from '../src/core/ics.ts';
 import { Store } from '../src/core/store.ts';
 import { habitFor, offers, often, suggest, suggestPlaces, usualHour } from '../src/core/suggest.ts';
 import { wallToUtc, zoneFor } from '../src/core/tz.ts';
@@ -44,6 +45,26 @@ describe('whole calendar files', () => {
   });
   it('does not choke on files that are not calendars', () => {
     for (const junk of ['', 'hello', 'BEGIN:VCALENDAR', 'BEGIN:VCALENDAR\nBEGIN:VEVENT\nEND:VCALENDAR', '\u0000\u0001', 'BEGIN:VEVENT\nDTSTART:20260101\nEND:VEVENT']) expect(splitIcs(junk, 'x').resources).toEqual([]);
+  });
+});
+
+describe('the letters in a calendar file', () => {
+  const bytes = (s: string, broken: number[] = []) => Uint8Array.from([...new TextEncoder().encode(s), ...broken]);
+  const latin = (s: string) => Uint8Array.from(s, (c) => c.charCodeAt(0));
+  it('are read as UTF-8, with or without a mark in front', () => {
+    expect(decodeIcs(bytes('SUMMARY:Blåbærtur 🫐'))).toBe('SUMMARY:Blåbærtur 🫐');
+    expect(decodeIcs(Uint8Array.of(0xef, 0xbb, 0xbf, ...bytes('SUMMARY:Tur')))).toBe('SUMMARY:Tur');
+  });
+  it('are found in older files too', () => {
+    expect(decodeIcs(latin('SUMMARY:Første skoledag på Åsen'))).toBe('SUMMARY:Første skoledag på Åsen');
+    expect(decodeIcs(latin('SUMMARY:\xcf\xf0\xe8\xe2\xe5\xf2'), 'windows-1251')).toBe('SUMMARY:Привет');
+    expect(decodeIcs(latin('SUMMARY:Bl\xe5b\xe6r'), 'UTF-8')).toBe('SUMMARY:Blåbær'); // whatever the server claims
+    expect(decodeIcs(latin('SUMMARY:Bl\xe5b\xe6r'), 'no-such-thing')).toBe('SUMMARY:Bl\ufffdb\ufffdr');
+    const wide = Uint8Array.of(0xff, 0xfe, ...[...'SUMMARY:Blåbær'].flatMap((c) => [c.charCodeAt(0) & 255, c.charCodeAt(0) >> 8]));
+    expect(decodeIcs(wide)).toBe('SUMMARY:Blåbær');
+  });
+  it('survive one broken letter among good ones', () => {
+    expect(decodeIcs(bytes('SUMMARY:Blåbær', [0xe5]))).toBe('SUMMARY:Blåbær\ufffd');
   });
 });
 

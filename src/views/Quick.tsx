@@ -55,6 +55,7 @@ export function toDraft(p: Parse, base: { day?: Day; from?: number; to?: number 
   const named = p.calendar && writable.value.find((c) => c.name === p.calendar)?.id;
   d.calId = m.calId ?? named ?? (habit && writable.value.some((c) => c.id === habit.calId) ? habit.calId : (defaultCalendar.value?.id ?? ''));
   d.place = m.place ?? (p.place || habit?.place || '');
+  d.url = p.url;
   if (allDay) {
     d.allDay = true;
     d.start = day * DAY_MS;
@@ -131,10 +132,10 @@ export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: a
     setMan({ ...man, ...x });
     input.current?.focus();
   };
-  /** Read as a place, meant as part of the name: it goes back there. */
-  const noPlace = () => {
-    const k = p.tokens.find((x) => x.kind === 'place');
-    if (p.place && k) setWords([...words, text.slice(k.from, k.to)]);
+  /** Read as a place or a link, meant as part of the name: it goes back there. */
+  const back = (kind: 'place' | 'link') => {
+    const k = p.tokens.find((x) => x.kind === kind);
+    if (k) setWords([...words, text.slice(k.from, k.to)]);
     else setMan({ ...man, place: '' });
     input.current?.focus();
   };
@@ -200,7 +201,8 @@ export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: a
             </select>
           </label>
           {d.rule && <Extra icon="repeat" text={ruleText(d.rule, d.tz)} off={() => drop({ rule: null })} />}
-          {d.place && <Extra icon="map-pin" text={d.place} off={noPlace} />}
+          {d.place && <Extra icon="map-pin" text={d.place} off={() => back('place')} />}
+          {d.url && <Extra icon="link-simple" text={d.url.replace(/^https?:\/\/(?:www\.)?/i, '')} off={() => back('link')} />}
           {d.alarms.map((a) => <Extra key={a} icon="bell" text={alarmText(a, d.allDay)} off={() => drop({ alert: null })} />)}
         </div>
         {clash.length > 0 && p.title && (

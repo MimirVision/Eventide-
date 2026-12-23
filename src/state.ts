@@ -439,6 +439,9 @@ const dayOf = (d: Draft): Day => {
   return wallDay(there ? utcToWall(zone.value, wallToUtc(there, d.start)) : d.start);
 };
 
+/** Said when something goes where it cannot be seen. */
+const unseen = (calId: string): string => (settings.value.hidden.includes(calId) ? `. ${store.calendar(calId)?.name ?? 'Its calendar'} is hidden` : '');
+
 export function addDraft(d: Draft, text?: string): void {
   // The calendar it was meant for may have gone while it was being written.
   if (!store.calendar(d.calId)) d = { ...d, calId: defaultCalendar.value?.id ?? d.calId };
@@ -446,7 +449,7 @@ export function addDraft(d: Draft, text?: string): void {
   const n = names.value;
   const day = dayOf(d);
   const when = day === today.value ? 'today' : day === today.value + 1 ? 'tomorrow' : n.day(day, { weekday: 'short', day: 'numeric', month: 'short' });
-  commit([{ calId: d.calId, href: `${outbox.collection(d.calId)}${uid}.ics`, ics }], text ?? `Added ${plainTitle(d.title)}, ${when}`, { day });
+  commit([{ calId: d.calId, href: `${outbox.collection(d.calId)}${uid}.ics`, ics }], (text ?? `Added ${plainTitle(d.title)}, ${when}`) + unseen(d.calId), { day });
 }
 
 const askScope = (verb: string): Promise<Scope | null> =>
@@ -470,7 +473,7 @@ export async function saveDraft(o: Occ, d: Draft): Promise<boolean> {
   }
   const out = rebase(d, draftOf(o), draftOf(cur));
   const day = dayOf(out);
-  commit(settle(saveEdit(store.get(o.ev.key)!, cur, out, scope), cur.ev.calId), day === cur.day ? 'Saved' : movedTo(out.title, day), { day });
+  commit(settle(saveEdit(store.get(o.ev.key)!, cur, out, scope), cur.ev.calId), (day === cur.day ? 'Saved' : movedTo(out.title, day)) + (out.calId === cur.ev.calId ? '' : unseen(out.calId)), { day });
   return true;
 }
 

@@ -19,6 +19,7 @@ const read = (s: string, c: Partial<ParseContext> = {}): string => {
     p.more > 0 && `+${p.more} days`,
     p.start !== null ? hm(p.start) + (p.end !== null ? `–${hm(p.end)}` : '') : p.length ? `${p.length} min` : p.whole && 'all day',
     p.place && `at ${p.place}`,
+    p.url && `<${p.url}>`,
     p.calendar && `in ${p.calendar}`,
     p.rule && formatRule(p.rule).replace('FREQ=', ''),
     p.until !== null && `until ${dt(p.until)}`,
@@ -79,6 +80,20 @@ const sets: [string, Partial<ParseContext>, [string, string][]][] = [
     ['Weekly review', 'Weekly review, WEEKLY'],
     ['Mia’s birthday 5 May', 'Mia’s birthday, 5.5.2027, YEARLY'],
     ['Birthday party Saturday 3pm', 'Birthday party, 26.12.2026, 15:00'],
+    ['Pay rent on the last day of the month', 'Pay rent, 31.12.2026, MONTHLY;BYMONTHDAY=-1'],
+    ['Party new years eve 20:00', 'Party, 31.12.2026, 20:00'],
+    ['Brunch easter sunday', 'Brunch, 28.3.2027'],
+    ['Easter egg hunt', 'Easter egg hunt, 28.3.2027'],
+    ['Easter shopping friday', 'Easter shopping, 25.12.2026'],
+    ['Lunch good friday', 'Lunch, 26.3.2027'],
+    ['Ash wednesday service 18:00', 'Ash wednesday service, 10.2.2027, 18:00'],
+    ['1/2 day off friday', '1/2 day off, 25.12.2026'],
+    ['1/2 marathon sunday 10:00', '1/2 marathon, 27.12.2026, 10:00'],
+    ['Dentist 1/2', 'Dentist, 1.2.2027'],
+    ['Call https://zoom.us/j/12345678 tomorrow at 10', 'Call, 24.12.2026, 10:00, <https://zoom.us/j/12345678>'],
+    ['Talk (https://ex.com/2026/12/24/party?at=9:30) friday 10', 'Talk, 25.12.2026, 10:00, <https://ex.com/2026/12/24/party?at=9:30>'],
+    ['Call with Ann at https://zoom.us/j/12345678 friday 10', 'Call with Ann, 25.12.2026, 10:00, <https://zoom.us/j/12345678>'],
+    ['https://www.ex.com/a/b tomorrow 9', 'ex.com, 24.12.2026, 9:00, <https://www.ex.com/a/b>'],
   ]],
   ['Norwegian', { locale: 'nb-NO', region: 'NO', holidays: 'NO' }, [
     ['Middag med Tor fredag kl 18', 'Middag med Tor, 25.12.2026, 18:00'],
@@ -98,6 +113,13 @@ const sets: [string, Partial<ParseContext>, [string, string][]][] = [
     ['Møte om 2 timer', 'Møte, 23.12.2026, 13:35'],
     ['Foreldresamtale 1/2 time torsdag 15:00', 'Foreldresamtale, 24.12.2026, 15:00–15:30'],
     ['Kjøpe t-skjorte lørdag', 'Kjøpe t-skjorte, 26.12.2026'],
+    ['Fri fredag', 'Fri, 25.12.2026'],
+    ['Skolen har fri i morgen', 'Skolen har fri, 24.12.2026'],
+    ['Fri 27. des til 3. jan', 'Fri, 27.12.2026–3.1.2027'],
+    ['1/2 dag fri fredag', '1/2 dag fri, 25.12.2026'],
+    ['Selskap 2. juledag 17', 'Selskap, 26.12.2026, 17:00'],
+    ['Lunsj 1. påskedag', 'Lunsj, 28.3.2027'],
+    ['Betale husleie siste dag i måneden', 'Betale husleie, 31.12.2026, MONTHLY;BYMONTHDAY=-1'],
   ]],
   ['An English phone in Norway', { locale: 'en-GB', region: 'NO', holidays: 'NO' }, [
     ['Dinner fredag kl 19', 'Dinner, 25.12.2026, 19:00'],
@@ -105,6 +127,10 @@ const sets: [string, Partial<ParseContext>, [string, string][]][] = [
     ['Dinner with Tor tomorrow at 7', 'Dinner with Tor, 24.12.2026, 19:00'],
     ['Middag i morgen 18-20', 'Middag, 24.12.2026, 18:00–20:00'],
     ['Dugnad lørdag 10.00', 'Dugnad, 26.12.2026, 10:00'],
+    ['Har fri i morgen', 'Har fri, 24.12.2026'],
+    ['Fri fredag', 'Fri, 25.12.2026'],
+    ['Dentist fri at 9', 'Dentist, 25.12.2026, 9:00'],
+    ['Fri dinner with Ann 19:00', 'Dinner with Ann, 25.12.2026, 19:00'],
   ]],
   ['Danish', { locale: 'da-DK', region: 'DK', holidays: 'DK' }, [
     ['Middag i aften kl 19', 'Middag, 23.12.2026, 19:00'],
@@ -117,6 +143,7 @@ const sets: [string, Partial<ParseContext>, [string, string][]][] = [
     ['Möte imorgon 9-10', 'Möte, 24.12.2026, 9:00–10:00'],
     ['Städa varannan fredag', 'Städa, 25.12.2026, WEEKLY;INTERVAL=2;BYDAY=FR'],
     ['Tandläkare den 14 januari kl 10.15', 'Tandläkare, 14.1.2027, 10:15'],
+    ['Hyra sista dagen i månaden', 'Hyra, 31.12.2026, MONTHLY;BYMONTHDAY=-1'],
   ]],
   ['German', { locale: 'de-DE', region: 'DE', holidays: 'DE' }, [
     ['Zahnarzt morgen um 9', 'Zahnarzt, 24.12.2026, 9:00'],
@@ -137,6 +164,8 @@ const sets: [string, Partial<ParseContext>, [string, string][]][] = [
     ['Dentiste demain à 9h30', 'Dentiste, 24.12.2026, 9:30'],
     ['Yoga tous les mardis à 18h', 'Yoga, 29.12.2026, 18:00, WEEKLY;BYDAY=TU'],
     ['Vacances du 1er au 14 juillet', 'Vacances, 1.7.2027–14.7.2027'],
+    ['Appeler mon père demain', 'Appeler mon père, 24.12.2026'],
+    ['Anniversaire de mon père', 'Anniversaire de mon père'],
   ]],
   ['Spanish', { locale: 'es-ES', region: 'ES', holidays: 'ES' }, [
     ['Cena con Ana el viernes a las 21', 'Cena con Ana, 25.12.2026, 21:00'],
@@ -165,6 +194,11 @@ describe('quick entry, by hand', () => {
   it('gives back what was only a name', () => {
     expect(read('Lunch at The Red Lion friday')).toBe('Lunch, 25.12.2026, at The Red Lion');
     expect(read('Lunch at The Red Lion friday', { words: ['at The Red Lion'] })).toBe('Lunch at The Red Lion, 25.12.2026');
+  });
+  it('leaves a link where it was', () => {
+    const s = 'Read https://ex.com/2026/12/24 friday';
+    expect(read(s)).toBe('Read, 25.12.2026, <https://ex.com/2026/12/24>');
+    expect(read(s, { words: ['https://ex.com/2026/12/24'] })).toBe('Read https://ex.com/2026/12/24, 25.12.2026');
   });
   it('keeps up with typing', () => {
     const s = 'Dinner with Maya and her two brothers at Trattoria Uno every second friday from 8 january 19:00-21:30 until 30 june remind me 1 hour before';

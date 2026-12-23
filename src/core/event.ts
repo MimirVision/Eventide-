@@ -581,6 +581,12 @@ function followStart(rule: RRule, m: CalEvent, o: Occ, d: Draft): RRule {
   return moveRule(rule, m.allDay ? wallDay(o.start) : wallDay(utcToWall(zone, o.start)), wallDay(d.start));
 }
 
+/** "example.com/tickets" is meant as an address on the web, whatever is left out in front of it. */
+export function asLink(s: string): string {
+  const t = s.trim();
+  return /^(?:[\p{L}\d](?:[\p{L}\d-]*[\p{L}\d])?\.)+\p{L}{2,}(?::\d+)?(?:[/?#]\S*)?$/u.test(t) ? `https://${t}` : t;
+}
+
 /** The rule of a series that is moved from one day to another: "the second Tuesday" may become the third Friday. */
 export function moveRule(was: RRule, oldDay: Day, newDay: Day): RRule {
   const rule = { ...was };

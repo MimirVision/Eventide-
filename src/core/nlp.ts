@@ -6,11 +6,11 @@
  * more likely to be an hour than the other way round.
  */
 import { DAY_MS, addMonths, daysInMonth, dow, fromDay, isoWeek, toDay, type Day } from './cal.ts';
-import { holidaysIn } from './holidays.ts';
+import { easter, holidaysIn } from './holidays.ts';
 import { firstOn, type RRule } from './rrule.ts';
 import { BIRTHDAY, TALK, tongues, type Talk } from './talk.ts';
 
-export type TokenKind = 'date' | 'time' | 'repeat' | 'place' | 'calendar' | 'alert' | 'length';
+export type TokenKind = 'date' | 'time' | 'repeat' | 'place' | 'calendar' | 'alert' | 'length' | 'link';
 export interface Token {
   kind: TokenKind;
   from: number;
@@ -30,6 +30,7 @@ export interface Parse {
   whole: boolean;
   todo: boolean;
   place: string;
+  url: string;
   calendar: string | null;
   rule: RRule | null;
   /** The last day of a repeat that was given one. */
@@ -60,7 +61,7 @@ const REMIND = 'remind me(?: to)?|alert me|with (?:an )?alert|alert(?=\\s+\\d)|r
 
 /** Fixed expressions that look like dates. */
 const IDIOM =
-  /\b(?:sat[- ]?nav|sat (?:exam|test|prep|scores?)|sun[- ]?(?:cream|screen|block|hat|lotion|bed|glasses|bath\w*|salutations?|set|rise|tan|care|protection)|24\/7|black friday|cyber monday|ash wednesday|maundy thursday|(?:shrove|pancake|taco) tuesday|(?:palm|advent|super(?: ?bowl)?) sunday|sunday (?:roast|school|times))\b/gi;
+  /\b(?:sat[- ]?nav|sat (?:exam|test|prep|scores?)|sun[- ]?(?:cream|screen|block|hat|lotion|bed|glasses|bath\w*|salutations?|set|rise|tan|care|protection)|24\/7|black friday|cyber monday|taco tuesday|(?:advent|super(?: ?bowl)?) sunday|sunday (?:roast|school|times))\b/gi;
 /** Read “The Thursday Murder Club”. */
 const QUOTED = /["“”„«»][^"“”„«»]+["“”„«»]/g;
 /** What stands before a number that is no time of day: page 10, room 12. */
@@ -72,6 +73,13 @@ const MEASURED = /^\s*(?:kr|€|eur|euros?|usd|nok|sek|dkk|\$|£|%|km|kg|l|liter
 const FEASTS: [string, number, number][] = [
   ['christmas eve', 12, 24], ['julaften', 12, 24], ['juleaften', 12, 24], ['julafton', 12, 24], ['heiligabend', 12, 24], ['christmas day', 12, 25], ['boxing day', 12, 26],
   ['new year’s eve', 12, 31], ['nyttårsaften', 12, 31], ['nytårsaften', 12, 31], ['nyårsafton', 12, 31], ['silvester', 12, 31], ['new year’s day', 1, 1], ['valentine’s day', 2, 14], ['halloween', 10, 31],
+];
+/** The same, counted from Easter Sunday. */
+const EASTERLY: [string, number][] = [
+  ['easter', 0], ['easter sunday', 0], ['easter monday', 1], ['easter saturday', -1], ['good friday', -2], ['maundy thursday', -3], ['palm sunday', -7], ['ash wednesday', -46], ['shrove tuesday', -47], ['pancake tuesday', -47], ['pancake day', -47],
+  ['påske', 0], ['påskedag', 0], ['påskeaften', -1], ['palmesøndag', -7], ['askeonsdag', -46], ['pinse', 49], ['pinseaften', 48], ['påsk', 0], ['påskdagen', 0], ['påskafton', -1], ['palmsöndag', -7], ['pingst', 49],
+  ['ostern', 0], ['ostersonntag', 0], ['karsamstag', -1], ['gründonnerstag', -3], ['palmsonntag', -7], ['aschermittwoch', -46], ['rosenmontag', -48], ['pfingsten', 49], ['pfingstsonntag', 49],
+  ['pasen', 0], ['eerste paasdag', 0], ['tweede paasdag', 1], ['pinksteren', 49], ['pâques', 0], ['pascua', 0], ['pasqua', 0], ['pasquetta', 1],
 ];
 /** "Mia’s birthday", "Bursdag Mia": comes round every year. The party does not, nor does the 80th. */
 const isBirthday = (title: string) =>
@@ -86,11 +94,15 @@ function feastsFrom(today: Day, countries: (string | undefined)[]): Map<string, 
   const map = new Map<string, Day>();
   const { y } = fromDay(today);
   for (const [name, m, d] of FEASTS) map.set(name, toDay(y, m, d) >= today ? toDay(y, m, d) : toDay(y + 1, m, d));
+  for (const [name, off] of EASTERLY) map.set(name, easter(y) + off >= today ? easter(y) + off : easter(y + 1) + off);
   for (const c of countries)
     if (c)
       for (const at of [y, y + 1])
         for (const [d, names] of holidaysIn(c, at))
-          if (d >= today) for (const s of names.split(/ · | \/ /)) if (!/\(/.test(s) && !map.has(low(s))) map.set(low(s), d);
+          if (d >= today)
+            for (const s of names.split(/ · | \/ /).filter((s) => !/\(/.test(s)))
+              // "1. juledag" is how it is written, whatever the list of holidays says.
+              for (const t of new Set([low(s), low(s).replace(/^første /, '1. ').replace(/^andre /, '2. ')])) if (!map.has(t)) map.set(t, d);
   named = { key, map };
   return map;
 }
@@ -100,6 +112,17 @@ const SOCIAL = /\b(?:dinner|drinks|party|concert|gig|show|film|movie|cinema|thea
 const EARLY = /\b(?:breakfast|wake|sunrise|early|alarm|frokost|frukost|frühstück|ontbijt|petit-déjeuner|desayuno|colazione)\b/i;
 /** Whoever writes down when a train leaves writes what it says on the ticket. */
 const TRAVEL = /\b(?:flight|fly|flight|train|ferry|boat|departure|flug|zug|bahn|fähre|tog|tåg|ferge|vol|vuelo|tren|volo|treno|trein|vlucht)\b/i;
+
+/** All letters, near enough. Browsers take seven times as long over a pattern with \p{L} in it, and there are two hundred. */
+const L = 'A-Za-z\\u00aa\\u00b5\\u00ba\\u00c0-\\u00d6\\u00d8-\\u00f6\\u00f8-\\u02af\\u0370-\\u1fff\\u3040-\\ud7ff';
+
+/** Short English weekdays that are everyday words elsewhere: "fri" is a day off up north, "mon" is "my" in French. */
+const WORDY: Record<string, string> = { nb: 'fri', nn: 'fri', no: 'fri', da: 'fri', sv: 'fri', fr: 'mon' };
+/** An English phone in such a country has to look at what stands around them. */
+const NEAR: Record<string, [string, string]> = {
+  fri: ['(?<!(?:har?|have|haft|hatt|tar?|tager?|tatt|får?|holder|er|är|helt)\\s+)', `(?!\\s+(?:i|fra|från|til|till|hel[ea]|på|og|och|den|om|uke|uge|vecka|[${L}]*dag[${L}]*)(?![${L}]))`],
+  mon: ['', `(?=\\.|[\\s,]*(?:$|[\\u0000\\d–-]|(?:at|from|until|till|to|with|in|on|for|by|and|noon|morning|afternoon|evening|night)(?![${L}])))`],
+};
 
 const GONE = '\u0000';
 const KEPT = '\ue000';
@@ -185,10 +208,13 @@ function words(locale: string, region = ''): Words {
     }
   });
   const beside = `(?=\\.|[\\s,]*(?:$|[\\u0000\\d–-]|kl(?![${L}])))`;
+  const own = WORDY[lang(tags[0])];
+  const odd = tags.map((t) => WORDY[lang(t)]).find((s) => s && s !== own);
+  const english = [...EN_SHORT.map(([d]) => d).filter((d) => d !== own && d !== odd).sort((a, b) => b.length - a.length), ...(odd ? [NEAR[odd].join(odd)] : [])].join('|');
   const talk = tags.map((t) => TALK[lang(t)]).filter((t) => !!t);
   const w: Words = {
     talk, day, month, rel, short, dots,
-    DAYS: `(?:${alt(long)}|(?<!(?:with|med|mit|avec|con|met|hos|bei|chez|call|meet|ring)\\s+)(?:(?:${alt(EN_SHORT.map(([d]) => d))})${short.size ? `|(?:${alt(short)})${beside}` : ''}))`,
+    DAYS: `(?:${alt(long)}|(?<!(?:with|med|mit|avec|con|met|hos|bei|chez|call|meet|ring)\\s+)(?:(?:${english})${short.size ? `|(?:${alt(short)})${beside}` : ''}))`,
     ANYDAY: `(?:${alt(day.keys())})\\.?`,
     MANY: `(?:${alt(many)})`,
     french: tags.some((t) => lang(t) === 'fr'),
@@ -199,8 +225,6 @@ function words(locale: string, region = ''): Words {
   return w;
 }
 
-/** All letters, near enough. Browsers take seven times as long over a pattern with \p{L} in it, and there are two hundred. */
-const L = 'A-Za-z\\u00aa\\u00b5\\u00ba\\u00c0-\\u00d6\\u00d8-\\u00f6\\u00f8-\\u02af\\u0370-\\u1fff\\u3040-\\ud7ff';
 const compiled = new Map<string, RegExp>();
 function rx(src: string, flags: string): RegExp {
   const key = flags + src;
@@ -215,7 +239,7 @@ function rx(src: string, flags: string): RegExp {
 const B = `(?<![${L}0-9\\u0000\\ue000])`;
 const E = `(?![${L}0-9])`;
 const FREQ = ['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'] as const;
-const EMPTY: Parse = { title: '', day: null, endDay: null, start: null, end: null, length: null, more: 0, allDay: false, whole: false, todo: false, place: '', calendar: null, rule: null, until: null, alert: null, tokens: [] };
+const EMPTY: Parse = { title: '', day: null, endDay: null, start: null, end: null, length: null, more: 0, allDay: false, whole: false, todo: false, place: '', url: '', calendar: null, rule: null, until: null, alert: null, tokens: [] };
 
 export function parseQuick(input: string, ctx: ParseContext): Parse {
   if (!input.trim()) return { ...EMPTY, tokens: [] };
@@ -253,6 +277,16 @@ export function parseQuick(input: string, ctx: ParseContext): Parse {
     return re.exec(left);
   };
 
+  // A web address is the link, however many dates and hours there are in it. "At" before one is no place.
+  const web = /(?:(?<![\p{L}\p{N}])(?:at|via|on|@)\s*)?(https?:\/\/[^\s<>"“”\ue000]*[^\s<>"“”\ue000.,;:!?)\]’'])[.,;:!?]*/iu.exec(left);
+  /** What was written, without addresses: a party in one of those is none. */
+  const prose = input.replace(/https?:\/\/\S+/gi, '');
+  if (web) {
+    out.url = web[1];
+    take('link', web.index, web.index + web[0].length);
+    left = left.replace(/https?:\/\/\S+/gi, (s) => KEPT.repeat(s.length));
+  }
+
   // ---------------------------------------------------------------- the small words, in all languages at once
 
   type Plain = { [K in keyof Talk]-?: Talk[K] extends string | undefined ? K : never }[keyof Talk];
@@ -282,6 +316,9 @@ export function parseQuick(input: string, ctx: ParseContext): Parse {
   const dated = () => out.tokens.filter((t) => t.kind === 'date' || t.kind === 'repeat');
   const after = (from: number) => dated().some((t) => t.to <= from && !/[^\s,\u0000]/.test(left.slice(t.to, from)));
   const beside = (from: number, to: number) => after(from) || dated().some((t) => t.from >= to && !/[^\s,]/.test(left.slice(to, t.from)));
+
+  // 1/2 day off, 1/2 marathon
+  left = left.replace(rx(`(?<![\\d/])(?:1/[234]|2/3|3/4)(?=\\s*(?:${part('units', 0)}|marathons?|maraton|term|price)(?![${L}]))`, 'gi'), (s) => KEPT.repeat(s.length));
 
   const todo = /^\s*(?:\[ ?\]|todo:?|to-do:?|task:?|☐)\s+/i.exec(left);
   if (todo) {
@@ -323,13 +360,13 @@ export function parseQuick(input: string, ctx: ParseContext): Parse {
     if (half === 'a' && hh === 12) hh = 0;
     return hh * 60 + mm;
   };
-  const social = SOCIAL.test(input) || rx(`${B}(?:${any('tonight')}|${EVENING})${E}`, 'i').test(input);
-  let early = EARLY.test(input);
+  const social = SOCIAL.test(prose) || rx(`${B}(?:${any('tonight')}|${EVENING})${E}`, 'i').test(prose);
+  let early = EARLY.test(prose);
   /** Written the 24-hour way: 09, 17. */
   const military = (h: string) => h.length === 2 && (h[0] === '0' || +h > 12);
   /** A bare "7" for something social means the evening, "5" the afternoon. Whoever wakes up at 5, or flies at 6:40, means just that. */
   const guess = (h: string, m: string | undefined, min: number): number => {
-    if (military(h) || early || min < 60 || (m !== undefined && (h.length === 2 || TRAVEL.test(input)))) return min;
+    if (military(h) || early || min < 60 || (m !== undefined && (h.length === 2 || TRAVEL.test(prose)))) return min;
     return min < (social ? 12 : m !== undefined && ctx.h12 === false ? 5 : 7) * 60 ? min + 720 : min;
   };
   const endAfter = (start: number, e: number, h: string, ap?: string) => (e > start ? e : !ap && !military(h) && e + 720 > start ? e + 720 : e + 1440);
@@ -453,6 +490,10 @@ export function parseQuick(input: string, ctx: ParseContext): Parse {
   const monthly = (m: RegExpExecArray) => void (out.rule = rule({ freq: 'MONTHLY', byday: [{ n: ordOf(m[1]), wd: wdOf(m[2]) }] }));
   const OTHER = ['(?:every|each)\\s+other', any('other')].filter(Boolean).join('|');
   const repeats =
+    find('repeat', `(?:(?:${EVERY})\\s+)?${ONS}(?:${part('ord', 4)})\\s+(?:${part('units', 0)}|dagen)\\s+(?:${MONTHLY})`, () => {
+      out.rule = rule({ freq: 'MONTHLY', bymonthday: [-1] });
+      out.day = addMonths(toDay(ty.y, ty.m, 1), 1) - 1;
+    }) ||
     find('repeat', `(?:(?:${EVERY})\\s+)?${ONS}${nth}\\s+(?:${MONTHLY})`, monthly) ||
     find('repeat', `(?:(?:every|each)\\s+month|monthly)\\s+on\\s+the\\s+${nth}`, monthly) ||
     find('repeat', `(?:${OTHER})\\s+(?:${UNIT}|(${LIST}))`, (m) => {
@@ -580,13 +621,14 @@ export function parseQuick(input: string, ctx: ParseContext): Parse {
     }
     return null;
   };
-  const away = /\b(?:vacation|holidays?|ferie|semester|urlaub|vakantie|vacances|vacaciones|vacanza|leave|closed|stengt)\b/i.test(input);
+  const away = /\b(?:vacation|holidays?|ferie|semester|urlaub|vakantie|vacances|vacaciones|vacanza|leave|closed|stengt)\b/i.test(prose);
   /** A name for a day stays in the title where it is one: "Weekend trip", "Christmas Eve at Nana's". */
   const naming = (m: RegExpExecArray) => m[1] === undefined && (opens(m.index) || noun(m.index + m[0].length));
   const feasts = feastsFrom(today, [ctx.holidays, ...w.homes]);
-
+  /** "New Years Eve" is good enough. */
+  const plainly = (s: string) => low(s).replace(/['’]/g, '');
   const feast = (names: string[]) =>
-    find('date', `((?:${ON})\\s+)*(${names.map((s) => esc(s).replace(/['’]/g, "['’]")).join('|') || GONE})`, (m) => setDays(feasts.get(low(m[2]).replace(/'/g, '’')) ?? null), naming);
+    find('date', `((?:${ON})\\s+)*(${names.map((s) => esc(s).replace(/['’]/g, "['’]?")).join('|') || GONE})`, (m) => setDays(feasts.get(names.find((s) => plainly(s) === plainly(m[2])) ?? '') ?? null), naming);
   const weekly = (s: string) => rx(`(?:^|\\s)${DAYS}$`, 'i').test(s); // Good Friday, Easter Monday
 
   if (out.day === null)
@@ -851,7 +893,9 @@ export function parseQuick(input: string, ctx: ParseContext): Parse {
     .replace(out.alert !== null ? /^(?:to|about|that|å|at|att)\s+/i : /^of\s+/i, '')
     .replace(/\s+([,;.])(?=\s|$)/g, '$1')
     .replace(TRIM, '');
-  if (out.title) out.title = out.title.charAt(0).toLocaleUpperCase() + out.title.slice(1);
+  // A link and nothing else is called after where it leads.
+  if (!out.title && out.url) out.title = out.url.replace(/^https?:\/\/(?:www\.)?|[/?#].*$/gi, '');
+  else if (out.title) out.title = out.title.charAt(0).toLocaleUpperCase() + out.title.slice(1);
 
   // ---------------------------------------------------------------- filling the gaps
 

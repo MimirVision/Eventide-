@@ -1,4 +1,5 @@
 /** CalDAV as the app needs it: requests through our own server, answers as plain objects. */
+import { decodeIcs } from '../core/ics.ts';
 import type { Calendar } from '../core/types.ts';
 
 export type Kind = 'offline' | 'signin' | 'busy' | 'refused' | 'server';
@@ -43,6 +44,15 @@ export const bodyOf = (r: Response): Promise<string> =>
   r.text().catch(() => {
     throw offline();
   });
+
+/** The same for a calendar from somewhere else, which may be in another alphabet. */
+export const icsOf = (r: Response): Promise<string> =>
+  r.arrayBuffer().then(
+    (b) => decodeIcs(new Uint8Array(b), /charset="?([\w-]+)/i.exec(r.headers.get('content-type') ?? '')?.[1]),
+    () => {
+      throw offline();
+    },
+  );
 
 const D = 'DAV:';
 const C = 'urn:ietf:params:xml:ns:caldav';

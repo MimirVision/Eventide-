@@ -7,14 +7,14 @@
  */
 import { batch, effect } from '@preact/signals';
 import { splitIcs } from '../core/bundle.ts';
-import { newUid, withUid, type Change } from '../core/event.ts';
+import { asLink, newUid, withUid, type Change } from '../core/event.ts';
 import { parseICS, text } from '../core/ics.ts';
 import { merge3, sameEvent } from '../core/merge.ts';
 import { plainTitle } from '../core/store.ts';
 import { resKey, type Calendar, type Resource } from '../core/types.ts';
 import { local, mode, say, store } from '../state.ts';
 import { account, LEAVING, remote, servers, setSync, stuck, sync } from './account.ts';
-import { api, bodyOf, changesSince, del, fetchBetween, fetchEvents, listAll, listCalendars, pathOf, put, stop, Trouble, type Listed, type Remote } from './dav.ts';
+import { api, bodyOf, changesSince, del, fetchBetween, fetchEvents, icsOf, listAll, listCalendars, pathOf, put, stop, Trouble, type Listed, type Remote } from './dav.ts';
 import { db, type CalendarRow, type Queued } from './db.ts';
 import { begin, COLORS, dressed, forgetAll, putCalendar, relay, removeCalendar, sortCals } from './library.ts';
 
@@ -331,7 +331,7 @@ async function readFeed(row: CalendarRow): Promise<string> {
     return row.name;
   }
   if (!r.ok) throw new Trouble('server', 'That link could not be read.', r.status);
-  const o = splitIcs(await bodyOf(r), row.id, row.name);
+  const o = splitIcs(await icsOf(r), row.id, row.name);
   const cal = { ...plain(row), name: row.id.startsWith('feed-') && o.name ? o.name : row.name };
   const entry: CalendarRow = { ...row, ...cal, ctag: r.headers.get('x-feed-etag') ?? undefined, checked: Date.now() };
   rows.set(row.id, entry);
@@ -349,9 +349,12 @@ async function feeds(byHand: boolean): Promise<void> {
   }
 }
 async function subscribe(link: string): Promise<string> {
+  const url = asLink(link);
+  const here = [...rows.values()].find((r) => r.source === 'feed' && r.url === url);
+  if (here) throw new Error(`You already have that one. It is called ${store.calendar(here.id)?.name ?? here.name}.`);
   const id = `feed-${Date.now().toString(36)}`;
   const used = new Set(store.calendars.value.map((c) => c.color));
-  return readFeed({ id, key: id, name: 'Subscribed calendar', color: COLORS.find((c, i) => i % 2 && !used.has(c)) ?? COLORS[9], source: 'feed', url: link, readOnly: true, shared: false, order: 200 + rows.size });
+  return readFeed({ id, key: id, name: 'Subscribed calendar', color: COLORS.find((c, i) => i % 2 && !used.has(c)) ?? COLORS[9], source: 'feed', url, readOnly: true, shared: false, order: 200 + rows.size });
 }
 
 // ---------------------------------------------------------------- when to do it

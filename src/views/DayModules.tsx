@@ -138,25 +138,28 @@ function Hourly({ d, day, hrs }: { d: Day; day: DayWx; hrs: ReturnType<typeof ho
   );
 }
 
-export function birthdaysNear(d: Day): { o: Occ; age: number | null; in: number }[] {
-  const out: { o: Occ; age: number | null; in: number }[] = [];
+export function birthdaysNear(d: Day): { o: Occ; age: number | null }[] {
+  const out: { o: Occ; age: number | null }[] = [];
   for (let i = 0; i <= 30; i++)
-    for (const r of rowsFor(d + i)) if (r.kind === 'birthday') out.push({ o: r.occ!, age: ageOf(r.occ!), in: i });
+    for (const r of rowsFor(d + i)) if (r.kind === 'birthday') out.push({ o: r.occ!, age: ageOf(r.occ!) });
   return out.slice(0, 5);
 }
 export function Birthdays({ d }: { d: Day }) {
   const list = birthdaysNear(d);
   const n = names.value;
+  const t = today.value;
+  /** "Turns 8 tomorrow" on today's page, "turns 8 this day" on that of the day itself. */
+  const when = (on: Day) => (on - t === 0 ? 'today' : on - t === 1 ? 'tomorrow' : on === d ? 'this day' : on === d + 1 ? 'the day after' : n.day(on, { weekday: 'short', day: 'numeric', month: 'short' }));
   return (
     <>
       <h2>Birthdays</h2>
       <ul class="plain">
-        {list.map(({ o, age, in: i }) => (
+        {list.map(({ o, age }) => (
           <li key={o.id}>
             <button data-occ={o.id} onClick={() => push({ kind: 'event', occ: o })}>
               <Icon name="cake-fill" size={20} />
               <b>{whose(plainTitle(o.ev.title))}</b>
-              <span>{age ? `${i ? 'turns' : 'is'} ${age}` : ''} {i === 0 ? 'today' : i === 1 ? 'the day after' : n.day(o.day, { weekday: 'short', day: 'numeric', month: 'short' })}</span>
+              <span>{age ? `${o.day < t ? 'turned' : o.day === t ? 'is' : 'turns'} ${age} ` : ''}{when(o.day)}</span>
             </button>
           </li>
         ))}

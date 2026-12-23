@@ -571,6 +571,9 @@ part('links to subscribe to', async ({ ada, a, check }) => {
   await ask('webcal://club.example/matches.ics');
   check('a link becomes a calendar with its own name', await says(a, /Subscribed to Harbour FC/));
   check('its events are there', (await found(a, 'match')).length === 2, JSON.stringify(await found(a, 'match')));
+  await ask('webcal://club.example/matches.ics');
+  check('the same link again is no second calendar', await until(async () => /already have that one\. It is called Harbour FC/.test(await oops())), await oops());
+  await clear(a);
   await a.keyboard.press('/');
   await a.getByRole('searchbox').fill('Home match');
   await a.locator('.found button', { hasText: 'Home match' }).first().click();
@@ -595,6 +598,55 @@ part('links to subscribe to', async ({ ada, a, check }) => {
   await until(async () => (await stored(a, 'calendars')).length === 3);
   await clear(a);
   check('unsubscribing removes it and nothing else', (await found(a, 'match')).length === 0 && (await found(a, 'cabin')).length === 1);
+}, 'ada');
+
+part('a link in an older alphabet', async ({ ada, a, check }) => {
+  const asked = [];
+  await ada.ctx.route('**/api/feed', (r) => {
+    asked.push(r.request().postDataJSON().url);
+    const text = event({ uid: 'L1', title: 'Første øvelse på Ås', start: `${ymd(2)}T180000`, end: `${ymd(2)}T200000` }).replace('BEGIN:VCALENDAR', 'BEGIN:VCALENDAR\r\nX-WR-CALNAME:Blåbærkoret');
+    return r.fulfill({ contentType: 'text/calendar; charset=utf-8', body: Buffer.from(text, 'latin1') });
+  });
+  await menu(a);
+  await a.getByRole('button', { name: 'Connect or import' }).click();
+  await a.getByLabel('Link to a public calendar').fill('koret.example/plan.ics');
+  await a.keyboard.press('Enter');
+  check('a link works without its beginning', (await says(a, /Subscribed to Blåbærkoret/)) && asked.join() === 'https://koret.example/plan.ics', asked.join());
+  await clear(a);
+  check('and every letter is right', (await found(a, 'Første øvelse på Ås')).length === 1);
+}, 'ada');
+
+part('a place for the weather', async ({ ada, a, check }) => {
+  const towns = { ber: [['Bern', 46.95, 7.45]], bergen: [['Bergen', 60.39, 5.32], ['Bergen op Zoom', 51.5, 4.29]], nowhereton: [] };
+  await ada.ctx.route(/geocoding-api\.open-meteo\.com/, async (r) => {
+    const q = new URL(r.request().url()).searchParams.get('name').toLowerCase();
+    await sleep(q === 'nowhereton' ? 1200 : 500); // an answer that is slower than the one after it
+    await r.fulfill({ json: { results: (towns[q] ?? []).map(([name, latitude, longitude]) => ({ name, latitude, longitude, country: 'Somewhere' })) } });
+  });
+  const place = () => a.locator('.settings .line', { hasText: 'Place' }).locator('em').innerText();
+  const open = async () => {
+    await menu(a);
+    await a.locator('.menusheet').getByRole('button', { name: 'Settings' }).click();
+    await a.locator('.settings .line', { hasText: 'Place' }).click();
+    await a.getByLabel('Town or city').waitFor();
+  };
+  await open();
+  await a.getByLabel('Town or city').pressSequentially('Bergen', { delay: 20 });
+  await a.keyboard.press('Enter');
+  check('Enter waits for what was typed', await until(async () => !(await a.locator('.placesheet').count())));
+  check('and takes that, not the first of an older list', (await place()) === 'Bergen', await place());
+  await clear(a);
+  await open();
+  const field = a.getByLabel('Town or city');
+  await field.fill('Nowhereton');
+  await sleep(400);
+  await field.fill('Bergen');
+  await a.locator('.placesheet .rows', { hasText: 'Bergen op Zoom' }).waitFor();
+  await sleep(1000);
+  check('an answer that comes late says nothing about what is asked now', !(await a.locator('.placesheet .nothing').count()));
+  await field.fill('Nowhereton');
+  await a.keyboard.press('Enter');
+  check('no such place: it says so and stays open', await until(async () => /No place by that name/.test(await a.locator('.placesheet .nothing').innerText().catch(() => ''))));
 }, 'ada');
 
 part('the icon\'s own menu', async ({ w, a, check }) => {

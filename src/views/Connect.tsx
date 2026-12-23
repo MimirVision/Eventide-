@@ -113,6 +113,7 @@ function Subscribe() {
   return (
     <form class="signin" onSubmit={async (e) => {
       e.preventDefault();
+      if (!url.trim() || busy) return;
       setBusy(true);
       setNote('');
       try {
@@ -127,7 +128,7 @@ function Subscribe() {
     }}>
       <label class="field">
         <span>Link to a public calendar</span>
-        <input type="url" inputMode="url" autocapitalize="off" autocorrect="off" placeholder="webcal://" value={url} onInput={(e) => setUrl(e.currentTarget.value)} />
+        <input type="text" inputMode="url" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck={false} placeholder="webcal://" value={url} onInput={(e) => setUrl(e.currentTarget.value)} />
       </label>
       {note && <p class="oops" role="alert"><Icon name="warning-circle" size={17} />{note}</p>}
       {url.trim() && <button class="primary small" disabled={busy}>{busy ? 'Fetching' : 'Subscribe'}</button>}

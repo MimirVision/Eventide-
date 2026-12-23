@@ -1,7 +1,7 @@
 /** Every field, for when one line is not enough. */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { DAY_MS, daysInMonth, dow, fromDay, type Day } from '../core/cal.ts';
-import { draftOf, endAt, lastDay as endOf, moveRule, untilOn } from '../core/event.ts';
+import { asLink, draftOf, endAt, lastDay as endOf, moveRule, untilOn } from '../core/event.ts';
 import { span } from '../core/locale.ts';
 import { firstOn, formatRule, parseRule, WD, type RRule } from '../core/rrule.ts';
 import { asTodo, plainTitle, todoState } from '../core/store.ts';
@@ -62,7 +62,7 @@ export function Editor({ n: id, leaving, draft, todo: ticked, occ }: { n: number
   const save = async () => {
     // "Mondays" starts on a Monday. One event of a series may be moved anywhere, as long as the rule is left alone.
     const wait = d.rule && (!base?.rule || formatRule(d.rule) !== formatRule(base.rule)) ? (firstOn(d.rule, on) - on) * DAY_MS : 0;
-    const out = { ...d, start: d.start + wait, end: d.end + wait, title: todo ? asTodo(d.title.trim() || 'To-do', !!occ && todoState(occ.ev.title) === 'done') : d.title.trim() || 'New event' };
+    const out = { ...d, start: d.start + wait, end: d.end + wait, url: d.url === base?.url ? d.url : asLink(d.url), title: todo ? asTodo(d.title.trim() || 'To-do', !!occ && todoState(occ.ev.title) === 'done') : d.title.trim() || 'New event' };
     if (occ) {
       if (!(await saveDraft(occ, out))) return;
       const under = layers.value.find((l) => l.kind === 'event' && !l.leaving);
@@ -238,7 +238,7 @@ function Fit({ d, occ, move }: { d: Draft; occ?: Occ; move: (ms: number) => void
     <div class="fit nopull">
       <div class="fitbar"
         onPointerDown={(e) => { const m = at(e); grab.current = m >= from - 20 && m <= to + 20 ? m - from : (to - from) / 2; e.currentTarget.setPointerCapture(e.pointerId); if (m < from - 20 || m > to + 20) move(on * DAY_MS + clamp(Math.round((m - grab.current) / 15) * 15, 0, 1439) * 60_000); }}
-        onPointerMove={(e) => grab.current !== null && move(on * DAY_MS + clamp(Math.round((at(e) - grab.current) / 15) * 15, 0, 1425) * 60_000)}
+        onPointerMove={(e) => !e.buttons ? (grab.current = null) : grab.current !== null && move(on * DAY_MS + clamp(Math.round((at(e) - grab.current) / 15) * 15, 0, 1425) * 60_000)}
         onPointerUp={() => (grab.current = null)} onPointerCancel={() => (grab.current = null)}>
         {others.map((o) => <s key={o.id} style={`left:${x(o.day < on ? 0 : o.startMin)}%;width:${Math.max(0.8, x(o.endDay > on ? 1440 : o.endMin) - x(o.day < on ? 0 : o.startMin))}%;--c:${colorOf(o)}`} />)}
         <b class={hit.length ? 'clash' : ''} style={`left:${x(from)}%;width:${Math.max(2, x(to) - x(from))}%`} />

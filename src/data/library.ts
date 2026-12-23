@@ -2,6 +2,7 @@
 import { batch } from '@preact/signals';
 import { joinIcs, splitIcs } from '../core/bundle.ts';
 import type { Change } from '../core/event.ts';
+import { decodeIcs } from '../core/ics.ts';
 import { resKey, type Calendar, type Resource } from '../core/types.ts';
 import { local, mode, outbox, set, settings, store, today, zone } from '../state.ts';
 import { account, LEAVING, type Account } from './account.ts';
@@ -9,6 +10,12 @@ import { db, type CalendarRow } from './db.ts';
 import { DEMO_CALENDARS, DEMO_FRIENDS, demoResources } from './demo.ts';
 
 export const COLORS = ['#ff6b5e', '#ff9234', '#ffb02e', '#e6c229', '#7bc043', '#2fb58f', '#22b8cf', '#3f9bf2', '#5b7cfa', '#9b6df2', '#d65db1', '#f2679b', '#a07855', '#8a97a6'];
+
+/** One that no calendar has yet. */
+export const freshColor = (): string => {
+  const used = new Set(store.calendars.value.map((c) => c.color.toLowerCase()));
+  return [7, 4, 1, 9, 5, 0, 11, 6, 3, 8, 10, 2, 12, 13].map((i) => COLORS[i]).find((c) => !used.has(c)) ?? COLORS[store.calendars.value.length % COLORS.length];
+};
 
 /** Own names and colours win over what the server says, on this device only. */
 export function dressed(c: Calendar): Calendar {
@@ -110,17 +117,28 @@ export interface Imported {
   skipped: number;
 }
 export async function importFiles(files: File[]): Promise<Imported[]> {
+  // All are read before the first is kept, so that a wrong one among them does not leave half of the rest behind.
+  const read = await Promise.all(
+    files.map(async (f, i) => {
+      const source = decodeIcs(new Uint8Array(await f.arrayBuffer()));
+      if (!/BEGIN:VCALENDAR/i.test(source)) throw new Error(`${f.name} is not a calendar file. Look for one that ends in .ics.`);
+      const id = `file-${Date.now().toString(36)}${i}`;
+      const o = splitIcs(source, id, f.name.replace(/\.(ics|ical|ifb|icalendar)$/i, ''));
+      if (!o.resources.length) throw new Error(`${f.name} has no events in it.`);
+      return { ...o, id };
+    }),
+  );
   const out: Imported[] = [];
-  for (const f of files) {
-    const source = await f.text();
-    if (!/BEGIN:VCALENDAR/i.test(source)) throw new Error(`${f.name} is not a calendar file. Look for one that ends in .ics.`);
-    const id = `file-${Date.now().toString(36)}${out.length}`;
-    const o = splitIcs(source, id, f.name.replace(/\.(ics|ical|ifb|icalendar)$/i, ''));
-    if (!o.resources.length) throw new Error(`${f.name} has no events in it.`);
+  for (const o of read) {
+    const { id } = o;
+    // Two of the same name could not be told apart.
+    const taken = new Set(mode.peek() === 'sample' ? [] : store.calendars.value.map((c) => c.name));
+    let { name } = o;
+    for (let k = 2; taken.has(name); k++) name = `${o.name} ${k}`;
     const used = new Set(store.calendars.value.filter((c) => mode.peek() !== 'sample' || c.id.startsWith('file-')).map((c) => c.color.toLowerCase()));
     const color = o.color ?? COLORS.filter((_, i) => i % 3 === 1).find((c) => !used.has(c)) ?? COLORS[(out.length * 3) % COLORS.length];
-    await putCalendar({ id, name: o.name, color, source: 'local', readOnly: false, shared: false, order: 100 + store.calendars.value.length }, o.resources);
-    out.push({ name: o.name, count: o.resources.length, skipped: o.skipped });
+    await putCalendar({ id, name, color, source: 'local', readOnly: false, shared: false, order: 100 + store.calendars.value.length }, o.resources);
+    out.push({ name, count: o.resources.length, skipped: o.skipped });
   }
   return out;
 }
