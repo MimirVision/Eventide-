@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { gone, pop } from '../state.ts';
 import { Crest } from './Crest.tsx';
 import { Icon } from './Icon.tsx';
+import { useBack } from './keyboard.ts';
 import { calm, EASE, leave, run, wide } from './motion.ts';
 import { onPull } from './pull.ts';
 import { surface } from './tone.ts';
@@ -27,7 +28,6 @@ export interface SheetProps {
 export function Sheet({ n, leaving, title, side, children, footer, tall, tone, label, class: cls = '' }: SheetProps) {
   const panel = useRef<HTMLDivElement>(null);
   const veil = useRef<HTMLDivElement>(null);
-  const back = useRef(typeof document === 'undefined' ? null : document.activeElement);
   const close = () => pop(n);
 
   useLayoutEffect(() => {
@@ -39,10 +39,8 @@ export function Sheet({ n, leaving, title, side, children, footer, tall, tone, l
       el.querySelectorAll('.crest path').forEach((x) => void run(x, [{ transform: 'scaleY(2.6)' }, { transform: 'scaleY(.7)', offset: 0.6 }, { transform: 'scaleY(1)' }], 1300, 'ease-out'));
     }
     if (!el.contains(document.activeElement)) el.focus({ preventScroll: true });
-    return () => {
-      if (back.current instanceof HTMLElement && back.current.isConnected) back.current.focus({ preventScroll: true });
-    };
   }, []);
+  useBack(panel, leaving);
 
   useLayoutEffect(() => {
     if (!leaving) return;

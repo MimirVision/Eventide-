@@ -57,7 +57,7 @@ const KIND = {
 export function Field({ type, value, min = KIND[type].min, max = KIND[type].max, label, set, clear, enter }: { type: keyof typeof KIND; value: number | null; min?: number; max?: number; label: string; set: (v: number) => void; clear?: () => void; enter?: () => void }) {
   const el = useRef<HTMLInputElement>(null);
   const { text, read } = KIND[type];
-  const show = () => void (el.current!.value = value === null ? '' : text(value));
+  const show = () => void (el.current && (el.current.value = value === null ? '' : text(value))); // it may lose the focus by being taken away
   useLayoutEffect(() => {
     if (document.activeElement !== el.current) show();
   });

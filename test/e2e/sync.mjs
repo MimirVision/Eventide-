@@ -751,6 +751,16 @@ part('the icon\'s own menu', async ({ w, a, check }) => {
   const fresh = await w.phone('nobody');
   await fresh.page.goto(`${w.url}/?new`);
   check('before the first use it shows the welcome instead', await fresh.page.getByRole('button', { name: 'Connect my calendar' }).isVisible());
+  check('which has the keyboard to itself', await fresh.page.evaluate(() => document.querySelector('.stage').inert && document.activeElement.matches('.welcome')));
+  await sleep(1800);
+  // Its water parts into the days of the list.
+  const top = (sel) => fresh.page.evaluate((sel) => document.querySelector(sel)?.getBoundingClientRect().top, sel);
+  const from = await top('.wl');
+  await fresh.page.getByRole('button', { name: 'Look around first' }).click();
+  await sleep(420);
+  const [water, today] = [await top('.wl'), await top('.band.today')];
+  check('it leaves as the water parts into the days', water !== undefined && Math.abs(water - today) < Math.abs(from - today) / 2, `${from} -> ${water}, today ${today}`);
+  check('and then the list is awake', await until(async () => !(await fresh.page.locator('.welcome').count()) && !(await fresh.page.evaluate(() => document.querySelector('.stage').inert))));
 }, 'ada');
 
 part('two windows at once', async ({ w, cloud, ada, a, check, family, has, count }) => {

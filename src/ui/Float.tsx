@@ -4,6 +4,7 @@ import { ghost } from '../views/drop.ts';
 import { menu, toast } from '../state.ts';
 import { Icon, type IconName } from './Icon.tsx';
 import { safe } from './hooks.ts';
+import { focused } from './keyboard.ts';
 import { clamp, EASE, mouse, run } from './motion.ts';
 
 export function Toast() {
@@ -44,9 +45,30 @@ export function Ghost() {
 export function Menu() {
   const m = menu.value;
   const ref = useRef<HTMLDivElement>(null);
+  /** What had the focus before, and has it again afterwards. */
+  const from = useRef<HTMLElement | null>(null);
+  const back = () => from.current?.focus({ preventScroll: true });
+  const close = () => {
+    menu.value = null;
+    back();
+  };
+  const keys = (e: KeyboardEvent) => {
+    const all = [...ref.current!.querySelectorAll('button')];
+    const i = all.indexOf(document.activeElement as HTMLButtonElement);
+    const to = { ArrowDown: i + 1, ArrowUp: i < 0 ? all.length - 1 : i - 1 + all.length, Home: 0, End: all.length - 1 }[e.key];
+    if (e.key === 'Tab') close();
+    else if (to !== undefined) all[to % all.length].focus();
+    else return;
+    e.preventDefault();
+  };
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!m || !el) return;
+    if (!m || !el) {
+      if (!focused()) back();
+      from.current = null;
+      return;
+    }
+    from.current = document.activeElement as HTMLElement;
     const w = el.offsetWidth;
     const h = el.offsetHeight;
     const x = Math.min(innerWidth - w - 12, Math.max(12, m.x - w * 0.35));
@@ -62,7 +84,7 @@ export function Menu() {
   return (
     <>
       <div class="menu-veil" onPointerDown={() => (menu.value = null)} onContextMenu={(e) => e.preventDefault()} />
-      <div class="menu" ref={ref} role="menu" aria-label={m.title}>
+      <div class="menu" ref={ref} role="menu" aria-label={m.title} onKeyDown={keys}>
         <header>
           <b>{m.title}</b>
           <span>{m.sub}</span>
@@ -73,7 +95,7 @@ export function Menu() {
             role="menuitem"
             class={i.danger ? 'danger' : undefined}
             onClick={() => {
-              menu.value = null;
+              close();
               i.run();
             }}
           >

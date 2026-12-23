@@ -800,6 +800,116 @@ part('keys', async ({ page, check }) => {
   check('and then there is nothing left to take back', await until(async () => /Nothing to undo/.test(await says(page))), await says(page));
 });
 
+const COMPUTER = { viewport: { width: 1280, height: 800 }, hasTouch: false, isMobile: false };
+
+part('the keyboard alone', async ({ page, check }) => {
+  const at = () =>
+    page.evaluate(() => {
+      const e = document.activeElement;
+      const r = e.getBoundingClientRect();
+      return { is: e.className, says: (e.getAttribute('aria-label') ?? e.innerText).replace(/\s+/g, ' ').slice(0, 50), day: Number(e.closest('[data-day]')?.dataset.day) - 20809, seen: r.top > 50 && r.bottom < innerHeight, asleep: !!e.closest('[inert]') };
+    });
+  const key = async (k, n = 1, ms = 50) => {
+    for (let i = 0; i < n; i++) {
+      await page.keyboard.press(k);
+      await sleep(ms);
+    }
+  };
+  const on = async (what, want, ms = 1500) => {
+    const f = async () => want(await at());
+    check(what, await until(f, ms), JSON.stringify(await at()));
+  };
+  await key('Tab', 2);
+  await on('Tab comes to today in the list', (a) => a.is === 'date' && a.day === 0);
+  await key('ArrowDown', 12);
+  await on('the arrow down goes from day to day, always in sight', (a) => a.is === 'date' && a.day === 12 && a.seen);
+  let stops = 0;
+  while (stops < 60 && (await at()).is) stops += (await key('Tab', 1, 15), 1);
+  check('Tab gets out of the endless list, and once around', stops < 40, stops);
+  await key('Tab', 2);
+  await on('back in the list it begins at the day on top', (a) => a.is !== 'date' || a.day > 5);
+  await page.locator('.timeline [data-day="20820"] .date').focus();
+  await key('t');
+  await on('T: today', (a) => a.is === 'date' && a.day === 0);
+  await key('ArrowDown', 3);
+  await on('three days on', (a) => a.day === 3);
+  await key('Enter');
+  await on('Enter opens the day, which has the focus', (a) => a.is === 'dscroll' && a.day === 3);
+  check('and nothing behind it does', await until(async () => (await page.locator('.right .pane:not([inert])').count()) === 0));
+  const down = () => page.locator('.dayroom .page:not([inert]) .dscroll').evaluate((e) => e.scrollTop);
+  await key('ArrowDown', 3);
+  check('the arrow down scrolls it', await until(async () => (await down()) > 40), await down());
+  await key('ArrowRight');
+  await on('the next day has it too', (a) => a.is === 'dscroll' && a.day === 4 && !a.asleep);
+  await key('Escape');
+  await on('Escape: back where it was opened', (a) => a.is === 'date' && a.day === 3);
+  await key('t');
+  for (let i = 0; i < 30 && !/cell/.test((await at()).is); i++) await key('Tab', 1, 15);
+  await on('Tab comes to one day of the month', (a) => /cell/.test(a.is) && a.day === 0);
+  await key('ArrowRight', 3);
+  await key('ArrowDown', 1);
+  await on('from there the arrows go to others, also in the next month', (a) => /cell/.test(a.is) && a.day === 10 && !a.asleep && a.seen, 2500);
+  check('which has come up', await until(async () => /January/.test(await page.locator('.month .head-title').innerText())), await page.locator('.month .head-title').innerText());
+  await key('w');
+  await on('W: the hours have it', (a) => a.is === 'vscroll');
+  await key('t');
+  await sleep(900);
+  await page.locator('.week .page:not([inert]) .blk', { hasText: 'Dentist' }).focus();
+  await key('Shift+F10');
+  await on('the menu key opens the menu of an event', (a) => a.says === 'Edit');
+  await key('ArrowUp');
+  await on('where the arrows go round', (a) => a.says === 'Delete');
+  await key('Escape');
+  await on('and the event has the focus again', (a) => /Dentist/.test(a.says));
+  await key('n');
+  await page.keyboard.type('Dinner friday 19:30');
+  await page.getByLabel('Date', { exact: true }).focus();
+  await key('Escape');
+  await on('also when a field goes away with it', (a) => /Dentist/.test(a.says));
+}, COMPUTER);
+
+part('what has just been added', async ({ page, check }) => {
+  const add = async (text) => {
+    await page.locator('.dock .add').click();
+    await page.getByLabel('Describe it').fill(text);
+    await page.keyboard.press('Enter');
+    await until(async () => !(await page.locator('.layer').count()));
+  };
+  const clear = (sel) =>
+    page.evaluate((sel) => {
+      const r = [...document.querySelectorAll(sel)].map((e) => e.getBoundingClientRect()).find((x) => x.height);
+      return !!r && r.bottom <= Math.min(...[...document.querySelectorAll('.dock, .toast > *')].map((e) => e.getBoundingClientRect().top));
+    }, sel);
+  check('Friday lies under the dock', !(await clear('.timeline [data-day="20812"]')));
+  await add('Swim friday 7:00');
+  check('it can be seen arriving there', await until(() => clear('.timeline [data-day="20812"]')));
+  await page.locator('.timeline [data-day="20811"] .date').click();
+  await page.locator('.dayroom').waitFor();
+  await sleep(700);
+  await add('Haircut 15:00');
+  check('on the page of a day, an hour is meant for that day', await until(async () => (await page.locator('.dayroom .page:not([inert]) .dcard', { hasText: 'Haircut' }).count()) === 1), await says(page));
+  await add('Lunch today 12:00');
+  check('unless it says another', await until(async () => (await page.locator('.dayroom .page:not([inert]) .dcard', { hasText: 'Lunch today' }).count()) === 0 && /Tue|today/i.test(await says(page))), await says(page));
+});
+
+part('changing your mind', async ({ page, check }) => {
+  const left = () => page.evaluate(() => [...document.querySelectorAll('.dayroom, .edge, .echo, .moving')].map((e) => e.className).join(', '));
+  const tap = (d) => page.locator(`.timeline [data-day="${d}"] .date`).click();
+  await tap(20811);
+  await sleep(200);
+  await page.keyboard.press('Escape');
+  check('closed while it opens, a day leaves nothing behind', await until(async () => !(await left())), await left());
+  check('and the list takes a tap', await until(async () => { await tap(20811); return page.locator('.dayroom').count(); }) === 1);
+  await sleep(900);
+  await page.keyboard.press('Escape');
+  await sleep(150);
+  await tap(20810);
+  await sleep(1300);
+  check('another one, opened while the first still sinks, stands alone', (await left()) === 'dayroom' && /23 December/.test(await page.locator('.dayroom').getAttribute('aria-label')), await left());
+  await page.keyboard.press('Escape');
+  check('and closes', await until(async () => !(await left())), await left());
+});
+
 part('less motion', async ({ page, f, check }) => {
   // Fades are fine; things that slide, grow or unroll are not.
   const moving = () => page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running' && a.effect.getKeyframes().some((k) => 'transform' in k || 'translate' in k || 'scale' in k || 'clipPath' in k)).map((a) => `${a.animationName ?? a.transitionProperty ?? ''} ${a.effect.target.className?.baseVal ?? a.effect.target.className}`).join(', '));
@@ -994,6 +1104,16 @@ const crowded = (page) =>
   );
 const noon = { locale: 'en-US', timezoneId: 'America/New_York', now: '2026-12-22T16:35:00Z' }; // 11:35 am
 
+part('a low window', async ({ page, check }) => {
+  check('all four views are there', (await page.locator('.dock button').count()) === 5, await page.locator('.dock button').count());
+  for (const [key, sel] of [['y', '.year .page:not([inert]) .ridge'], ['m', '.month .page:not([inert]) .cell'], ['w', '.week .page:not([inert]) .wday'], ['d', '.dayroom .page:not([inert]) .hnum']]) {
+    await page.keyboard.press(key);
+    await sleep(900);
+    const seen = await page.evaluate((sel) => [...document.querySelectorAll(sel)].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 20 && r.top > 30 && r.top + 12 < innerHeight; }).length, sel);
+    check(`${key}: ${sel.split(' ').at(-1)}`, seen >= { y: 12, m: 28, w: 7, d: 1 }[key], seen);
+  }
+}, { ...COMPUTER, viewport: { width: 900, height: 470 } });
+
 part('a full calendar on a phone', async ({ page, check }) => {
   await own(page);
   check('there are wide times', /12:45\u202fpm/.test(await page.locator('.timeline').innerText()) && /– 12:45/.test(await page.locator('.timeline').innerText()));
@@ -1134,7 +1254,7 @@ part('with a mouse', async ({ page, check }) => {
   check('the wheel still scrolls the hours', (await page.locator('.right .page:not([inert]) .vscroll').evaluate((e) => e.scrollTop)) > s0 + 60);
   await page.mouse.wheel(120, 0);
   check('sideways turns the week', await until(async () => /Week 53/.test(await title())), await title());
-}, { viewport: { width: 1280, height: 800 }, hasTouch: false, isMobile: false });
+}, COMPUTER);
 
 part('what a mouse is told', async ({ page, check }) => {
   const told = async (loc) => {
@@ -1154,7 +1274,7 @@ part('what a mouse is told', async ({ page, check }) => {
   await sleep(700);
   await says('a stay, as a bar over the week', page.locator('.week .page:not([inert]) .abar', { hasText: 'Cabin' }), 'Cabin\nSun 27 Dec – Wed 30 Dec\nLake house');
   await says('an event among the hours', page.locator('.week .page:not([inert]) .blk', { hasText: 'Lunch' }), 'Lunch with Maya\nTue 22 Dec, 12:15 – 13:15\nCorner Café');
-}, { viewport: { width: 1280, height: 800 }, hasTouch: false, isMobile: false });
+}, COMPUTER);
 
 part('carrying with a mouse', async ({ page, check }) => {
   const drag = async (a, b, { drop = true } = {}) => {
@@ -1222,7 +1342,7 @@ part('carrying with a mouse', async ({ page, check }) => {
   await page.keyboard.press('Escape');
   await sleep(600);
   check('and leaves nothing behind', !(await page.locator('.blk.hover').count()));
-}, { viewport: { width: 1280, height: 800 }, hasTouch: false, isMobile: false });
+}, COMPUTER);
 
 // ---------------------------------------------------------------- run
 

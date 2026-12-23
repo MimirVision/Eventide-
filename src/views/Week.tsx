@@ -173,7 +173,7 @@ function Hours({ first, w, h }: { first: Day; w: number; h: number }) {
           </button>
         ))}
       </div>
-      <div class="vscroll" ref={scroll} data-from={range[0]} onScroll={onScroll} style={`top:${TOP + strip}px`}>
+      <div class="vscroll" ref={scroll} data-from={range[0]} onScroll={onScroll} tabIndex={-1} style={`top:${TOP + strip}px`}>
         <HourGrid days={days} px={px} range={range} gutter={gutter} inset={inset} end={end} small col={col} />
         <div class="vfoot" />
       </div>

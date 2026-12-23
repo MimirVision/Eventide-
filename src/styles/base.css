@@ -56,6 +56,10 @@ svg { display: block; flex: none; }
 h1, h2, h3 { font-family: var(--head-font), 'Familjen', sans-serif; font-weight: var(--head-weight); letter-spacing: var(--head-track); line-height: 1.02; }
 :focus { outline: none; }
 :focus-visible { outline: 2.5px solid currentColor; outline-offset: 2px; }
+/* A whole view, page or sheet needs no ring. What Tab comes to in it has one, clear of the header and of the dock. */
+:is(.pane, .scroller, .dscroll, .vscroll, .sheet, .welcome):focus { outline: none; }
+:is(.scroller, .dscroll) { scroll-padding: calc(var(--st) + 64px) 0 calc(var(--sb) + 104px); }
+.vscroll { scroll-padding: 12px 0 calc(var(--sb) + 104px); }
 /* Only where a button has no shape of its own. */
 :where(button:focus-visible, a:focus-visible) { border-radius: 8px; }
 [hidden] { display: none !important; }

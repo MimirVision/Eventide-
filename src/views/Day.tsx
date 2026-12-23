@@ -1,4 +1,5 @@
 /** One day, filling the screen: the day itself, then layer on layer beneath it. */
+import { signal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { moonName, moonPhase, sunAltitude, sunTimes } from '../core/astro.ts';
@@ -15,6 +16,7 @@ import { Seg } from '../ui/bits.tsx';
 import { Crest } from '../ui/Crest.tsx';
 import { outOfView, safe, useSize } from '../ui/hooks.ts';
 import { Icon, Moon } from '../ui/Icon.tsx';
+import { focused, handTo, useBack } from '../ui/keyboard.ts';
 import { calm, clamp, nodeOf, plunge } from '../ui/motion.ts';
 import { Pager } from '../ui/Pager.tsx';
 import { onPull } from '../ui/pull.ts';
@@ -35,6 +37,9 @@ interface Bar {
   sharp: boolean;
 }
 const TOP: Bar = { k: 0, solid: false, sharp: false };
+
+/** Whether a day has come up all the way. What lies behind it takes no keyboard then. It is not told sooner, as that has the browser go through all of it. */
+export const covered = signal(false);
 
 interface Room {
   n: number;
@@ -77,15 +82,29 @@ function DayRoom({ open, leaving, gone }: { open: OpenDay; leaving: boolean; gon
   const [alone, setAlone] = useState(true);
   const laid = size.w > 0;
   useLayoutEffect(() => {
-    if (laid) void rise(root.current!, open).then(() => out.current || setAlone(false));
+    if (laid)
+      void rise(root.current!, open).then(() => {
+        if (out.current) return;
+        setAlone(false);
+        covered.value = true;
+      });
   }, [laid]);
   const out = useRef(false);
   useLayoutEffect(() => {
     if (!leaving) return;
     out.current = true;
     root.current!.style.pointerEvents = 'none';
+    setTimeout(() => (covered.value = false), 120);
     void sink(root.current!, day, pulled.current).then(gone);
   }, [leaving]);
+  // The day on show has the focus, unless it is in the bar above: the arrows up and down scroll it at once.
+  const met = useRef(false);
+  useLayoutEffect(() => {
+    const at = met.current && focused();
+    met.current = true;
+    if (!at || at.closest('.page')) handTo(() => root.current?.querySelector<HTMLElement>(`.page:not([inert]) .dscroll[data-day="${day}"]`));
+  }, [day]);
+  useBack(root, leaving);
 
   useEffect(() => {
     const el = root.current!;
@@ -199,7 +218,7 @@ function DayPage({ d, w, onBar }: { d: Day; w: number; onBar?: (b: Bar) => void 
     const by = outOfView(el, node, safe.value.top + BAR);
     if (!node.matches('.blk')) void plunge(node);
     // While to-dos are being written one after the other, the page belongs to the keyboard.
-    if (by && !sp?.carried && !el.contains(document.activeElement)) el.scrollBy({ top: by, behavior: calm.value ? 'instant' : 'smooth' });
+    if (by && !sp?.carried && !el.querySelector(':is(input, textarea):focus')) el.scrollBy({ top: by, behavior: calm.value ? 'instant' : 'smooth' });
   }, [sp?.n]);
 
   // Hold an event anywhere on the page for its menu, or carry it to a day of the week above.
@@ -207,7 +226,7 @@ function DayPage({ d, w, onBar }: { d: Day; w: number; onBar?: (b: Bar) => void 
 
   const vars = (k: number) => surface(tones[k].bg, tones[k].ink);
   return (
-    <div class={`dscroll${dropDay.value === d && onBar ? ' drop' : ''}`} data-day={d} ref={scroll} onScroll={onScroll} style={`background:linear-gradient(${toHex(tones[0].bg)} 50%, ${toHex(tones[Math.max(0, list.length - 1)].bg)} 50%)`}>
+    <div class={`dscroll${dropDay.value === d && onBar ? ' drop' : ''}`} data-day={d} ref={scroll} onScroll={onScroll} tabIndex={-1} style={`background:linear-gradient(${toHex(tones[0].bg)} 50%, ${toHex(tones[Math.max(0, list.length - 1)].bg)} 50%)`}>
       <section class="mod" style={vars(0)}>
         <div class="hero">
           <b class="hnum" data-num style={`font-weight:${Math.round(430 + load * 270)}`}>{fromDay(d).d}</b>

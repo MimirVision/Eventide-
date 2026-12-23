@@ -4,13 +4,14 @@ import { calm, clamp, low, sideways, wide } from './ui/motion.ts';
 import { Add, Dock, dockAt, VIEWS } from './ui/Dock.tsx';
 import { Ghost, Menu, Toast } from './ui/Float.tsx';
 import { useFrame, useRest } from './ui/hooks.ts';
+import { focused, handTo } from './ui/keyboard.ts';
 import { dayOnShow, focus, goTo, layers, menu, openedDay, pop, push, show, today, undoLast, view, type View } from './state.ts';
-import { DayLayer } from './views/Day.tsx';
+import { covered, DayLayer } from './views/Day.tsx';
 import { Layers } from './views/Layers.tsx';
 import { MonthView } from './views/Month.tsx';
 import { Timeline } from './views/Timeline.tsx';
 import { WeekView } from './views/Week.tsx';
-import { Welcome } from './views/Welcome.tsx';
+import { Welcome, welcoming } from './views/Welcome.tsx';
 import { YearView } from './views/Year.tsx';
 import { tips } from './views/tips.ts';
 
@@ -62,14 +63,15 @@ function Slim() {
     addEventListener('resize', fix);
     return () => removeEventListener('resize', fix);
   }, []);
+  // Only the view on screen takes the keyboard and the screen reader, and none does behind the page of a day.
+  const off = (x: View) => v !== x || covered.value;
   return (
     <>
       <div class="pager" ref={ref} onScroll={read} onPointerDown={() => ((going.current = null), snap(true))}>
-        {/* Only the view on screen takes the keyboard and the screen reader. */}
-        <div class="pane" inert={v !== 'year'}><YearView /></div>
-        <div class="pane" inert={v !== 'month'}><MonthView /></div>
-        <div class="pane" inert={v !== 'timeline'}><Timeline /></div>
-        <div class="pane" inert={v !== 'week'}><WeekView /></div>
+        <div class="pane" tabIndex={-1} inert={off('year')}><YearView /></div>
+        <div class="pane" tabIndex={-1} inert={off('month')}><MonthView /></div>
+        <div class="pane" tabIndex={-1} inert={off('timeline')}><Timeline /></div>
+        <div class="pane" tabIndex={-1} inert={off('week')}><WeekView /></div>
       </div>
       <DayLayer />
       <Dock go={(x: View) => (view.value = x)} />
@@ -81,7 +83,7 @@ function Slim() {
 function Side() {
   return (
     <div class="side">
-      <WeekView />
+      <div class="pane" tabIndex={-1} inert={covered.value}><WeekView /></div>
       <DayLayer />
       <Add />
     </div>
@@ -105,7 +107,7 @@ function Broad() {
     <div class="broad">
       <div class="left"><Timeline /></div>
       <div class="right">
-        <div class="pane" key={v}>{v === 'year' ? <YearView /> : v === 'week' ? <WeekView /> : <MonthView bare />}</div>
+        <div class="pane" key={v} tabIndex={-1} inert={covered.value}>{v === 'year' ? <YearView /> : v === 'week' ? <WeekView /> : <MonthView bare />}</div>
         <DayLayer />
         <Dock go={show} />
       </div>
@@ -121,7 +123,7 @@ function keys(e: KeyboardEvent): void {
     menu.value = null;
     return undoLast();
   }
-  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
   if (e.key === 'Escape') {
     if (menu.value) menu.value = null;
     else if (layers.value.some((l) => !l.leaving)) pop();
@@ -152,6 +154,14 @@ function keys(e: KeyboardEvent): void {
   if (!f) return;
   e.preventDefault();
   f();
+  requestAnimationFrame(follow);
+}
+
+/** A page or a view that has gone took the focus along. What came in its place has it now, so that Tab and the arrows go on from there. */
+function follow(): void {
+  if (focused()) return;
+  const now = () => document.querySelector<HTMLElement>(openedDay.peek() ? '.dayroom' : '.pane:not([inert])');
+  handTo(() => now()?.querySelector<HTMLElement>('.page:not([inert]) :is(.dscroll, .vscroll)') ?? now());
 }
 
 export function App() {
@@ -163,10 +173,10 @@ export function App() {
       removeEventListener('pointerover', tips);
     };
   }, []);
-  const covered = layers.value.some((l) => !l.leaving);
+  const asleep = welcoming() || layers.value.some((l) => !l.leaving);
   return (
     <>
-      <main class="stage" inert={covered}>{sideways.value ? <Side /> : wide.value ? <Broad /> : low.value ? <div class="side"><Slim /></div> : <Slim />}</main>
+      <main class="stage" inert={asleep}>{sideways.value ? <Side /> : wide.value ? <Broad /> : low.value ? <div class="side"><Slim /></div> : <Slim />}</main>
       <Layers />
       <Welcome />
       <Menu />

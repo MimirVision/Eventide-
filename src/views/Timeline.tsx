@@ -15,6 +15,7 @@ import { away } from '../ui/Dock.tsx';
 import { HeadActions, Title } from '../ui/Head.tsx';
 import { outOfView, safe, useFrame, useSize } from '../ui/hooks.ts';
 import { Icon, Moon, WxIcon } from '../ui/Icon.tsx';
+import { byKeys, handTo } from '../ui/keyboard.ts';
 import { calm, clamp, EASE, nodeOf, plunge, run, wide } from '../ui/motion.ts';
 import {
   dayBg, dayInk, dayTone, fahrenheit, focus, forecast, holidayCountry, landing, mode, names, now, openDay, openedDay, palette, place, push, seek, settings, show, store, tickTodo, tintChrome, today, view, weekStart, zone,
@@ -242,6 +243,24 @@ export function Timeline() {
   };
   useEffect(() => () => halt.current(), []);
 
+  /**
+   * The list has no end, so Tab goes through one day of it, the one on top, and then on to what comes after the list.
+   * From day to day it is the arrows up and down.
+   */
+  const [keyed, setKeyed] = useState<Day | null>(null);
+  /** The day the arrows have come to. With one held down, the list may take a moment to get there. */
+  const heading = useRef<Day | null>(null);
+  const dateOf = (d: Day) => inner.current!.querySelector<HTMLElement>(`[data-day="${d}"] .date`);
+  const enter = (e: FocusEvent) => {
+    const at = e.target as HTMLElement;
+    if (at !== ref.current) {
+      heading.current = null;
+      return setKeyed(Number(at.closest<HTMLElement>('[data-day]')?.dataset.day ?? t));
+    }
+    const first = inner.current!.querySelector<HTMLElement>('.sample');
+    if (byKeys.on) (first && !outOfView(at, first, 0) ? first : dateOf(lead))?.focus();
+  };
+
   // Another part of the app asked for a day.
   const { day: target, smooth, n } = seek.value;
   const asked = useRef(n);
@@ -249,6 +268,7 @@ export function Timeline() {
     const el = ref.current;
     if (n === asked.current || !el?.clientHeight) return;
     asked.current = n;
+    if (keyed !== null && byKeys.on) handTo(() => dateOf(target));
     const to = topOf(target);
     if (smooth && !calm.value && Math.abs(to - el.scrollTop) >= 2) return travel(to);
     halt.current();
@@ -285,6 +305,18 @@ export function Timeline() {
     else openDay(day, band);
   };
 
+  const step = (e: KeyboardEvent) => {
+    const by = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (!by || keyed === null || !byKeys.on || e.metaKey || e.ctrlKey || e.altKey) return;
+    e.preventDefault();
+    const el = ref.current!;
+    const d = (heading.current = (heading.current ?? keyed) + by);
+    const far = outOfView(el, new DOMRect(0, el.getBoundingClientRect().top + PAST + strip.top(d) - el.scrollTop, 1, strip.height(d)), safe.value.top + HEAD_H);
+    if (far && !calm.value) travel(el.scrollTop + far);
+    else el.scrollTop += far;
+    handTo(() => dateOf(heading.current ?? d));
+  };
+
   const days: Day[] = [];
   for (let d = win[0]; d <= win[1]; d++) days.push(d);
   const held = carriedFrom.value;
@@ -293,12 +325,12 @@ export function Timeline() {
   const { y: ly } = fromDay(lead);
   return (
     <div class="timeline">
-      <div class="scroller" ref={ref} onScroll={onScroll} onClick={click} tabIndex={-1}>
+      <div class="scroller" ref={ref} onScroll={onScroll} onClick={click} onKeyDown={step} role="region" onFocusIn={enter} onFocusOut={(e) => !inner.current!.contains(e.relatedTarget as Node | null) && setKeyed(null)} tabIndex={keyed !== null && days.includes(keyed) ? -1 : 0} aria-label="Days">
         <div class="strip" ref={inner} style={`height:${PAST * 2}px`}>
           {/* One flat list: a day keeps its place in the page while others come and go. */}
           {days.flatMap((d) => [
             d === t && <SkyPanel key="sky" top={PAST - skyH} h={skyH} width={w} />,
-            <Band key={d} d={d} top={PAST + strip.top(d)} h={strip.height(d)} width={w} next={d === t ? next : null} />,
+            <Band key={d} d={d} top={PAST + strip.top(d)} h={strip.height(d)} width={w} next={d === t ? next : null} tab={d === keyed ? undefined : -1} />,
           ])}
         </div>
       </div>
@@ -338,7 +370,7 @@ function SkyPanel({ top, h, width }: { top: number; h: number; width: number }) 
   );
 }
 
-function Band({ d, top, h, width, next }: { d: Day; top: number; h: number; width: number; next: Occ | null }) {
+function Band({ d, top, h, width, next, tab }: { d: Day; top: number; h: number; width: number; next: Occ | null; tab?: number }) {
   const el = useRef<HTMLElement>(null);
   const t = today.value;
   const n = names.value;
@@ -395,7 +427,7 @@ function Band({ d, top, h, width, next }: { d: Day; top: number; h: number; widt
         return <span key={r.key} class={`ribbon${i === 1 ? ' first' : isToday ? ' rises' : ''}${i === of ? ' last' : ''}`} style={`--c:${colorOf(r.occ!)};left:calc(var(--rib) + ${laneOf(r.occ!) * 5}px);top:${num === 1 && i === 1 ? MONTH + 20 : i === 1 ? 20 : isToday ? 2 : -20}px${i > 1 && !isToday ? `;--up:${(20 - crestOf(d) / 2).toFixed(1)}px;--p:color-mix(in srgb, ${dayInk(d - 1)} 22%, ${dayBg(d - 1)})` : ''}`} />;
       })}
       <div class="band-in">
-        <button class="date" aria-label={label}>
+        <button class="date" aria-label={label} tabIndex={tab}>
           <i>
             {isToday ? 'Today' : n.weekday(d, 'short')}
             {weekNo > 0 && <u>{weekNo}</u>}
@@ -411,7 +443,7 @@ function Band({ d, top, h, width, next }: { d: Day; top: number; h: number; widt
             </li>
           )}
           {rows.map((r) => (
-            <Line key={r.key} r={r} d={d} next={next} />
+            <Line key={r.key} r={r} d={d} next={next} tab={tab} />
           ))}
         </ul>
         <div class="wx">
@@ -438,7 +470,7 @@ const NOW_WAVE = (() => {
   return p;
 })();
 
-function Line({ r, d, next }: { r: Row; d: Day; next: Occ | null }) {
+function Line({ r, d, next, tab }: { r: Row; d: Day; next: Occ | null; tab?: number }) {
   const n = names.value;
   const o = r.occ;
   if (r.kind === 'holiday') return <li class="ln hol">{r.text}</li>;
@@ -454,7 +486,7 @@ function Line({ r, d, next }: { r: Row; d: Day; next: Occ | null }) {
     <li class={`ln ${r.kind}${past ? ' past' : ''}${r.done ? ' done' : ''}${o?.ev.free ? ' free' : ''}${o && carried.value === o.id ? ' lifted' : ''}`} data-occ={o?.id}>
       {live ? <time>Now</time> : <At t={r.time} />}
       {r.kind === 'todo' ? (
-        <button class="tick" aria-label={r.done ? `Mark ${r.text} as not done` : `Mark ${r.text} as done`} aria-pressed={r.done} onClick={() => tickTodo(o!)} style={`--c:${colorOf(o!)}`}>
+        <button class="tick" aria-label={r.done ? `Mark ${r.text} as not done` : `Mark ${r.text} as done`} aria-pressed={r.done} tabIndex={tab} onClick={() => tickTodo(o!)} style={`--c:${colorOf(o!)}`}>
           <Icon name="check" size={11} />
         </button>
       ) : r.kind === 'birthday' ? (
@@ -462,7 +494,7 @@ function Line({ r, d, next }: { r: Row; d: Day; next: Occ | null }) {
       ) : (
         <s class={`dot${o?.ev.status === 'tentative' ? ' maybe' : ''}`} style={`--c:${colorOf(o!)}`} />
       )}
-      <button class="name">
+      <button class="name" tabIndex={tab}>
         <span>{r.text}</span>
         {r.part && r.kind === 'allday' && <em>{r.part[0]} of {r.part[1]}</em>}
         {r.late && <em>from {today.value - o!.day < 7 ? n.weekday(o!.day, 'short') : n.dayMonth(o!.day, 'short')}</em>}

@@ -13,6 +13,7 @@ import { HeadActions, Title, Turn } from '../ui/Head.tsx';
 import { oneLine } from '../ui/fit.ts';
 import { useSize } from '../ui/hooks.ts';
 import { WxIcon } from '../ui/Icon.tsx';
+import { byKeys, handTo } from '../ui/keyboard.ts';
 import { Pager } from '../ui/Pager.tsx';
 import { clamp, low } from '../ui/motion.ts';
 import { onPinch } from '../ui/pinch.ts';
@@ -144,6 +145,17 @@ export function MonthView({ bare = false }: { bare?: boolean }) {
     });
   }, [plain]);
 
+  // Tab comes to one day of the month, and from there the arrows go to the others.
+  const step = (e: KeyboardEvent) => {
+    const by = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
+    const cell = (e.target as Element).closest<HTMLElement>('.cell');
+    if (!by || !cell || !byKeys.on || e.metaKey || e.ctrlKey || e.altKey) return;
+    e.preventDefault();
+    const d = Number(cell.dataset.day) + by;
+    pick(d);
+    handTo(() => wrap.current?.querySelector<HTMLElement>(`.page:not([inert]) .cell[data-day="${d}"]`));
+  };
+
   return (
     <div class={`month${detail ? ' detail' : ''}${bare ? ' bare' : ''}`} style={`${skyVars.value};--gut:${gut}px`}>
       <Stars h={150} />
@@ -163,7 +175,7 @@ export function MonthView({ bare = false }: { bare?: boolean }) {
           <span key={i}>{n.wd((i + weekStart.value) % 7, 'short')}</span>
         ))}
       </div>
-      <div class="month-pages" ref={wrap}>
+      <div class="month-pages" ref={wrap} onKeyDown={step}>
         <Pager axis="y" index={index} min={base - RANGE} max={base + RANGE} keep={from === null ? null : monthIndex(from)} onNear={(i) => pick(dayInMonth(i, focus.peek()))} onIndex={() => undefined} onAt={(p) => {
           at = p - base;
           for (const x of wrap.current!.querySelectorAll<HTMLElement>('.tail')) x.style.setProperty('--at', at.toFixed(3));
@@ -387,7 +399,7 @@ function Sea({ index, rel, w, h, gut, picked, detail, bare }: { index: number; r
         const load = levels[i];
         const cls = `cell${d === t ? ' now' : ''}${d === picked ? ' on' : ''}${dropDay.value === d ? ' drop' : ''}`;
         return (
-          <button key={d} class={cls} data-day={d} data-i={i} style={`width:${col}px;height:${rowH}px;color:var(--i${tone(r)})`} aria-label={`${names.value.full(d)}, ${list.length ? `${list.length} planned` : 'open'}`} aria-pressed={d === picked}
+          <button key={d} class={cls} data-day={d} data-i={i} tabIndex={d === (mine ? picked : first) ? undefined : -1} style={`width:${col}px;height:${rowH}px;color:var(--i${tone(r)})`} aria-label={`${names.value.full(d)}, ${list.length ? `${list.length} planned` : 'open'}`} aria-pressed={d === picked}
             onClick={(e) => {
               const id = bare && (e.target as Element).closest<HTMLElement>('[data-occ]')?.dataset.occ;
               const occ = id && store.occurrence(id, d);

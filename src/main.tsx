@@ -6,12 +6,13 @@ import { boot } from './data/library.ts';
 import { PREVIEW, push, say, settings } from './state.ts';
 import { watchSafeArea } from './ui/hooks.ts';
 import { keepPlace } from './ui/hot.ts';
-import { watchViewport } from './ui/keyboard.ts';
+import { watchKeys, watchViewport } from './ui/keyboard.ts';
 
 async function start() {
   await boot(__PREVIEW__ ? undefined : ready);
   watchSafeArea();
   watchViewport();
+  watchKeys();
   render(<App />, document.getElementById('app')!);
   shortcut();
   if (__PREVIEW__) keepPlace();

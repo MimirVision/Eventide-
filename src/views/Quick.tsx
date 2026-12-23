@@ -13,6 +13,7 @@ import { Field } from '../ui/bits.tsx';
 import { Crest } from '../ui/Crest.tsx';
 import { Icon, type IconName } from '../ui/Icon.tsx';
 import { draft } from '../ui/hot.ts';
+import { useBack } from '../ui/keyboard.ts';
 import { EASE, leave, run, wide } from '../ui/motion.ts';
 import { surface } from '../ui/tone.ts';
 import { addDraft, blankDraft, defaultCalendar, gone, holidayCountry, locale, names, now, nowMin, pop, push, say, store, today, writable, zone } from '../state.ts';
@@ -116,6 +117,7 @@ export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: a
     const el = panel.current!;
     void leave(el, { transform: `translateY(${-Math.ceil(el.offsetHeight * 1.08)}px)` }, 260, 'cubic-bezier(.4,0,.9,.6)').then(() => gone(id));
   }, [leaving]);
+  useBack(panel, leaving);
   useLayoutEffect(() => {
     const t = input.current!;
     t.style.height = '0';

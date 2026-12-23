@@ -39,9 +39,9 @@ export function watchSafeArea(): void {
  * How far a scroller has to move for something in it to be seen whole: below `above`, which its header covers,
  * and clear of the dock and of a message. The upper end counts more.
  */
-export function outOfView(el: HTMLElement, node: Element, above: number): number {
+export function outOfView(el: HTMLElement, what: Element | DOMRect, above: number): number {
   const box = el.getBoundingClientRect();
-  const r = node.getBoundingClientRect();
+  const r = what instanceof Element ? what.getBoundingClientRect() : what;
   const bars = [...document.querySelectorAll('.dock, .toast')].map((x) => x.getBoundingClientRect()).filter((b) => b.height && b.left < box.right && b.right > box.left);
   const top = r.top - box.top - above;
   const bottom = r.bottom + 10 - Math.min(box.bottom, ...bars.map((b) => b.top));

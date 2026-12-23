@@ -1,3 +1,5 @@
+import { useLayoutEffect, useRef } from 'preact/hooks';
+
 /** iOS only opens the keyboard inside a tap, but sheets mount a moment later. */
 let decoy: HTMLInputElement | null = null;
 /** Call from the tap; the real field takes the focus over when it appears. */
@@ -11,6 +13,41 @@ export function primeKeyboard(): void {
     document.body.append(decoy);
   }
   decoy.focus({ preventScroll: true });
+}
+
+/** Whether somebody goes through the app with the keyboard: Tab has been pressed since a pointer was last used. */
+export const byKeys = { on: false };
+export function watchKeys(): void {
+  addEventListener('keydown', (e) => e.key === 'Tab' && (byKeys.on = true), true);
+  addEventListener('pointerdown', () => (byKeys.on = false), true);
+}
+
+/** Gives the focus to something that may still be on its way into the page, as soon as it is there and awake. */
+export function handTo(find: () => HTMLElement | null | undefined, tries = 40): void {
+  const el = find();
+  if (el && !el.closest('[inert]')) el.focus({ preventScroll: true });
+  else if (tries) requestAnimationFrame(() => handTo(find, tries - 1));
+}
+
+/** Where the focus is, unless it is nowhere, or on something that has gone to sleep. */
+export const focused = (): Element | null => {
+  const at = document.activeElement;
+  return at && at !== document.body && !at.closest('[inert]') ? at : null;
+};
+
+/** When this goes, the focus returns to where it was before, unless it has already gone on to something else. */
+export function useBack(ref: { current: HTMLElement | null }, leaving?: boolean): void {
+  const from = useRef(typeof document === 'undefined' ? null : document.activeElement);
+  const back = (tries = 20) => {
+    const at = focused();
+    const el = from.current;
+    if (!(el instanceof HTMLElement) || el === decoy || (at && !ref.current?.contains(at))) return;
+    // What lay behind may take a moment to wake up.
+    if (el.closest('[inert]') && tries) requestAnimationFrame(() => back(tries - 1));
+    else el.focus({ preventScroll: true });
+  };
+  useLayoutEffect(() => void (leaving && back()), [leaving]);
+  useLayoutEffect(() => () => back(0), []);
 }
 
 /** Keeps sheets inside the part of the screen the keyboard leaves free. */

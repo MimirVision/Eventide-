@@ -113,7 +113,7 @@ export function SettingsSheet({ n, leaving }: { n: number; leaving?: boolean }) 
         <>
           <h3>Keys</h3>
           <dl class="keys">
-            {[['N', 'New event'], ['/', 'Search'], ['T', 'Today'], ['D W M Y', 'Day, week, month, year'], ['← →', 'Back and forward'], [/^(Mac|iP)/.test(navigator.platform) ? '⌘ Z' : 'Ctrl Z', 'Take back the last change'], ['Esc', 'Close']].map(([k, v]) => <div key={k}><dt>{k.split(' ').map((x) => <kbd key={x}>{x}</kbd>)}</dt><dd>{v}</dd></div>)}
+            {[['N', 'New event'], ['/', 'Search'], ['T', 'Today'], ['D W M Y', 'Day, week, month, year'], ['← →', 'Back and forward'], ['Tab ↑ ↓', 'From day to day'], [/^(Mac|iP)/.test(navigator.platform) ? '⌘ Z' : 'Ctrl Z', 'Take back the last change'], ['Esc', 'Close']].map(([k, v]) => <div key={k}><dt>{k.split(' ').map((x) => <kbd key={x}>{x}</kbd>)}</dt><dd>{v}</dd></div>)}
           </dl>
         </>
       )}
