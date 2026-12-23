@@ -1,14 +1,14 @@
 /** Every field, for when one line is not enough. */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { DAY_MS, dow, fromDay, isoDate, parseIsoDate, type Day } from '../core/cal.ts';
-import { draftOf, lastDay as endOf, untilOn } from '../core/event.ts';
+import { DAY_MS, daysInMonth, dow, fromDay, type Day } from '../core/cal.ts';
+import { draftOf, endAt, lastDay as endOf, moveRule, untilOn } from '../core/event.ts';
 import { span } from '../core/locale.ts';
 import { firstOn, formatRule, parseRule, WD, type RRule } from '../core/rrule.ts';
 import { asTodo, plainTitle, todoState } from '../core/store.ts';
 import { suggestPlaces } from '../core/suggest.ts';
 import { zoneFor } from '../core/tz.ts';
 import type { Draft, Occ } from '../core/types.ts';
-import { Chip, Toggle } from '../ui/bits.tsx';
+import { Chip, Field, Toggle } from '../ui/bits.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { clamp } from '../ui/motion.ts';
 import { Sheet } from '../ui/Sheet.tsx';
@@ -19,7 +19,6 @@ import { colorOf } from './rows.ts';
 
 const day = (ms: number): Day => Math.floor(ms / DAY_MS);
 const mins = (ms: number) => Math.round((ms - day(ms) * DAY_MS) / 60_000);
-const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 
 /** The box in front of a to-do is a switch here, not part of its title. */
 const unticked = (d: Draft): Draft => (todoState(d.title) ? { ...d, title: plainTitle(d.title) } : d);
@@ -39,7 +38,15 @@ export function Editor({ n: id, leaving, draft, todo: ticked, occ }: { n: number
   /** As it was with a time, in case "all day" is switched on by mistake. */
   const timed = useRef<Draft | null>(null);
 
-  const start = (ms: number) => up({ start: ms, end: ms + len });
+  const start = (ms: number) => {
+    // "The second Tuesday" was said of the day it had then. A series that has it already is moved when it is saved.
+    const { rule } = d;
+    const nth = rule && rule !== base?.rule && rule.freq === 'MONTHLY' && rule.byday.length === 1 && rule.byday[0].n;
+    up({ start: ms, end: ms + len, rule: nth ? moveRule(rule, on, day(ms)) : rule });
+  };
+  /** The end as it was when one of its fields was entered: on the way to 22:30, keys and wheels pass through 02:30, which is not meant. */
+  const kept = useRef(d.end);
+  const enter = () => (kept.current = d.end);
   const allDay = (v: boolean) => {
     if (v) {
       timed.current = d;
@@ -129,29 +136,18 @@ export function Editor({ n: id, leaving, draft, todo: ticked, occ }: { n: number
         <div class="line">
           <span>Starts</span>
           <span class="pair">
-            <input type="date" value={isoDate(on)} aria-label="Start date" onInput={(e) => { const v = parseIsoDate(e.currentTarget.value); if (v !== null) start(v * DAY_MS + (d.start - on * DAY_MS)); }} />
-            {!d.allDay && <input type="time" value={hhmm(mins(d.start))} aria-label="Start time" onInput={(e) => { const [h, m] = e.currentTarget.value.split(':').map(Number); if (Number.isFinite(h)) start(on * DAY_MS + (h * 60 + m) * 60_000); }} />}
+            <Field type="date" value={on} label="Start date" set={(v) => start(v * DAY_MS + (d.start - on * DAY_MS))} />
+            {!d.allDay && <Field type="time" value={mins(d.start)} label="Start time" set={(m) => start(on * DAY_MS + m * 60_000)} />}
           </span>
         </div>
         <div class="line">
           <span>Ends</span>
           <span class="pair">
-            <input type="date" value={isoDate(lastDay)} min={isoDate(on)} aria-label="End date" onInput={(e) => {
-              const v = parseIsoDate(e.currentTarget.value);
-              if (v === null) return;
-              if (d.allDay) up({ end: (Math.max(on, v) + 1) * DAY_MS });
-              else {
-                const end = v * DAY_MS + mins(d.end) * 60_000;
-                up({ end: end > d.start ? end : d.start + 15 * 60_000 });
-              }
+            <Field type="date" value={lastDay} min={on} label="End date" enter={enter} set={(v) => {
+              const end = v * DAY_MS + mins(kept.current) * 60_000;
+              up({ end: d.allDay ? (v + 1) * DAY_MS : end > d.start ? end : d.start + 15 * 60_000 });
             }} />
-            {!d.allDay && <input type="time" value={hhmm(mins(d.end))} aria-label="End time" onInput={(e) => {
-              const [h, m] = e.currentTarget.value.split(':').map(Number);
-              if (!Number.isFinite(h)) return;
-              let end = lastDay * DAY_MS + (h * 60 + m) * 60_000;
-              if (end <= d.start) end = on * DAY_MS + (h * 60 + m) * 60_000 + (h * 60 + m <= mins(d.start) ? DAY_MS : 0);
-              up({ end });
-            }} />}
+            {!d.allDay && <Field type="time" value={mins(d.end)} label="End time" enter={enter} set={(m) => up({ end: endAt(m, d.start, kept.current) })} />}
           </span>
         </div>
         {!d.allDay && (
@@ -167,7 +163,7 @@ export function Editor({ n: id, leaving, draft, todo: ticked, occ }: { n: number
 
       <div class="group">
         <RepeatField d={d} up={up} />
-        <label class="line">
+        <div class="line">
           <span>Alert</span>
           <span class="chosen">
             {d.alarms.map((a) => (
@@ -187,7 +183,7 @@ export function Editor({ n: id, leaving, draft, todo: ticked, occ }: { n: number
               </select>
             </span>
           </span>
-        </label>
+        </div>
       </div>
 
       <div class="group">
@@ -255,10 +251,21 @@ function Fit({ d, occ, move }: { d: Draft; occ?: Occ; move: (ms: number) => void
 
 // ---------------------------------------------------------------- repeating
 
-type Preset = 'never' | 'daily' | 'weekdays' | 'weekly' | 'fortnight' | 'monthly' | 'nth' | 'yearly' | 'custom';
-function presets(on: Day): Record<Exclude<Preset, 'custom' | 'never'>, string> {
-  const { d } = fromDay(on);
-  return { daily: 'FREQ=DAILY', weekdays: 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR', weekly: 'FREQ=WEEKLY', fortnight: 'FREQ=WEEKLY;INTERVAL=2', monthly: 'FREQ=MONTHLY', nth: `FREQ=MONTHLY;BYDAY=${Math.ceil(d / 7)}${WD[dow(on)]}`, yearly: 'FREQ=YEARLY' };
+type Preset = 'never' | 'daily' | 'weekdays' | 'weekly' | 'fortnight' | 'monthly' | 'nth' | 'last' | 'yearly' | 'custom';
+function presets(on: Day): Partial<Record<Preset, string>> {
+  const { y, m, d } = fromDay(on);
+  const wd = WD[dow(on)];
+  return {
+    daily: 'FREQ=DAILY',
+    weekdays: 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR',
+    weekly: 'FREQ=WEEKLY',
+    fortnight: 'FREQ=WEEKLY;INTERVAL=2',
+    monthly: 'FREQ=MONTHLY',
+    // Not every month has a fifth Friday, but each has a last one.
+    ...(d < 29 && { nth: `FREQ=MONTHLY;BYDAY=${Math.ceil(d / 7)}${wd}` }),
+    ...(d + 7 > daysInMonth(y, m) && { last: `FREQ=MONTHLY;BYDAY=-1${wd}` }),
+    yearly: 'FREQ=YEARLY',
+  };
 }
 const bare = (r: RRule) => formatRule({ ...r, until: undefined, count: undefined, wkst: 0 });
 
@@ -275,16 +282,16 @@ function RepeatField({ d, up }: { d: Draft; up: (p: Partial<Draft>) => void }) {
     return bare(own) === bare(parseRule(v)!);
   })?.[0] as Preset | undefined);
   const now: Preset = custom ? 'custom' : !d.rule ? 'never' : (found ?? 'custom');
-  const nth = ['', 'first', 'second', 'third', 'fourth', 'fifth'][Math.ceil(fromDay(on).d / 7)];
+  const nth = ['', 'first', 'second', 'third', 'fourth'][Math.ceil(fromDay(on).d / 7)];
   const label: Record<Preset, string> = {
     never: 'Never', daily: 'Every day', weekdays: 'Every weekday', weekly: `Every ${n.weekday(on)}`, fortnight: `Every other ${n.weekday(on)}`,
-    monthly: 'Every month', nth: `The ${nth} ${n.weekday(on)} of the month`, yearly: 'Every year', custom: 'Something else',
+    monthly: 'Every month', nth: `The ${nth} ${n.weekday(on)} of the month`, last: `The last ${n.weekday(on)} of the month`, yearly: 'Every year', custom: 'Something else',
   };
   const pick = (v: Preset) => {
     setCustom(v === 'custom');
     if (v === 'never') up({ rule: null });
     else if (v === 'custom') up({ rule: d.rule ?? parseRule('FREQ=WEEKLY')! });
-    else up({ rule: { ...parseRule(list[v])!, until: d.rule?.until, count: d.rule?.count } });
+    else up({ rule: { ...parseRule(list[v]!)!, until: d.rule?.until, count: d.rule?.count } });
   };
   const r = d.rule;
   const z = zoneFor(d.tz) ?? zone.value;
@@ -296,7 +303,7 @@ function RepeatField({ d, up }: { d: Draft; up: (p: Partial<Draft>) => void }) {
       <label class="line">
         <span>Repeat</span>
         <select value={now} aria-label="Repeat" onChange={(e) => pick(e.currentTarget.value as Preset)}>
-          {(Object.keys(label) as Preset[]).map((k) => <option key={k} value={k}>{label[k]}</option>)}
+          {(Object.keys(label) as Preset[]).filter((k) => k in list || k === 'never' || k === 'custom').map((k) => <option key={k} value={k}>{label[k]}</option>)}
         </select>
       </label>
       {now === 'custom' && r && (
@@ -305,7 +312,7 @@ function RepeatField({ d, up }: { d: Draft; up: (p: Partial<Draft>) => void }) {
             <span>Every</span>
             <span class="pair">
               <select value={r.interval} aria-label="Interval" onChange={(e) => up({ rule: { ...r, interval: Number(e.currentTarget.value) } })}>
-                {Array.from({ length: 12 }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
+                {[...new Set([...Array.from({ length: 12 }, (_, i) => i + 1), r.interval])].map((i) => <option key={i} value={i}>{i}</option>)}
               </select>
               <select value={r.freq} aria-label="Unit" onChange={(e) => up({ rule: { ...r, freq: e.currentTarget.value as RRule['freq'], byday: [], bymonthday: [], bymonth: [], bysetpos: [] } })}>
                 {(['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'] as const).map((f, i) => <option key={f} value={f}>{['day', 'week', 'month', 'year'][i]}{r.interval > 1 ? 's' : ''}</option>)}
@@ -341,8 +348,8 @@ function RepeatField({ d, up }: { d: Draft; up: (p: Partial<Draft>) => void }) {
               <option value="date">A date</option>
               <option value="count">A number of times</option>
             </select>
-            {end === 'date' && <input type="date" value={isoDate(untilDay())} min={isoDate(on)} aria-label="Last date" onInput={(e) => { const v = parseIsoDate(e.currentTarget.value); if (v !== null) up({ rule: { ...r, until: until(Math.max(on, v)) } }); }} />}
-            {end === 'count' && <input type="number" inputMode="numeric" min={1} max={500} value={r.count} aria-label="Number of times" onInput={(e) => { const v = Number(e.currentTarget.value); if (v > 0) up({ rule: { ...r, count: Math.min(500, Math.round(v)) } }); }} />}
+            {end === 'date' && <Field type="date" value={untilDay()} min={on} label="Last date" set={(v) => up({ rule: { ...r, until: until(v) } })} />}
+            {end === 'count' && <Field type="number" value={r.count!} label="Number of times" set={(v) => up({ rule: { ...r, count: v } })} />}
           </span>
         </div>
       )}

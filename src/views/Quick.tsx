@@ -1,6 +1,6 @@
 /** Write it the way you would say it. The panel takes the colour of the day you mean. */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { DAY_MS, isoDate, parseIsoDate, type Day } from '../core/cal.ts';
+import { DAY_MS, type Day } from '../core/cal.ts';
 import { untilOn } from '../core/event.ts';
 import { relativeDay, span } from '../core/locale.ts';
 import { parseQuick, type Parse } from '../core/nlp.ts';
@@ -8,6 +8,7 @@ import { firstOn } from '../core/rrule.ts';
 import { asTodo, plainTitle } from '../core/store.ts';
 import { habitFor, offers, suggest, usualHour, type Habit } from '../core/suggest.ts';
 import type { Draft } from '../core/types.ts';
+import { Field } from '../ui/bits.tsx';
 import { Crest } from '../ui/Crest.tsx';
 import { Icon, type IconName } from '../ui/Icon.tsx';
 import { draft } from '../ui/hot.ts';
@@ -182,13 +183,13 @@ export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: a
             <Icon name="calendar-blank" size={16} />
             {on - today.value >= 0 && on - today.value < 2 ? relativeDay(on, today.value) : n.day(on, { weekday: 'short', day: 'numeric', month: 'short' })}
             {d.allDay && last > on ? ` – ${n.day(last, { day: 'numeric', month: 'short' })}` : ''}
-            <input type="date" value={isoDate(on)} onInput={(e) => { const v = parseIsoDate(e.currentTarget.value); if (v !== null) setMan({ ...man, day: v }); }} aria-label="Date" />
+            <Field type="date" value={on} label="Date" set={(v) => setMan({ ...man, day: v })} />
           </label>
           {!todo && (
             <label class={`chip live${guess ? ' guess' : ''}`}>
               <Icon name="clock" size={16} />
               {d.allDay ? 'All day' : `${n.time(start)} – ${n.time(end)}`}
-              <input type="time" value={d.allDay ? '' : `${String(Math.floor(start / 60)).padStart(2, '0')}:${String(start % 60).padStart(2, '0')}`} onInput={(e) => { const [h, m] = e.currentTarget.value.split(':').map(Number); setMan({ ...man, start: Number.isFinite(h) ? h * 60 + m : null }); }} aria-label="Start time" />
+              <Field type="time" value={d.allDay ? null : start} label="Start time" set={(m) => setMan({ ...man, start: m })} clear={() => setMan({ ...man, start: null })} />
             </label>
           )}
           <label class="chip live">

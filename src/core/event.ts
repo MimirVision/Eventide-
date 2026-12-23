@@ -410,6 +410,19 @@ export function draftOf(o: Occ): Draft {
   };
 }
 
+/**
+ * The end when only its hour is changed, in ms on the clock. It stays on its day, unless that would be before the start: then it is the
+ * next such hour. An evening that went on past midnight and is cut short ends on its own day again. `was`: the end so far.
+ */
+export function endAt(min: number, start: number, was: number): number {
+  const here = wallDay(was) * DAY_MS + min * 60_000;
+  const eve = here - DAY_MS;
+  if (was - start < DAY_MS && eve > start && was - eve < here - was) return eve;
+  if (here > start) return here;
+  const next = wallDay(start) * DAY_MS + min * 60_000;
+  return next > start ? next : next + DAY_MS;
+}
+
 /** What was changed in `mine` since `base`, on top of `now`: whatever somebody else has changed in the meantime stays. */
 export function rebase(mine: Draft, base: Draft, now: Draft): Draft {
   const out = { ...now };
@@ -565,8 +578,12 @@ function shiftValue(v: string, delta: number): string {
 function followStart(rule: RRule, m: CalEvent, o: Occ, d: Draft): RRule {
   if (!m.rule || formatRule({ ...rule, count: undefined, until: undefined }) !== formatRule({ ...m.rule, count: undefined, until: undefined })) return rule;
   const zone = zoneFor(m.start.tz) ?? homeZone;
-  const oldDay = m.allDay ? wallDay(o.start) : wallDay(utcToWall(zone, o.start));
-  const newDay = wallDay(d.start);
+  return moveRule(rule, m.allDay ? wallDay(o.start) : wallDay(utcToWall(zone, o.start)), wallDay(d.start));
+}
+
+/** The rule of a series that is moved from one day to another: "the second Tuesday" may become the third Friday. */
+export function moveRule(was: RRule, oldDay: Day, newDay: Day): RRule {
+  const rule = { ...was };
   const shift = newDay - oldDay;
   if (!shift) return rule;
   const nd = fromDay(newDay);
@@ -574,9 +591,10 @@ function followStart(rule: RRule, m: CalEvent, o: Occ, d: Draft): RRule {
   if (rule.byday.length) {
     if (rule.freq === 'WEEKLY') rule.byday = rule.byday.map((b) => ({ n: 0, wd: (((b.wd + shift) % 7) + 7) % 7 }));
     else if (rule.byday.length === 1) {
+      // Not every month has a fifth Friday, but each has a last one.
       const last = nd.d + 7 > daysInMonth(nd.y, nd.m);
       const n = rule.byday[0].n;
-      rule.byday = [{ n: n === 0 ? 0 : n < 0 && last ? -1 : Math.ceil(nd.d / 7), wd: dow(newDay) }];
+      rule.byday = [{ n: n === 0 ? 0 : (n < 0 && last) || nd.d > 28 ? -1 : Math.ceil(nd.d / 7), wd: dow(newDay) }];
     }
   }
   if (rule.bymonthday.length === 1 && rule.bymonthday[0] === od.d) rule.bymonthday = [nd.d];

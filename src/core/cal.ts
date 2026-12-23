@@ -85,3 +85,11 @@ export function parseIsoDate(s: string): Day | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
   return m ? toDay(+m[1], +m[2], +m[3]) : null;
 }
+
+/** "19:30", as a time field has it, and back. */
+export const isoTime = (min: number): string => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
+
+export function parseIsoTime(s: string): number | null {
+  const m = /^(\d{2}):(\d{2})/.exec(s);
+  return m ? +m[1] * 60 + +m[2] : null;
+}

@@ -1,6 +1,7 @@
 /** Small controls shared by the views and sheets. */
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
+import { isoDate, isoTime, parseIsoDate, parseIsoTime, toDay } from '../core/cal.ts';
 import { Icon, type IconName } from './Icon.tsx';
 
 /** Two or three choices with a marker that slides between them. */
@@ -40,6 +41,33 @@ export function Seg<T extends string>({ value, options, onChange, label, small }
 
 export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
   return <input type="checkbox" class="toggle" role="switch" aria-label={label} checked={on} onChange={(e) => onChange(e.currentTarget.checked)} {...{ switch: true }} />;
+}
+
+/** Days are numbers here as everywhere, times are minutes. */
+const KIND = {
+  date: { text: isoDate, read: parseIsoDate, min: toDay(1900, 1, 1), max: toDay(2199, 12, 31) },
+  time: { text: isoTime, read: parseIsoTime, min: 0, max: 1439 },
+  number: { text: String, read: (s: string) => (s ? Math.round(Number(s)) : null), min: 1, max: 500 },
+};
+
+/**
+ * The browser's own field for a date, a time or a number. While somebody is in it, what it shows is theirs: on the way to the 24th it says 2.
+ * Only what makes sense is passed on. A phone's picker can also empty it: that is `clear`, or else it goes back to what it had.
+ */
+export function Field({ type, value, min = KIND[type].min, max = KIND[type].max, label, set, clear, enter }: { type: keyof typeof KIND; value: number | null; min?: number; max?: number; label: string; set: (v: number) => void; clear?: () => void; enter?: () => void }) {
+  const el = useRef<HTMLInputElement>(null);
+  const { text, read } = KIND[type];
+  const show = () => void (el.current!.value = value === null ? '' : text(value));
+  useLayoutEffect(() => {
+    if (document.activeElement !== el.current) show();
+  });
+  return (
+    <input ref={el} type={type} inputMode={type === 'number' ? 'numeric' : undefined} min={text(min)} max={text(max)} aria-label={label} onFocus={enter} onBlur={show} onInput={(e) => {
+      const v = read(e.currentTarget.value);
+      if (v === null) clear?.();
+      else if (v >= min && v <= max) set(v);
+    }} />
+  );
 }
 
 export function Chip({ on, onClick, children, color, icon }: { on?: boolean; onClick: () => void; children: ComponentChildren; color?: string; icon?: IconName }) {

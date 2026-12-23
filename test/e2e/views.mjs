@@ -560,6 +560,75 @@ part('closed by a slip', async ({ page, f, check }) => {
   check('and can be saved', await until(async () => (await page.locator('.timeline [data-occ]', { hasText: 'Long lunch with Maya' }).count()) === 1) && /Saved/.test(await says(page)), await says(page));
 });
 
+// What a picker or a keyboard passes on along the way: the hour before the one that is meant, and nothing at all when it is emptied.
+part('dates and times', async ({ page, check }) => {
+  const enter = (label, ...values) =>
+    page.getByLabel(label, { exact: true }).last().evaluate(async (e, values) => {
+      e.focus();
+      for (const v of values) {
+        e.value = v;
+        e.dispatchEvent(new Event('input', { bubbles: true }));
+        await new Promise((ok) => setTimeout(ok, 40));
+      }
+      const shown = e.value;
+      e.blur();
+      await new Promise((ok) => setTimeout(ok, 40));
+      return shown;
+    }, values);
+  const edit = async () => {
+    while (await page.locator('.layer').count()) await page.keyboard.press('Escape').then(() => sleep(400));
+    await page.locator('.timeline [data-occ]', { hasText: 'Concert in the harbour' }).first().click();
+    await page.locator('.layer.event').getByRole('button', { name: 'Edit' }).click();
+    await page.locator('.editor .bigtitle').waitFor();
+    await sleep(300);
+  };
+  const reads = async () => {
+    const v = [];
+    for (const l of ['Start date', 'Start time', 'End date', 'End time']) v.push((await page.getByLabel(l).inputValue()).replace('2026-12-', '').replace('2027-01-', 'Jan '));
+    return `${v[0]} ${v[1]} to ${v[2]} ${v[3]}`;
+  };
+  await edit();
+  for (const [what, label, values, want] of [
+    ['an hour passed on the way does not move the end to the next day', 'End time', ['01:30', '22:30', '22:15'], '22 19:00 to 22 22:15'],
+    ['one after midnight is on the next day', 'End time', ['13:30', '01:30'], '22 19:00 to 23 01:30'],
+    ['and cut short, it ends before midnight again', 'End time', ['23:30'], '22 19:00 to 22 23:30'],
+    ['a day passed on the way does not take the hour with it', 'End date', ['2026-12-02', '2026-12-24'], '22 19:00 to 24 23:30'],
+    ['a later hour on another day stays there', 'End time', ['20:00'], '22 19:00 to 24 20:00'],
+    ['a year passed on the way is no year', 'Start date', ['0002-12-26', '0020-12-26', '0202-12-26', '2026-12-26'], '26 19:00 to 28 20:00'],
+    ['an emptied time is as it was', 'Start time', [''], '26 19:00 to 28 20:00'],
+    ['an emptied end too', 'End time', [''], '26 19:00 to 28 20:00'],
+    ['and an emptied date', 'End date', [''], '26 19:00 to 28 20:00'],
+  ]) {
+    await enter(label, ...values);
+    check(what, (await reads()) === want, `${await reads()}, not ${want}`);
+  }
+  check('nobody writes over a half typed day', (await enter('End date', '2026-12-02')) === '2026-12-02' && (await reads()) === '26 19:00 to 28 20:00', await reads());
+
+  await edit();
+  const alerts = () => page.locator('.editor .chosen button').allInnerTexts();
+  await page.locator('.editor .line > span', { hasText: /^Alert$/ }).click();
+  check('a tap on the word leaves the alert alone', (await alerts()).join() === '1 h before', (await alerts()).join());
+
+  const repeat = page.getByLabel('Repeat', { exact: true });
+  await repeat.selectOption('nth');
+  await enter('Start date', '2026-12-25');
+  check('"the fourth Tuesday" goes along to another day', (await repeat.locator('option:checked').innerText()) === 'The fourth Friday of the month', await repeat.locator('option:checked').innerText());
+  await repeat.selectOption('last');
+  await enter('Start date', '2026-12-31');
+  check('so does the last one', (await repeat.locator('option:checked').innerText()) === 'The last Thursday of the month', await repeat.locator('option:checked').innerText());
+  check('and no month without a fifth is offered one', !(await repeat.locator('option').allInnerTexts()).some((x) => /fifth/.test(x)));
+  await page.locator('.editor').getByRole('button', { name: 'Save' }).click();
+  check('it is saved on the day that was chosen', await until(async () => /moved to Thursday 31 Dec/.test(await says(page))), await says(page));
+
+  await page.keyboard.press('n');
+  await page.locator('.quick textarea').fill('Swim tomorrow at 17');
+  const chip = page.locator('.quick .chip.live').nth(1);
+  await enter('Start time', '07:00', '07:30');
+  check('the time in quick entry can be chosen', /^07:30/.test((await chip.innerText()).trim()), await chip.innerText());
+  await enter('Start time', '');
+  check('and taken away for all day', (await chip.innerText()).trim() === 'All day', await chip.innerText());
+});
+
 part('keys', async ({ page, check }) => {
   const at = async () => (await dock(page)).trim();
   await page.keyboard.press('m');
