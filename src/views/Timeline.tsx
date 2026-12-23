@@ -190,13 +190,16 @@ export function Timeline() {
     h.classList.toggle('sharp', s.at(edge + 26) !== at);
     if (view.peek() === 'timeline') tintChrome(over);
 
-    // Waves slide with the scroll and stand up when it is fast.
     const n = performance.now();
     const m = speed.current;
     const dt = Math.max(8, n - m.t);
     if (m.t) m.v = m.v * 0.75 + ((y - m.y) / dt) * 0.25;
     m.y = y;
     m.t = n;
+    // Days that fly by must not leave a mixture of their colours behind.
+    h.classList.toggle('swift', Math.abs(m.v) > 1);
+
+    // Waves slide with the scroll and stand up when it is fast.
     if (!calm.value && inner.current) {
       const drift = (((y * 0.24) % PERIOD) + PERIOD) % PERIOD;
       const surge = 1 + Math.min(0.9, Math.abs(m.v) * 0.28);
@@ -216,6 +219,16 @@ export function Timeline() {
   const onScroll = useFrame(paint);
   useEffect(() => paint(), [size.w, size.h, sky.value, palette.value, view.value]);
 
+  /** All at once: the days there and the heading over them come in the same picture, without a fade from what was there before. */
+  const jump = (to: number) => {
+    const h = head.current!;
+    ref.current!.scrollTop = to;
+    speed.current.t = 0;
+    h.classList.add('cut');
+    paint();
+    void h.offsetHeight;
+    h.classList.remove('cut');
+  };
   /** Scrolls there with momentum, unless a finger or the wheel steps in. */
   const travel = (to: number) => {
     const el = ref.current!;
@@ -224,6 +237,8 @@ export function Timeline() {
     // Long trips jump most of the way, then arrive.
     const far = el.clientHeight * 1.6;
     const start = Math.abs(to - from) > far ? to - Math.sign(to - from) * far : from;
+    travelling.current = true;
+    if (start !== from) jump(start);
     const ms = 720;
     const t0 = performance.now();
     const off = new AbortController();
@@ -239,7 +254,6 @@ export function Timeline() {
       if (p < 1) id = requestAnimationFrame(step);
       else stop();
     };
-    travelling.current = true;
     id = requestAnimationFrame(step);
     for (const kind of ['pointerdown', 'wheel']) el.addEventListener(kind, stop, { passive: true, signal: off.signal });
   };
@@ -274,8 +288,7 @@ export function Timeline() {
     const to = topOf(target);
     if (smooth && !calm.value && Math.abs(to - el.scrollTop) >= 2) return travel(to);
     halt.current();
-    el.scrollTop = to;
-    paint();
+    jump(to);
   }, [n]);
 
   // Something new landed close by, but under the dock: a little further up it can be seen arriving.

@@ -178,9 +178,31 @@ part('scrolling the days', async ({ page, f, check }) => {
   await sleep(900);
   check('the month in the header follows', /January/.test(await title()), await title());
   check('the button offers the way back', (await dock(page)) === 'Today', await dock(page));
+  // Looks at the list after each picture on the way there.
+  await page.evaluate(() => {
+    const seen = (window.seen = { pictures: 0, empty: 0, bare: 0 });
+    const look = () => {
+      seen.pictures++;
+      const under = (y) => document.elementsFromPoint(200, y).some((e) => e.closest('[data-day], .skypanel'));
+      if (!under(300) || !under(500)) seen.empty++;
+      const head = document.querySelector('.timeline .thead');
+      const [day] = document.elementsFromPoint(200, 40).map((e) => e.closest('[data-day]')).filter(Boolean);
+      if (day && getComputedStyle(head.firstElementChild).opacity !== '1') seen.bare++;
+      if (seen.pictures < 60) requestAnimationFrame(() => setTimeout(look));
+    };
+    look();
+  });
   await page.locator('.dock button.on').click();
   await sleep(1000);
   check('and brings today back', (await dock(page)) === 'Days' && /December/.test(await title()));
+  const seen = await page.evaluate(() => window.seen);
+  check('without an empty picture on the way, or days behind the heading', seen.pictures > 20 && !seen.empty && !seen.bare, JSON.stringify(seen));
+  await page.locator('.dock button').nth(1).click();
+  await sleep(700);
+  const chosen = await page.locator('.month .page:not([inert]) .cell[aria-pressed="true"]').evaluateAll((l) => l.map((e) => e.dataset.day).join());
+  check('today is the day the other views know about, not one that was passed', chosen === '20809', chosen);
+  await page.locator('.dock button').nth(2).click();
+  await sleep(700);
   for (let i = 0; i < 3; i++) await f.drag([200, 160], [200, 720], { ms: 90 });
   await sleep(700);
   check('the past is above', (await dock(page)) === 'Today', await dock(page));
