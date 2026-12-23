@@ -1,6 +1,8 @@
 /** CalDAV as the app needs it: requests through our own server, answers as plain objects. */
 import { decodeIcs } from '../core/ics.ts';
 import type { Calendar } from '../core/types.ts';
+import { account, house, servers } from './account.ts';
+import { named, trail } from './trail.ts';
 
 export type Kind = 'offline' | 'signin' | 'busy' | 'refused' | 'server';
 export class Trouble extends Error {
@@ -56,13 +58,20 @@ async function send(path: string, init: RequestInit, ms: number): Promise<Respon
     end.abort();
   }, ms);
   signal.addEventListener('abort', hangUp, { once: true });
+  const h = (init.headers ?? {}) as Record<string, string>;
+  const what = path === 'dav' ? named(h['x-dav-method'], h['x-dav-path'], account.peek()?.home, String(init.body ?? '')) : path;
+  const t = Date.now();
   try {
     // Our own server never sends anybody elsewhere, so a redirect is something in front of it, and worth telling apart.
-    return await fetch(`/api/${path}`, { credentials: 'same-origin', cache: 'no-store', redirect: 'manual', ...init, signal: end.signal, headers: { 'x-eventide': '1', ...(init.headers as Record<string, string>) } });
+    const r = await fetch(`/api/${path}`, { credentials: 'same-origin', cache: 'no-store', redirect: 'manual', ...init, signal: end.signal, headers: { 'x-eventide': '1', ...h } });
+    trail(`${what}: ${r.type === 'opaqueredirect' ? 'sent elsewhere' : r.status}${/html/.test(r.headers.get('content-type') ?? '') ? ' (a web page)' : ''}, ${Date.now() - t} ms`, !r.ok);
+    return r;
   } catch {
     clearTimeout(clock);
     signal.removeEventListener('abort', hangUp);
-    throw new Cut(signal.aborted ? 'stopped' : late ? 'late' : 'lost');
+    const why = signal.aborted ? 'stopped' : late ? 'late' : 'lost';
+    trail(`${what}: ${{ stopped: 'hung up', late: 'no answer in time', lost: 'no connection' }[why]}, ${Date.now() - t} ms`, why !== 'stopped');
+    throw new Cut(why);
   }
 }
 
@@ -93,6 +102,8 @@ if (typeof document !== 'undefined') {
 
 /** Who the server takes us for. */
 export interface Who {
+  /** Anybody's account may be connected here. */
+  open?: boolean;
   user?: string | null;
   home?: string;
   server?: string;
@@ -118,6 +129,8 @@ async function knock(): Promise<Who> {
       if (!isJson(r)) throw new Trouble('server', `Something other than your Eventide server answered at this address (${r.status}).`, r.status);
       const who = (await r.json()) as Who;
       sure = true;
+      servers.value = who.servers ?? [];
+      house.value = { at: Date.now(), open: !!who.open };
       return who;
     } catch (e) {
       if (e instanceof Trouble) throw e;
@@ -192,12 +205,20 @@ export function pathOf(href: string): string {
 interface Answer {
   status: number;
   etag?: string;
+  /** Whoever carried the answer here may have packed it anew: the version is right, but it need not be word for word what was sent. */
+  weak?: boolean;
   text: string;
 }
+/**
+ * Cloudflare marks the version of what it packs anew as a weak one, W/"abc". The calendar server knows it as "abc", and would take
+ * an edit of W/"abc" for one that was made from something it never had.
+ */
+const strong = (tag?: string | null): string | undefined => tag?.trim().replace(/^W\//, '') || undefined;
 async function dav(method: string, path: string, body?: string, headers: Record<string, string> = {}): Promise<Answer> {
   const r = await api('dav', { method: 'POST', body: body ?? '', headers: { 'x-dav-method': method, 'x-dav-path': path, ...headers }, keepalive: (method === 'PUT' || method === 'DELETE') && (body?.length ?? 0) < 60_000 });
   if (r.status === 429 || r.status === 503 || r.status === 502 || r.status === 504 || r.status === 507) throw new Trouble('busy', 'The calendar server is busy.', r.status);
-  return { status: r.status, etag: r.headers.get('x-dav-etag') ?? r.headers.get('etag') ?? undefined, text: await bodyOf(r) };
+  const tag = r.headers.get('x-dav-etag') ?? r.headers.get('etag');
+  return { status: r.status, etag: strong(tag), weak: /^W\//.test(tag ?? ''), text: await bodyOf(r) };
 }
 const XML = (depth: string) => ({ depth, 'content-type': 'application/xml; charset=utf-8' });
 
@@ -226,7 +247,7 @@ export function multistatus(text: string): { items: Item[]; token?: string } {
   });
   return { items, token: kids(root, D, 'sync-token')[0]?.textContent?.trim() || undefined };
 }
-const etagOf = (i: Item) => i.prop(D, 'getetag')?.textContent?.trim() || undefined;
+const etagOf = (i: Item) => strong(i.prop(D, 'getetag')?.textContent);
 const isGone = (i: Item) => i.status === 404 || i.status === 410;
 
 // ---------------------------------------------------------------- calendars
@@ -427,5 +448,5 @@ export async function fetchBetween(url: string, from: number, to: number): Promi
 }
 
 /** Saves one event. Without an etag it must not exist yet; with one, it must still be that version. */
-export const put = (href: string, ics: string, etag?: string) => dav('PUT', href, ics, { 'content-type': 'text/calendar; charset=utf-8', ...(etag ? { 'if-match': etag } : { 'if-none-match': '*' }) });
-export const del = (href: string, etag?: string) => dav('DELETE', href, undefined, etag ? { 'if-match': etag } : {});
+export const put = (href: string, ics: string, etag?: string) => dav('PUT', href, ics, { 'content-type': 'text/calendar; charset=utf-8', ...(etag ? { 'if-match': strong(etag)! } : { 'if-none-match': '*' }) });
+export const del = (href: string, etag?: string) => dav('DELETE', href, undefined, etag ? { 'if-match': strong(etag)! } : {});

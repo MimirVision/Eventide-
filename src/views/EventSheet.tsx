@@ -7,6 +7,7 @@ import { plainTitle, todoState } from '../core/store.ts';
 import { utcToWall, wallDay, wallMinutes, zoneFor } from '../core/tz.ts';
 import type { Occ } from '../core/types.ts';
 import { showTemp, SKY_NAME } from '../core/weather.ts';
+import { tr } from '../core/words.ts';
 import { Icon, WxIcon, type IconName } from '../ui/Icon.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
 import { canEdit, deleteOcc, depthOf, fahrenheit, forecast, names, now, openDay, openedDay, palette, pop, push, store, tickTodo, today, zone } from '../state.ts';
@@ -103,7 +104,7 @@ export function EventSheet({ n: id, leaving, occ: given }: { n: number; leaving?
         <s class="dot" style={`--c:${cal?.color}`} />
         {cal?.name}
         {cal?.shared && <em>{cal.owner ? `shared with ${cal.owner}` : 'shared'}</em>}
-        {cal?.readOnly && <em>view only</em>}
+        {cal?.readOnly && <em>{cal.locked ? tr`only looked at from here` : tr`view only`}</em>}
         {!cur && <em>deleted just now</em>}
         {twins.map((x) => <button key={x.id} onClick={() => { pop(id); push({ kind: 'event', occ: x }); }}><s class="dot" style={`--c:${colorOf(x)}`} />also in {store.calendar(x.ev.calId)?.name}</button>)}
       </p>
@@ -144,9 +145,9 @@ export function EventSheet({ n: id, leaving, occ: given }: { n: number; leaving?
         {ev.alarms.length > 0 && <Fact icon="bell">{ev.alarms.filter((a) => a.at === undefined).map((a) => (a.related ? `${alarmText(a.min).replace('At the start', 'At the end')}${a.min ? ' the end' : ''}` : alarmText(a.min, o.allDay))).join(', ') || 'At a set time'}</Fact>}
         {ev.people.length > 0 && (
           <Fact icon="users">
-            {ev.people.map((x) => (
-              <span key={x.email || x.name} class="person">
-                {x.name || x.email}
+            {ev.people.filter((x) => x.name || !x.organizer).map((x) => (
+              <span key={x.at} class="person">
+                {x.name || tr`Guest`}
                 <em>{x.organizer ? 'Organiser' : status[x.status]}</em>
               </span>
             ))}

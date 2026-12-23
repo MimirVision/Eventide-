@@ -12,6 +12,8 @@ export interface Calendar {
   /** CalDAV collection or feed address. */
   url?: string;
   readOnly: boolean;
+  /** It could be changed, but whoever uses this device chose only to look. */
+  locked?: boolean;
   /** True when more than one person sees it. */
   shared: boolean;
   owner?: string;
@@ -43,8 +45,11 @@ export interface Alarm {
 }
 
 export interface Person {
+  /** Empty when the file gives neither a name nor an address that people would know. */
   name: string;
   email: string;
+  /** What the calendar server calls them. */
+  at: string;
   status: 'accepted' | 'declined' | 'tentative' | 'waiting';
   organizer?: boolean;
 }

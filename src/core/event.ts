@@ -136,25 +136,33 @@ function readAlarms(c: Comp): Alarm[] {
     .filter((a): a is Alarm => !!a);
 }
 
+/**
+ * Everybody who is invited. Some servers name people by an address of their own, /aMTIz/principal/, and say who that is
+ * beside it. Whoever invites is often invited as well, and is then the same person, however each line writes them.
+ */
 function readPeople(c: Comp): Person[] {
-  const mail = (v: string) => v.replace(/^mailto:/i, '').trim();
-  // Quotes in a name are written ^' (RFC 6868).
-  const name = (p: Prop) => (p.params.CN?.[0] ?? '').replace(/\^(['n^])/g, (_, x) => (x === 'n' ? ' ' : x === "'" ? '"' : x)).trim();
-  const org = prop(c, 'ORGANIZER');
-  const orgMail = org ? mail(org.value).toLowerCase() : '';
-  const out: Person[] = c.props
+  const read = (p: Prop) => {
+    const at = p.value.replace(/^mailto:/i, '').trim();
+    const email = (p.params.EMAIL?.[0] ?? at).trim();
+    // Quotes in a name are written ^' (RFC 6868).
+    const name = (p.params.CN?.[0] ?? '').replace(/\^(['n^])/g, (_, x) => (x === 'n' ? ' ' : x === "'" ? '"' : x)).trim();
+    const mail = email.includes('@') ? email : '';
+    return { at, email: mail, name: (/^\/|\/principals?\//.test(name) ? '' : name) || mail.split('@')[0] };
+  };
+  const line = prop(c, 'ORGANIZER');
+  const org = line && read(line);
+  const same = (a: { at: string; email: string }, b: { at: string; email: string }) => a.at.toLowerCase() === b.at.toLowerCase() || (!!a.email && a.email.toLowerCase() === b.email.toLowerCase());
+  const out = c.props
     .filter((p) => p.name === 'ATTENDEE' && !/^(ROOM|RESOURCE)$/i.test(p.params.CUTYPE?.[0] ?? ''))
-    .map((p) => {
-      const email = p.params.EMAIL?.[0] ?? mail(p.value);
+    .map((p): Person => {
       const st = (p.params.PARTSTAT?.[0] ?? '').toUpperCase();
-      return {
-        name: name(p) || email.split('@')[0],
-        email,
-        status: st === 'ACCEPTED' ? 'accepted' : st === 'DECLINED' ? 'declined' : st === 'TENTATIVE' ? 'tentative' : 'waiting',
-        organizer: email.toLowerCase() === orgMail,
-      } as Person;
+      const who = read(p);
+      return { ...who, status: st === 'ACCEPTED' ? 'accepted' : st === 'DECLINED' ? 'declined' : st === 'TENTATIVE' ? 'tentative' : 'waiting', organizer: !!org && same(who, org) };
     });
-  if (org && !out.some((p) => p.organizer) && out.length) out.unshift({ name: name(org) || orgMail.split('@')[0], email: orgMail, status: 'accepted', organizer: true });
+  if (!org || !out.length) return out;
+  const own = out.find((p) => p.organizer);
+  if (own) own.name ||= org.name;
+  else out.unshift({ ...org, status: 'accepted', organizer: true });
   return out;
 }
 

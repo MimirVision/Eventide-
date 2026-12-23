@@ -3,9 +3,10 @@ import { useState } from 'preact/hooks';
 import { toHex } from '../core/color.ts';
 import { many, relativeDay } from '../core/locale.ts';
 import { contacts } from '../core/people.ts';
+import { tr } from '../core/words.ts';
 import { account, links, remote, stuck, sync } from '../data/account.ts';
 import { bin, fresh, told } from '../data/journal.ts';
-import { COLORS, dress, freshColor, newCalendar, removeCalendar } from '../data/library.ts';
+import { COLORS, dress, freshColor, lock, newCalendar, removeCalendar } from '../data/library.ts';
 import { Chip, Toggle } from '../ui/bits.tsx';
 import { Icon, type IconName } from '../ui/Icon.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
@@ -153,7 +154,7 @@ export function MenuSheet({ n, leaving }: { n: number; leaving?: boolean }) {
                 </span>
                 <span class="cname">
                   <b>{c.name}</b>
-                  <em>{sentence([c.shared ? (c.owner ? `shared with ${c.owner}` : 'shared') : '', c.source === 'feed' ? silent(c.id) || 'subscribed' : c.readOnly ? 'view only' : '', c.id === defaultCalendar.value?.id ? 'new events go here' : ''])}</em>
+                  <em>{sentence([c.shared ? (c.owner ? `shared with ${c.owner}` : 'shared') : '', c.source === 'feed' ? silent(c.id) || 'subscribed' : c.locked ? tr`only looked at from here` : c.readOnly ? 'view only' : '', c.id === defaultCalendar.value?.id ? 'new events go here' : ''])}</em>
                 </span>
               </label>
               <button class="round" onClick={() => go({ kind: 'calendar', id: c.id })} aria-label={`Options for ${c.name}`}>
@@ -210,7 +211,7 @@ export function CalendarSheet({ n, leaving, id }: { n: number; leaving?: boolean
     <Sheet n={n} leaving={leaving} title="Calendar" class="calsheet">
       <input class="bigname" value={c.name} aria-label="Name" onChange={(e) => dress(id, { name: e.currentTarget.value.trim() || c.name })} />
       <p class="sub">
-        {[c.shared ? (c.owner ? `Shared with ${c.owner}.` : 'Shared.') : '', `${many(count, 'entry', 'entries')}.`, c.readOnly ? 'You can look, not change.' : '', silent(id) ? `${sentence([silent(id)])}.` : links.value[id] ? `Last read ${ago(links.value[id].read)}.` : ''].filter(Boolean).join(' ')}
+        {[c.shared ? (c.owner ? `Shared with ${c.owner}.` : 'Shared.') : '', `${many(count, 'entry', 'entries')}.`, c.readOnly && !c.locked ? 'You can look, not change.' : '', silent(id) ? `${sentence([silent(id)])}.` : links.value[id] ? `Last read ${ago(links.value[id].read)}.` : ''].filter(Boolean).join(' ')}
       </p>
       <div class="swatches" role="radiogroup" aria-label="Colour">
         {[...new Set([...COLORS, c.color])].map((x) => (
@@ -229,6 +230,12 @@ export function CalendarSheet({ n, leaving, id }: { n: number; leaving?: boolean
           <label class="line">
             <span>New events go here</span>
             <Toggle on={defaultCalendar.value?.id === id} onChange={(v) => set({ defaultCal: v ? id : null })} label="Use for new events" />
+          </label>
+        )}
+        {(!c.readOnly || c.locked) && (
+          <label class="line">
+            <span>{tr`Only look`}<em>{tr`nothing in it can be changed from this device`}</em></span>
+            <Toggle on={!!c.locked} onChange={(v) => lock([id], v)} label={tr`Only look at this calendar`} />
           </label>
         )}
         {(c.shared || c.source === 'icloud' || c.source === 'feed') && (

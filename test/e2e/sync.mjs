@@ -1228,4 +1228,188 @@ part('the phone lets go of the storage', async ({ a, check }) => {
   check('a full one is said aloud', await says(a, /could not keep that change/));
 }, 'ada');
 
+const GUESTS = 'ORGANIZER;CN=Ada;EMAIL=ada@example.com:/1001/principal/\r\nATTENDEE;CN=Ada;CUTYPE=INDIVIDUAL;EMAIL=ada@example.com;PARTSTAT=ACCEPTED;ROLE=CHAIR:/1001/principal/\r\nATTENDEE;CN=Per;PARTSTAT=ACCEPTED:mailto:per@example.com\r\nATTENDEE;CN=Kim;PARTSTAT=NEEDS-ACTION:mailto:kim@example.com\r\n';
+const INVITED = 'ORGANIZER;CN=Kari:mailto:kari@example.com\r\nATTENDEE;CN=Kari;PARTSTAT=ACCEPTED:mailto:kari@example.com\r\nATTENDEE;CN=Ada;PARTSTAT=ACCEPTED:mailto:ada@example.com\r\n';
+
+part('events with guests', async ({ a, cloud, home, check, has, ics }) => {
+  const put = (uid, title, day, more) => cloud.save(home, `${uid}.ics`, event({ uid, title, start: `${ymd(day)}T180000`, end: `${ymd(day)}T190000`, more }));
+  put('SKI', 'Ski trip', 4, GUESTS);
+  put('WINE', 'Wine tasting', 5, INVITED);
+  await syncNow(a);
+  cloud.mails.length = 0;
+  const press = (name) => a.getByRole('button', { name, exact: true }).click();
+  const start = async (title, what = 'Delete') => {
+    await open(a, title);
+    await a.locator('.layer').last().getByRole('button', { name: what }).click();
+  };
+  await open(a, 'Ski trip');
+  const people = await a.locator('.person').allInnerTexts();
+  check('whoever invites is named once', people.length === 3 && /Ada\s+Organiser/.test(people[0]), people.join(' | '));
+  await clear(a);
+
+  await start('Ski trip');
+  check('deleting asks first, and says who hears of it', await a.getByRole('dialog', { name: 'Cancel it for 2 guests?' }).waitFor().then(() => true));
+  await atRest(a);
+  await press('Keep it');
+  await sleep(700);
+  check('no means no', has(home, 'Ski trip') && !cloud.mails.length && (await found(a, 'ski trip')).length === 1);
+
+  await start('Ski trip');
+  await atRest(a);
+  await press('Delete and tell them');
+  check('yes deletes it here at once', await says(a, /Deleted Ski trip/));
+  await sleep(1500);
+  check('and nobody has been told yet', has(home, 'Ski trip') && !cloud.mails.length, JSON.stringify(cloud.mails));
+  await press('Undo');
+  await sent(a);
+  await sleep(500);
+  check('taken back in time, nobody ever hears of it', has(home, 'Ski trip') && !cloud.mails.length && (await found(a, 'ski trip')).length === 1, JSON.stringify(cloud.mails));
+
+  await start('Ski trip');
+  await atRest(a);
+  await press('Delete and tell them');
+  await sleep(300);
+  await a.evaluate(() => { Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); });
+  check('put away before that, the phone sends it at once', await until(() => !has(home, 'Ski trip'), 3000) && cloud.mails.length === 1, JSON.stringify(cloud.mails));
+  await a.evaluate(() => { delete document.visibilityState; delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); });
+
+  put('SKI2', 'Sledging', 6, GUESTS);
+  await syncNow(a);
+  cloud.mails.length = 0;
+  await open(a, 'Sledging');
+  await a.locator('.layer').last().getByRole('button', { name: 'Edit' }).click();
+  const form = a.locator('.layer.editor');
+  await form.waitFor();
+  await atRest(a);
+  await form.getByLabel('Start time', { exact: true }).fill('17:00');
+  await form.getByRole('button', { name: 'Save' }).click();
+  check('so does another time', await a.getByRole('dialog', { name: 'Tell 2 guests?' }).waitFor().then(() => true));
+  await atRest(a);
+  await press('Not yet');
+  await sleep(300);
+  check('"not yet" goes back to what was written', (await form.isVisible()) && (await form.getByLabel('Start time', { exact: true }).inputValue()) === '17:00');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await a.getByRole('dialog', { name: 'Tell 2 guests?' }).waitFor();
+  await atRest(a);
+  await press('Save and tell them');
+  await clear(a);
+  await sent(a);
+  check('and then they are told once', /T170000/.test(ics(home, 'Sledging')) && cloud.mails.length === 1, JSON.stringify(cloud.mails));
+
+  cloud.mails.length = 0;
+  await edit(a, 'Sledging', { 'Travel time': '15' }).catch(() => undefined);
+  await clear(a);
+  await open(a, 'Sledging');
+  await a.locator('.layer').last().getByRole('button', { name: 'Edit' }).click();
+  await form.waitFor();
+  await atRest(a);
+  await form.getByLabel('Add an alert').selectOption('-15');
+  await form.getByRole('button', { name: 'Save' }).click();
+  check('an alert is only for oneself: no question', await says(a, /Saved/));
+  await clear(a);
+
+  await start('Wine tasting');
+  check('invited by someone else, it is another question', await a.getByRole('dialog', { name: 'Delete the invitation?' }).waitFor().then(() => true));
+  check('that names who is told', /Kari is told that you are not coming/.test(await a.locator('.layer.ask').innerText()));
+  await clear(a);
+  await start('Dentist');
+  check('without guests there is no question', await says(a, /Deleted Dentist/));
+}, 'ada');
+
+part('only looking', async ({ a, cloud, family, check, has, count }) => {
+  await menu(a);
+  await a.getByRole('button', { name: 'Options for Family' }).click();
+  await atRest(a);
+  await a.getByRole('switch', { name: 'Only look at this calendar' }).click();
+  await clear(a);
+  await menu(a);
+  check('the list says so', /Family\s+Shared with Ben, only looked at from here/.test((await a.locator('.cals').innerText()).replace(/\n+/g, ' ')), await a.locator('.cals').innerText());
+  await open(a, 'Pizza night');
+  const sheet = a.locator('.layer').last();
+  check('its events can be read and not changed', (await sheet.getByRole('button', { name: 'Edit' }).count()) === 0 && (await sheet.getByRole('button', { name: 'Delete' }).count()) === 0 && /only looked at from here/.test(await sheet.innerText()));
+  await quick(a, 'Bring snacks tomorrow at 17 in Family');
+  await sent(a);
+  check('what is added goes elsewhere', !has(family, 'Bring snacks'));
+  cloud.save(family, 'NEW.ics', event({ uid: 'NEW', title: 'Taco night', start: `${ymd(3)}T170000`, end: `${ymd(3)}T180000` }));
+  await syncNow(a);
+  check('changes of the other one still come in', (await found(a, 'taco')).length === 1);
+  await a.reload();
+  await sleep(400);
+  await open(a, 'Pizza night');
+  check('it is remembered', (await a.locator('.layer').last().getByRole('button', { name: 'Edit' }).count()) === 0);
+  await menu(a);
+  await a.getByRole('button', { name: 'Options for Family' }).click();
+  await atRest(a);
+  await a.getByRole('switch', { name: 'Only look at this calendar' }).click();
+  await clear(a);
+  await quick(a, 'Bring candles tomorrow at 17 in Family');
+  await sent(a);
+  check('and can be taken back', count(family, 'Bring candles') === 1);
+}, 'ada');
+
+part('connecting, with a detour for the password', async ({ w, check, cloud }) => {
+  const { page: a } = await w.phone('ada');
+  await a.getByRole('button', { name: 'Connect my calendar' }).click();
+  await a.getByLabel('Where your calendars are').selectOption({ index: 1 });
+  await a.getByLabel('Name', { exact: true }).fill(ADA[0]);
+  await a.reload(); // as a phone does with what was not looked at for a while
+  const sheet = a.getByRole('dialog', { name: 'Connect a calendar' });
+  check('the sheet is there again', await sheet.waitFor().then(() => true));
+  check('with the address already typed', (await a.locator('.signin input').first().inputValue()) === ADA[0]);
+  check('and no welcome over it', (await a.locator('.welcome').count()) === 0);
+  await atRest(a);
+  await a.getByLabel('Where your calendars are').selectOption({ index: 1 });
+  await a.getByLabel('Password', { exact: true }).fill(ADA[1]);
+  await a.getByRole('switch', { name: 'Only look, to begin with' }).click();
+  await a.getByRole('button', { name: 'Connect', exact: true }).click();
+  check('it connects', await says(a, /Connected\. 3 calendars found/));
+  await calmPage(a);
+  await until(async () => (await stored(a, 'resources')).length === 7);
+  await a.reload();
+  await sleep(500);
+  check('once connected it is not opened again', (await a.locator('.layer').count()) === 0);
+  await clear(a);
+  await a.keyboard.press('n');
+  check('only looking: quick entry says why it cannot add', /None of your calendars can be changed from here/.test(await a.locator('.quick').innerText()));
+  await a.getByLabel('Describe it').fill('Lunch tomorrow at 12');
+  await a.keyboard.press('Enter');
+  await sleep(600);
+  const wrote = cloud.seen.filter((r) => r.method === 'PUT' || r.method === 'DELETE').length;
+  check('and nothing is sent', wrote === 0, String(wrote));
+}, 'none');
+
+part('versions marked on the way', async ({ a, cloud, home, check, has, ics }) => {
+  cloud.tricks.weak = true;
+  cloud.tricks.alone = true; // so that every event is asked for by itself, where the mark shows
+  cloud.tricks.etagOnPut = true;
+  cloud.save(home, 'NEW.ics', event({ uid: 'NEW', title: 'Fresh from the server', start: `${ymd(3)}T170000`, end: `${ymd(3)}T180000` }));
+  await syncNow(a);
+  await edit(a, 'Fresh from the server', { Place: 'Quay 3' });
+  await sent(a);
+  check('an edit still gets through', /LOCATION:Quay 3/.test(ics(home, 'Fresh from the server')), await line(a));
+  await edit(a, 'Fresh from the server', { Place: 'Quay 4' });
+  await sent(a);
+  check('and the next one, made from what was saved', /LOCATION:Quay 4/.test(ics(home, 'Fresh from the server')), await line(a));
+  await remove(a, 'Fresh from the server');
+  await sent(a);
+  check('and a deletion', !has(home, 'Fresh from the server'), await line(a));
+}, 'ada');
+
+part('an error report', async ({ a, cloud, check }) => {
+  cloud.tricks.fail.push({ method: 'PROPFIND', times: 1, status: 503 });
+  await syncNow(a);
+  cloud.people['ada@example.com'].pass = 'changed';
+  await syncNow(a);
+  await menu(a);
+  await a.locator('.syncline button').first().click();
+  await atRest(a);
+  await a.evaluate(() => { window.__copied = ''; Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (x) => void (window.__copied = x) }, configurable: true }); });
+  await a.getByRole('button', { name: 'Copy an error report' }).click();
+  check('it is copied', await says(a, /Copied/));
+  const text = await a.evaluate(() => window.__copied);
+  if (process.env.SHOW) console.log(text);
+  check('it says how the line did', /sync: signin/.test(text) && /PROPFIND home: 503/.test(text) && /PROPFIND home: 401/.test(text) && /3 iCloud \(1 shared, 1 view only/.test(text), text);
+  check('and nothing about whom or what', !/ada|ben|example|Family|Club|Home|Dentist|Pizza|dddd|1001|localhost/i.test(text.replace(/PROPFIND home|from the home screen/g, '')), text);
+}, 'ada');
+
 await runAll(parts, { only: process.argv.slice(2) });

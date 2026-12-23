@@ -20,8 +20,16 @@ export const freshColor = (): string => {
 
 /** Own names and colours win over what the server says, on this device only. */
 export function dressed(c: Calendar): Calendar {
-  const l = settings.peek().looks[c.id];
-  return l ? { ...c, name: l.name || c.name, color: l.color || c.color } : c;
+  const { looks, locked } = settings.peek();
+  const l = looks[c.id];
+  const own = locked.includes(c.id) && !c.readOnly ? { readOnly: true, locked: true } : {};
+  return { ...c, ...own, ...(l && { name: l.name || c.name, color: l.color || c.color }) };
+}
+/** Only to look at from here, or to be changed again. Edits made before that still go out. */
+export function lock(ids: string[], on: boolean): void {
+  set({ locked: [...settings.value.locked.filter((x) => !ids.includes(x)), ...(on ? ids : [])] });
+  store.calendars.value = store.calendars.value.map((c) => (!ids.includes(c.id) || (c.readOnly && !c.locked) ? c : { ...c, readOnly: on, locked: on }));
+  tell('anew');
 }
 export function dress(id: string, look: { name?: string; color?: string }): void {
   set({ looks: { ...settings.value.looks, [id]: { ...settings.value.looks[id], ...look } } });
@@ -30,7 +38,7 @@ export function dress(id: string, look: { name?: string; color?: string }): void
 }
 
 /** What the settings remember about someone's calendars. */
-const BLANK = { hidden: [], defaultCal: null, looks: {}, friends: [], sets: [], set: null, told: {} };
+const BLANK = { hidden: [], defaultCal: null, looks: {}, locked: [], friends: [], sets: [], set: null, told: {} };
 
 export function showSample(): void {
   batch(() => {
@@ -48,7 +56,7 @@ export function begin(): void {
     store.reset([], []);
     close();
     look();
-    set({ hidden: [], defaultCal: null, looks: {}, sets: [], set: null, told: {}, ...(settings.peek().friends.every((f) => DEMO_FRIENDS.some((d) => d.name === f.name)) ? { friends: [] } : {}) });
+    set({ hidden: [], defaultCal: null, looks: {}, locked: [], sets: [], set: null, told: {}, ...(settings.peek().friends.every((f) => DEMO_FRIENDS.some((d) => d.name === f.name)) ? { friends: [] } : {}) });
     mode.value = 'local';
   });
 }

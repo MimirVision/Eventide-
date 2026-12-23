@@ -7,6 +7,7 @@ import { PREVIEW, push, say, settings } from './state.ts';
 import { watchSafeArea } from './ui/hooks.ts';
 import { keepPlace } from './ui/hot.ts';
 import { watchKeys, watchViewport } from './ui/keyboard.ts';
+import { resume } from './views/Connect.tsx';
 
 async function start() {
   await boot(__PREVIEW__ ? undefined : ready);
@@ -15,6 +16,7 @@ async function start() {
   watchKeys();
   render(<App />, document.getElementById('app')!);
   shortcut();
+  resume();
   if (__PREVIEW__) keepPlace();
   if (!__PREVIEW__) void connect();
   if (!PREVIEW && import.meta.env.PROD && 'serviceWorker' in navigator) stayFresh(navigator.serviceWorker);

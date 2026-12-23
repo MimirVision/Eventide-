@@ -367,3 +367,10 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bord
 .copysheet .rows button:disabled { opacity: .7; }
 .copysheet .rows em + svg { flex: none; }
 .copysheet .group .line > span { flex: none; opacity: .88; }
+
+/* A question before something is done */
+.ask p, .scope p { font-size: 17px; line-height: 1.4; padding-bottom: 10px; }
+.ask .danger.wide { margin-top: 8px; min-height: 56px; border-radius: 28px; font-size: 17px; font-weight: 620; }
+.signin .line.only { align-items: flex-start; padding: 12px 2px 4px; }
+.inline { position: relative; text-decoration: underline; text-underline-offset: 3px; font-weight: 580; }
+.inline::after { content: ''; position: absolute; inset: -12px -8px; }

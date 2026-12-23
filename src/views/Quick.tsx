@@ -10,6 +10,7 @@ import { firstOn } from '../core/rrule.ts';
 import { asTodo, plainTitle } from '../core/store.ts';
 import { habitFor, offers, suggest, usualHour, whole, type Habit } from '../core/suggest.ts';
 import type { Draft } from '../core/types.ts';
+import { tr } from '../core/words.ts';
 import { Field } from '../ui/bits.tsx';
 import { Icon, type IconName } from '../ui/Icon.tsx';
 import { draft } from '../ui/hot.ts';
@@ -132,7 +133,7 @@ export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: a
 
   const done = useRef(false);
   const save = () => {
-    if (!p.title.trim()) return input.current?.focus();
+    if (!p.title.trim() || !writable.value.length) return input.current?.focus();
     done.current = true;
     pop(id);
     addDraft(d);
@@ -234,10 +235,16 @@ export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: a
           ))}
         </ul>
       )}
+      {!writable.value.length && (
+        <p class="qnote">
+          <Icon name="warning-circle" size={16} />
+          <span>{tr`None of your calendars can be changed from here.`} <button type="button" class="inline" onClick={() => { done.current = true; pop(id); push({ kind: 'menu' }); }}>{tr`See them`}</button></span>
+        </p>
+      )}
       <div class="qfoot">
         <button type="button" class={`chip${todo ? ' on' : ''}`} aria-pressed={todo} onClick={() => { setTicked(!todo); input.current?.focus(); }}><Icon name="check-circle-fill" size={16} />To-do</button>
         <button type="button" class="chip" onClick={() => { done.current = true; pop(id); push({ kind: 'edit', draft: text.trim() || todo || !d.allDay ? d : { ...blankDraft(on), calId: d.calId } }); }}>Details</button>
-        <button class="primary small" disabled={!p.title.trim()}>Add</button>
+        <button class="primary small" disabled={!p.title.trim() || !writable.value.length}>Add</button>
       </div>
     </form>
   );

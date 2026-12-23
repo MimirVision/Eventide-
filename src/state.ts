@@ -2,15 +2,18 @@
 import { batch, computed, effect, signal } from '@preact/signals';
 import { DAY_MS, dow, toDay, type Day } from './core/cal.ts';
 import { copyIcs, createIcs, draftOf, newRhythm, rebase, removeOcc, saveEdit, setHomeZone, withUid, type Change } from './core/event.ts';
-import { andList, detectLocale, homeAfter, Names, type Home } from './core/locale.ts';
+import { partyOf } from './core/guests.ts';
+import { andList, detectLocale, homeAfter, many, Names, type Home } from './core/locale.ts';
 import { merge3 } from './core/merge.ts';
 import type { Friend } from './core/people.ts';
 import { asTodo, plainTitle, Store, todoState } from './core/store.ts';
 import { cssVars, DEFAULT_MIX, palette as makePalette, themeById, type Mix } from './core/theme.ts';
 import { toHex } from './core/color.ts';
 import { deviceZoneId, UTC, utcToWall, wallDay, wallMinutes, wallToUtc, zoneFor, type Zone } from './core/tz.ts';
-import { resKey, type Calendar, type Draft, type Occ, type Scope } from './core/types.ts';
+import { resKey, type CalEvent, type Calendar, type Draft, type Occ, type Scope } from './core/types.ts';
 import { fetchForecast, placeForZone, sampleForecast, type Forecast, type Place } from './core/weather.ts';
+import { lang, langOf, tr, type Lang } from './core/words.ts';
+import { account } from './data/account.ts';
 import { motionPref, prefersDark, wide } from './ui/motion.ts';
 import type { ByHand } from './views/Quick.tsx';
 
@@ -20,6 +23,8 @@ export const PREVIEW: boolean = typeof __PREVIEW__ !== 'undefined' && __PREVIEW_
 
 export type ModuleId = 'schedule' | 'todos' | 'weather' | 'birthdays' | 'back';
 export interface Settings {
+  /** Null: the one of the device. */
+  lang: Lang | null;
   theme: string;
   mix: Mix;
   appearance: 'auto' | 'light' | 'dark';
@@ -53,6 +58,8 @@ export interface Settings {
   welcomed: boolean;
   /** Own name or colour for a calendar, kept on this device only. */
   looks: Record<string, { name?: string; color?: string }>;
+  /** Calendars that are only looked at from here, though they could be changed. */
+  locked: string[];
   /** Calendars to look at together, by name. */
   sets: CalSet[];
   /** The one chosen last. */
@@ -72,10 +79,10 @@ export interface CalSet {
 }
 
 const DEFAULTS: Settings = {
-  theme: 'eventide', mix: DEFAULT_MIX, appearance: 'auto', heading: 'plain', place: null, tz: null, fahrenheit: null, h12: null, weekStart: null,
+  lang: null, theme: 'eventide', mix: DEFAULT_MIX, appearance: 'auto', heading: 'plain', place: null, tz: null, fahrenheit: null, h12: null, weekStart: null,
   phoneWords: false, holidays: null, moon: true, weekNumbers: true, weather: true, dayFrom: 7, dayTo: 23, fullDay: false, hourPx: 52, length: 60, alert: null,
   defaultCal: null, hidden: [], friends: [], modules: ['schedule', 'todos', 'weather', 'birthdays', 'back'], modulesOff: [], schedule: 'cards', week: 'hours', month: 'swell',
-  year: 'ridge', motion: 'auto', welcomed: false, looks: {}, sets: [], set: null, told: {}, once: true, copy: { busy: false, as: 'Busy' },
+  year: 'ridge', motion: 'auto', welcomed: false, looks: {}, locked: [], sets: [], set: null, told: {}, once: true, copy: { busy: false, as: 'Busy' },
 };
 
 const KEY = 'eventide.settings';
@@ -132,10 +139,14 @@ const home = homeAfter(local.get<Home>(HOME), deviceZoneId(), Date.now());
 local.set(HOME, home);
 export const locale = computed(() => detectLocale(undefined, settings.value.tz ?? home.zone));
 export const weekStart = computed(() => settings.value.weekStart ?? locale.value.weekStart);
+effect(() => {
+  lang.value = settings.value.lang ?? langOf(locale.value.tag);
+  if (typeof document !== 'undefined') document.documentElement.lang = lang.value;
+});
 export const names = computed(() => {
   const { tag, h12, dayFirst } = locale.value;
-  // The interface is in English, so dates are too unless asked otherwise.
-  const words = settings.value.phoneWords || /^en/i.test(tag) ? tag : dayFirst ? 'en-GB' : 'en-US';
+  // Dates are in the language of the interface unless asked otherwise.
+  const words = lang.value === 'nb' ? 'nb-NO' : settings.value.phoneWords || /^en/i.test(tag) ? tag : dayFirst ? 'en-GB' : 'en-US';
   return new Names(/^en-US/i.test(words) && dayFirst ? 'en-GB' : words, settings.value.h12 ?? h12);
 });
 export const place = computed<Place>(() => settings.value.place ?? placeForZone(zone.value.id));
@@ -374,7 +385,16 @@ export type Layer =
   | { kind: 'bin' }
   | { kind: 'copy'; occ: Occ }
   | { kind: 'free'; from: Day }
-  | { kind: 'scope'; verb: string; rhythm?: boolean; pick: (s: Scope | null) => void };
+  | { kind: 'scope'; verb: string; rhythm?: boolean; pick: (s: Scope | null) => void }
+  | ({ kind: 'ask'; pick: (yes: boolean) => void } & Question);
+/** One with two answers. Closed without either it is a no. */
+export interface Question {
+  title: string;
+  text: string;
+  yes: string;
+  no: string;
+  danger?: boolean;
+}
 export type Placed = Layer & { n: number; leaving?: boolean };
 
 export const layers = signal<Placed[]>([]);
@@ -474,8 +494,8 @@ function enact(changes: Change[]): () => void {
 
 /** Takes back the last change that is still there to take back. */
 export function undoLast(): void {
-  // What was done in calendars that have since gone, as after signing in or out, is not coming back.
-  while (past.length && !past[past.length - 1].cals.every((id) => store.calendar(id))) past.pop();
+  // What was done in calendars that have since gone, as after signing in or out, is not coming back. Nor is it where one now only looks.
+  while (past.length && !past[past.length - 1].cals.every((id) => store.calendar(id) && !store.calendar(id)!.readOnly)) past.pop();
   const last = past[past.length - 1];
   if (!last) return say('Nothing to undo');
   last.undo();
@@ -516,7 +536,8 @@ const unseen = (calId: string): string => (settings.value.hidden.includes(calId)
 
 export function addDraft(d: Draft, text?: string): void {
   // The calendar it was meant for may have gone while it was being written.
-  if (!store.calendar(d.calId)) d = { ...d, calId: defaultCalendar.value?.id ?? d.calId };
+  if (!store.calendar(d.calId)) d = { ...d, calId: defaultCalendar.value?.id ?? '' };
+  if (!d.calId) return say(tr`There is no calendar to put it in`);
   const { uid, ics } = createIcs(d);
   const n = names.value;
   const day = dayOf(d);
@@ -538,26 +559,72 @@ const butNot = (o: Occ): string => (store.twins(o).length ? `, but not in ${andL
 /** One of a series that is still one: which of them is meant? Null when nobody says. How often it repeats cannot be said of one alone. */
 const scopeOf = async (o: Occ, verb: string, rhythm = false): Promise<Scope | null> => (store.current(o)?.repeats ? askScope(verb, rhythm) : 'all');
 
+const ask = (q: Question): Promise<boolean> =>
+  layers.value.some((l) => l.kind === 'ask' && !l.leaving) ? Promise.resolve(false) : new Promise((pick) => push({ kind: 'ask', ...q, pick }));
+
+/** What guests hear of. An alert or the time it takes to get there is only for oneself. */
+const HEARD: (keyof Draft)[] = ['title', 'calId', 'allDay', 'start', 'end', 'tz', 'place', 'notes', 'url', 'rule'];
+/** Those who are told by iCloud when this one changes, and what they hear cannot be unsaid. */
+const partyAt = (ev: CalEvent) => {
+  const me = account.value;
+  return me && store.calendar(ev.calId)?.source === 'icloud' ? partyOf(ev, me) : null;
+};
+/** So that is asked first. Answers at once, and with yes, when nobody else has to do with it. */
+export function mayTell(ev: CalEvent, what: 'delete' | 'save' | 'move' | 'back'): Promise<boolean> | true {
+  const p = partyAt(ev);
+  if (!p || (p.host && what === 'back')) return true;
+  const n = many(p.guests, 'guest');
+  if (p.host) {
+    const who = p.host.name || tr`Whoever invited you`;
+    return ask(
+      what === 'delete'
+        ? { title: tr`Delete the invitation?`, text: tr`${who} is told that you are not coming.`, yes: tr`Delete`, no: tr`Keep it`, danger: true }
+        : { title: tr`${who} has invited you`, text: tr`Only they can change it for everybody. iCloud may turn down a change of yours.`, yes: tr`Try anyway`, no: tr`Leave it as it is` },
+    );
+  }
+  if (what === 'back') return ask({ title: tr`Invite ${n} again?`, text: tr`iCloud tells them that it is on after all.`, yes: tr`Put back and tell them`, no: tr`Leave it deleted` });
+  return ask(
+    what === 'delete'
+      ? { title: tr`Cancel it for ${n}?`, text: tr`iCloud tells them that it is off.`, yes: tr`Delete and tell them`, no: tr`Keep it`, danger: true }
+      : { title: tr`Tell ${n}?`, text: tr`iCloud sends them the change.`, yes: what === 'move' ? tr`Move and tell them` : tr`Save and tell them`, no: what === 'move' ? tr`Leave it as it is` : tr`Not yet` },
+  );
+}
+
 export async function saveDraft(o: Occ, d: Draft): Promise<boolean> {
   const { rule } = draftOf(o);
-  const scope = await scopeOf(o, 'Change', newRhythm(o, d) || rule?.until !== d.rule?.until || rule?.count !== d.rule?.count);
+  const scope = await scopeOf(o, tr`Change which ones?`, newRhythm(o, d) || rule?.until !== d.rule?.until || rule?.count !== d.rule?.count);
   if (!scope) return false;
   // Somebody else may have changed it since it was opened here, or deleted it.
-  const cur = store.current(o);
-  if (!cur) {
+  const meanwhile = () => {
+    const cur = store.current(o);
+    return cur && { cur, old: draftOf(cur), out: rebase(d, draftOf(o), draftOf(cur)) };
+  };
+  let is = meanwhile();
+  if (is && HEARD.some((k) => JSON.stringify(is!.out[k]) !== JSON.stringify(is!.old[k]))) {
+    const may = mayTell(is.cur.ev, 'save');
+    if (may !== true) {
+      if (!(await may)) return false;
+      is = meanwhile(); // or did so while the question was up
+    }
+  }
+  if (!is) {
     addDraft(o.repeats ? { ...d, rule: null } : d, `${plainTitle(d.title)} had been deleted. It is back`);
     return true;
   }
-  const out = rebase(d, draftOf(o), draftOf(cur));
+  const { cur, old, out } = is;
   const day = dayOf(out);
-  const old = draftOf(cur);
   const left = out.start !== old.start || out.end !== old.end ? butNot(cur) : '';
   commit(settle(saveEdit(store.get(o.ev.key)!, cur, out, scope), cur.ev.calId), (day === cur.day ? 'Saved' : movedTo(out.title, day)) + left + (out.calId === cur.ev.calId ? '' : unseen(out.calId)), { day });
   return true;
 }
 
-/** Moves one occurrence without asking; the toast can undo it. `at`: from when to when, in minutes. Without it, it keeps its time. */
+/** Moves one occurrence, and asks only when others hear of it; the toast can undo it. `at`: from when to when, in minutes. Without it, it keeps its time. */
 export function moveOcc(was: Occ, toDay_: Day, at?: [number, number]): void {
+  const may = mayTell(was.ev, 'move');
+  if (may === true) moveNow(was, toDay_, at);
+  else void may.then((yes) => yes && moveNow(was, toDay_, at));
+}
+function moveNow(was: Occ, toDay_: Day, at?: [number, number]): void {
   const o = store.current(was);
   if (!o) return say(`${plainTitle(was.ev.title)} has been deleted`);
   const d = draftOf(o);
@@ -576,8 +643,8 @@ export function moveOcc(was: Occ, toDay_: Day, at?: [number, number]): void {
 
 /** `sure` runs once it is certain, just before it is gone: whatever shows it can close as it was. */
 export async function deleteOcc(o: Occ, sure?: () => void): Promise<void> {
-  const scope = await scopeOf(o, 'Delete');
-  if (!scope) return;
+  const scope = await scopeOf(o, tr`Delete which ones?`);
+  if (!scope || !(await mayTell(o.ev, 'delete'))) return;
   sure?.();
   const cur = store.current(o);
   const was = store.resource(o.ev.key)?.ics;

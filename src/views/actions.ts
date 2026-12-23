@@ -43,6 +43,10 @@ export async function shareText(text: string, done = 'Copied'): Promise<void> {
       if ((e as Error).name === 'AbortError') return;
     }
   }
+  return copyText(text, done);
+}
+
+export async function copyText(text: string, done: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(text);
     say(done);

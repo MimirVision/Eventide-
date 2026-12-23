@@ -69,7 +69,7 @@ function Rows({ list, back }: { list: Entry[]; back?: boolean }) {
         return (
           <li key={e.ids.join()} class={e.kind}>
             {occ ? <button onClick={() => push({ kind: 'event', occ })}>{body}</button> : <div>{body}</div>}
-            {restore && <button class="chip" aria-label={`Put ${g.title} back`} onClick={() => putBack(e)}>Put back</button>}
+            {restore && <button class="chip" aria-label={`Put ${g.title} back`} onClick={() => void putBack(e)}>Put back</button>}
           </li>
         );
       })}

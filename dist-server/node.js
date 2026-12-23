@@ -212,13 +212,15 @@ async function fields(req) {
 	}
 	throw new Problem(400, "form", "That request could not be read.");
 }
+/** The accounts this installation is for. None: whoever has one. */
+var listed = (env) => (env.ALLOWED_USERS ?? "").toLowerCase().split(",").map((s) => s.trim()).filter(Boolean);
 async function login(req, env, secure) {
 	await keyOf(env);
 	const f = await fields(req);
 	const user = (f.user ?? "").trim();
 	let password = (f.password ?? "").trim();
 	if (!user || !password || user.length > 200 || password.length > 200 || /[\r\n:]/.test(user)) throw new Problem(400, "form", "Fill in both the email address and the password.");
-	const only = (env.ALLOWED_USERS ?? "").toLowerCase().split(",").map((s) => s.trim()).filter(Boolean);
+	const only = listed(env);
 	if (only.length && !only.includes(user.toLowerCase())) throw new Problem(403, "user", "This installation only accepts the accounts its owner listed.");
 	const start = f.server && f.server !== APPLE ? URL.canParse(f.server) ? new URL(f.server) : null : new URL(`${APPLE}/`);
 	if (!start || !allowed(start, env)) throw new Problem(400, "server", "That calendar server is not allowed here.");
@@ -390,9 +392,11 @@ async function gateway(req, env) {
 		const s = token ? await unseal(token, env) : null;
 		if (route === "GET /api/me") {
 			if (!s) await keyOf(env);
+			const open = !local && !listed(env).length;
 			if (!s) return json(200, {
 				user: null,
-				servers: servers(env)
+				servers: servers(env),
+				open
 			});
 			const renew = Date.now() - s.t > 2592e6 ? { "set-cookie": cookie(secure, await seal({
 				...s,
@@ -402,7 +406,8 @@ async function gateway(req, env) {
 				user: s.u,
 				home: s.h,
 				server: servers(env).includes(s.o) ? s.o : void 0,
-				servers: servers(env)
+				servers: servers(env),
+				open
 			}, renew);
 		}
 		if (!s) throw new Problem(401, "signin", "Sign in again to keep syncing.");

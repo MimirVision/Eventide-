@@ -1,17 +1,36 @@
 /** Bringing in a real calendar: iCloud, a link, or a file. */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { many } from '../core/locale.ts';
-import type { Scope } from '../core/types.ts';
-import { account, remote, servers, sync } from '../data/account.ts';
-import { forgetAll, importFiles } from '../data/library.ts';
+import { tr } from '../core/words.ts';
+import { account, house, remote, servers, sync } from '../data/account.ts';
+import { forgetAll, importFiles, lock } from '../data/library.ts';
+import { report } from '../data/report.ts';
+import { Toggle } from '../ui/bits.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { run } from '../ui/motion.ts';
 import { Sheet } from '../ui/Sheet.tsx';
-import { goTo, mode, pop, popAll, PREVIEW, say, store, today } from '../state.ts';
+import { goTo, local, mode, pop, popAll, PREVIEW, push, say, set, store, today } from '../state.ts';
+import { copyText } from './actions.ts';
 import { Stuck, SyncLine } from './MenuSheet.tsx';
 
 const standalone = () => matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
 export const inPhoneBrowser = () => /iPhone|iPad|Android/i.test(navigator.userAgent) && !standalone();
+
+/** While someone fetches a password elsewhere, the phone may close the app behind their back. Then it opens where they were. */
+const UNDERWAY = 'eventide.connecting';
+interface Underway {
+  user: string;
+  at: number;
+}
+const underway = (): Underway | null => {
+  const u = local.get<Underway>(UNDERWAY);
+  return u && Date.now() - u.at < 2 * 3_600_000 ? u : null;
+};
+export function resume(): void {
+  if (PREVIEW || !underway()) return;
+  set({ welcomed: true });
+  push({ kind: 'connect' });
+}
 
 const said = (e: unknown) => (e instanceof Error && e.message ? e.message : 'That did not work. Try once more.');
 
@@ -45,8 +64,11 @@ function FileButton({ label = 'Open a calendar file' }: { label?: string }) {
 }
 
 function SignIn({ done }: { done: () => void }) {
-  const [user, setUser] = useState(account.value?.user ?? '');
+  const [user, setUser] = useState(account.value?.user ?? underway()?.user ?? '');
   const [pass, setPass] = useState('');
+  const [looking, setLooking] = useState(false);
+  const jot = (x: string) => local.set(UNDERWAY, { user: x, at: Date.now() });
+  useEffect(() => jot(user), []);
   const [server, setServer] = useState(account.value?.server ?? '');
   const others = [...new Set([...servers.value, ...(account.value?.server ? [account.value.server] : [])])];
   const [busy, setBusy] = useState(false);
@@ -59,6 +81,7 @@ function SignIn({ done }: { done: () => void }) {
     setBusy(true);
     try {
       const n = await remote.connect!(user.trim(), pass.trim(), server || undefined);
+      if (looking) lock(store.calendars.value.filter((c) => c.source === 'icloud' && !c.readOnly).map((c) => c.id), true);
       setPass('');
       done();
       say(`Connected. ${many(n, 'calendar')} found`);
@@ -89,12 +112,18 @@ function SignIn({ done }: { done: () => void }) {
       )}
       <label class="field">
         <span>{server ? 'Name' : 'Apple Account email'}</span>
-        <input type={(server ? 'text' : 'email') as 'email'} inputMode="email" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck={false} required value={user} onInput={(e) => setUser(e.currentTarget.value)} />
+        <input type={(server ? 'text' : 'email') as 'email'} inputMode="email" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck={false} required value={user} onInput={(e) => { setUser(e.currentTarget.value); jot(e.currentTarget.value); }} />
       </label>
       <label class="field">
         <span>{server ? 'Password' : 'App-specific password'}</span>
         <input type="password" autocomplete="off" required placeholder={server ? '' : 'xxxx-xxxx-xxxx-xxxx'} value={pass} onInput={(e) => setPass(e.currentTarget.value)} />
       </label>
+      {!account.value && (
+        <label class="line only">
+          <span>{tr`Only look, to begin with`}<em>{tr`Nothing in your calendars is changed from here until you say so.`}</em></span>
+          <Toggle on={looking} onChange={setLooking} label={tr`Only look, to begin with`} />
+        </label>
+      )}
       {note && <p class="oops" role="alert"><Icon name="warning-circle" size={17} />{note}</p>}
       <button class="primary" disabled={busy || !user.trim() || !pass.trim()}>
         {busy ? <><span class="bobber" />Looking for your calendars</> : server ? 'Connect' : 'Connect iCloud'}
@@ -148,9 +177,21 @@ function Subscribe() {
   );
 }
 
+/** For whoever is asked for help: what happened, and nothing about whom or what. */
+const Report = () => (
+  <>
+    <button class="linkish" onClick={() => void report().then((text) => copyText(text, tr`Copied. Paste it to whoever is helping you`))}>{tr`Copy an error report`}</button>
+    <p class="fine">{tr`It says what was tried and what the answers were. No names, titles, addresses or passwords.`}</p>
+  </>
+);
+
 export function Connect({ n, leaving }: { n: number; leaving?: boolean }) {
   const [sure, setSure] = useState(false);
   const acc = account.value;
+  // Closed by hand, it is not opened again by itself.
+  useEffect(() => {
+    if (leaving) local.drop(UNDERWAY);
+  }, [leaving]);
   if (PREVIEW)
     return (
       <Sheet n={n} leaving={leaving} title="Use your own calendar" class="connect">
@@ -168,6 +209,7 @@ export function Connect({ n, leaving }: { n: number; leaving?: boolean }) {
         <>
           <SyncLine />
           <Stuck />
+          {house.value?.open && <p class="callout">{tr`Anyone who finds this address can connect an Apple account of their own here. They do not see your calendars, but they use your server. To keep it for yourself, add ALLOWED_USERS in Cloudflare with your email address.`}</p>}
           <p class="sub">{acc.user}. {many(store.calendars.value.filter((c) => c.source === 'icloud').length, 'calendar')}, {many(store.resources().length, 'entry', 'entries')} on this device.</p>
           <button class="danger wide" onClick={() => {
             if (!sure) return setSure(true);
@@ -190,26 +232,7 @@ export function Connect({ n, leaving }: { n: number; leaving?: boolean }) {
       {(acc || mode.value === 'local') && remote.subscribe && <Subscribe />}
       <FileButton />
       <p class="fine">Files are copied into this device once. They do not follow later changes.</p>
+      <Report />
     </Sheet>
   );
 }
-
-export function ScopeSheet({ n, leaving, verb, rhythm, pick }: { n: number; leaving?: boolean; verb: string; rhythm?: boolean; pick: (s: Scope | null) => void }) {
-  const done = (s: Scope) => {
-    pick(s);
-    pop(n);
-  };
-  // Closed without an answer, in whichever way: none of them.
-  useEffect(() => {
-    if (leaving) pick(null);
-  }, [leaving]);
-  return (
-    <Sheet n={n} leaving={leaving} title={`${verb} which ones?`} class="scope">
-      <p>{rhythm ? 'You changed how it repeats.' : 'This event repeats.'}</p>
-      {!rhythm && <button class="choice" onClick={() => done('this')}>Only this one</button>}
-      <button class="choice" onClick={() => done('future')}>This one and all after it</button>
-      <button class="choice" onClick={() => done('all')}>All of them, past ones too</button>
-    </Sheet>
-  );
-}
-

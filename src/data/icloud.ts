@@ -14,11 +14,12 @@ import { merge3, sameEvent } from '../core/merge.ts';
 import { plainTitle } from '../core/store.ts';
 import { resKey, type Calendar, type Resource } from '../core/types.ts';
 import { local, mode, outbox, say, store } from '../state.ts';
-import { account, LEAVING, links, remote, servers, setSync, stuck, sync } from './account.ts';
+import { account, LEAVING, links, remote, setSync, stuck, sync } from './account.ts';
 import { api, bodyOf, changesSince, del, feel, fetchBetween, fetchEvents, icsOf, listAll, listCalendars, pathOf, put, stop, Trouble, type Listed, type Remote, type Shelf } from './dav.ts';
 import { db, later, noRoom, type CalendarRow, type Queued } from './db.ts';
 import { came, close, reread } from './journal.ts';
 import { begin, COLORS, dressed, forgetAll, putCalendar, relay, removeCalendar, sortCals, tell, type News } from './library.ts';
+import { trail } from './trail.ts';
 
 const DAY = 86_400_000;
 const rows = new Map<string, CalendarRow>();
@@ -104,7 +105,20 @@ function heard({ put: got = [], wait = [], done = [] }: News): void {
   watch = setTimeout(() => void (queue.size && now()), 6000);
 }
 /** The oldest edit that can go now. One that waits for another stays back until that one is through. */
-const next = (): Queued | undefined => [...queue.values()].sort((a, b) => a.at - b.at).find((x) => !x.error && !(x.after && queue.has(x.after)));
+const next = (): Queued | undefined => [...queue.values()].sort((a, b) => a.at - b.at).find((x) => !x.error && !(x.after && queue.has(x.after)) && !((x.hold ?? 0) > Date.now()));
+
+/** The calendar server writes to guests the moment it hears of a change, and that cannot be unsent. So it hears of it when "Undo" has gone from the screen. */
+const REGRET = 7_000;
+const guests = (ics: string | null | undefined) => /^ATTENDEE[;:]/m.test(ics ?? '');
+/** Comes back for the first of those that are held back. */
+function rouse(): void {
+  const first = Math.min(...[...queue.values()].map((q) => q.hold ?? 0).filter((t) => t > Date.now()));
+  if (first < Infinity) soon(first - Date.now() + 20);
+}
+/** Nobody can take them back any more, or there may be no other moment to send them. */
+function release(): void {
+  hold([...queue.values()].filter((q) => q.hold).map((q) => ({ ...q, hold: undefined })));
+}
 
 function enqueue(changes: Change[], before: Change[]): void {
   const was = new Map(before.map((b) => [resKey(b.calId, b.href), b.ics]));
@@ -127,6 +141,7 @@ function enqueue(changes: Change[], before: Change[]): void {
     }
     const rev = tick();
     const q: Queued = { key, calId: c.calId, href: c.href, ics: c.ics, etag, base, sent: old?.sent, tries: old?.tries ?? 0, at: old?.at ?? rev, rev };
+    if (guests(c.ics) || guests(base)) q.hold = Date.now() + REGRET;
     // When an event moves between calendars, the original goes only once the copy has arrived.
     if (between && copy && c.ics === null) q.after = copy;
     if (between && c.ics !== null) copy ??= key;
@@ -165,7 +180,8 @@ function settle(q: Queued, got: { ics?: string; etag?: string } | null): void {
 }
 
 /** Keeps the edit on the device and asks the person, instead of throwing away what they wrote. */
-function refuse(q: Queued, why: string): void {
+function refuse(q: Queued, why: string, status = 0): void {
+  trail(`turned down: ${q.ics === null ? 'deleting' : q.etag ? 'changing' : 'adding'} an event${status ? ` (${status})` : ''}`, true);
   hold([{ ...(queue.get(q.key) ?? q), error: why }]);
   say(why, undefined, 6500);
 }
@@ -194,7 +210,7 @@ async function send(q: Queued): Promise<void> {
   if (q.ics === null) {
     const r = await del(q.href, q.etag);
     if (r.status < 300 || r.status === 404 || r.status === 410) return settle(q, null);
-    if (r.status !== 412) return refuse(q, reason(q, r.status));
+    if (r.status !== 412) return refuse(q, reason(q, r.status), r.status);
     const theirs = await theirsAt(q.href);
     if (!theirs) return settle(q, null);
     // Same event under a new version number is nothing a person would call a change.
@@ -217,7 +233,7 @@ async function send(q: Queued): Promise<void> {
 
   const r = await put(q.href, q.ics, q.etag);
   if (r.status < 300) {
-    if (r.etag && !r.etag.startsWith('W/')) return settle(q, { etag: r.etag });
+    if (r.etag && !r.weak) return settle(q, { etag: r.etag });
     // No version number back means the server may have changed something: read what it made of it.
     const { got } = await fetchEvents(dir(q.href), [q.href]);
     return settle(q, got[0] ?? { etag: r.etag });
@@ -225,7 +241,7 @@ async function send(q: Queued): Promise<void> {
   const taken = !q.etag && (r.status === 409 || /no-uid-conflict/.test(r.text));
   const missing = !!q.etag && (r.status === 404 || r.status === 410);
   if (r.status === 412 || taken || missing) return reconcile(q, await theirsAt(q.href));
-  return refuse(q, reason(q, r.status));
+  return refuse(q, reason(q, r.status), r.status);
 }
 
 /** The server has something other than what this edit was made from. */
@@ -241,7 +257,7 @@ async function reconcile(q: Queued, theirs: Remote | null): Promise<void> {
   if (theirs && sameEvent(theirs.ics, mine)) return settle(now, theirs); // our own upload; only its answer got lost
   if (ours(q, theirs)) return go(now);
   if (!theirs) {
-    if (!q.etag) return q.renamed ? refuse(q, reason(q, 412)) : rename(now); // the address is free, so the id must be in use elsewhere
+    if (!q.etag) return q.renamed ? refuse(q, reason(q, 412), 412) : rename(now); // the address is free, so the id must be in use elsewhere
     if (mine === q.base) return settle(now, null); // nothing was changed here after all
     say(`${quoted(mine)} had been deleted on another device. Your change brought it back`);
     return go(now);
@@ -285,7 +301,7 @@ async function push(): Promise<void> {
       await send({ ...q, rounds: 0 });
     } catch (e) {
       if (!(e instanceof Trouble) || e.kind !== 'server') throw e;
-      refuse(q, reason(q, e.status)); // only this one; the others can still go
+      refuse(q, reason(q, e.status), e.status); // only this one; the others can still go
     }
   }
 }
@@ -486,6 +502,7 @@ function now(byHand = false): Promise<void> {
   if (!account.peek() || local.get<boolean>(LEAVING)) return Promise.resolve();
   if (byHand) {
     hand = true;
+    release();
     hold([...queue.values()].filter((q) => q.error).map((q) => ({ ...q, error: undefined })));
     setSync({ phase: 'working', note: '' }); // at once, even if another window has its turn first
   }
@@ -521,11 +538,13 @@ async function round(byHand: boolean): Promise<void> {
     trouble = 0;
     const last = Date.now();
     if (next()) again = true;
+    else rouse();
     setSync({ phase: again ? 'working' : 'idle', last, note: '' });
     later(db.setMeta('last', last));
   } catch (e) {
     const t = e instanceof Trouble ? e : new Trouble('server', noRoom(e) ? 'This device has no room left for the calendars.' : 'Something went wrong while syncing.');
     if (!(e instanceof Trouble) && !noRoom(e)) console.error(e);
+    trail(`sync stopped: ${t.kind}${t.status ? ` ${t.status}` : ''}. ${t.message}${e instanceof Trouble ? '' : ` ${(e as Error)?.name ?? ''} ${(e as Error)?.stack?.split('\n').find((l) => /assets|src/.test(l))?.trim().replace(/https?:\/\/[^/\s]+/g, '') ?? ''}`}`, true);
     if (t.kind === 'signin') setSync({ phase: 'signin', note: t.message });
     else {
       trouble++;
@@ -670,7 +689,10 @@ export async function start(): Promise<void> {
   addEventListener('offline', () => void (account.peek() && setSync({ phase: 'offline', note: '' })));
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') Date.now() - (sync.peek().last ?? 0) > 15_000 && afresh(10_000);
-    else if (queue.size) void now(); // last chance before the phone suspends the app
+    else if (queue.size) {
+      release();
+      void now(); // last chance before the phone suspends the app
+    }
   });
   setInterval(() => void (document.visibilityState === 'visible' && sync.peek().phase !== 'signin' && now()), 90_000);
   // Signed out in another window: this one starts over, too.
@@ -684,7 +706,6 @@ export async function start(): Promise<void> {
   // Nothing on this device, but the server still knows us: iOS sometimes clears storage and keeps the cookie.
   try {
     const me = await feel();
-    servers.value = me.servers ?? [];
     if (me.user && me.home) await enter(me.user, me.home, me.server);
   } catch {
     /* no server, or offline */

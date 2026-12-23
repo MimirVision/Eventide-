@@ -26,6 +26,8 @@ export interface Queued {
   error?: string;
   tries: number;
   at: number;
+  /** Not to be sent before this moment. */
+  hold?: number;
 }
 type Row = { key: string; [k: string]: unknown };
 

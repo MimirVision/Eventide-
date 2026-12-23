@@ -35,7 +35,13 @@ export function fakeICloud({ main = 5401, pod = 5402 } = {}) {
   const uidOf = (ics) => /^UID:(.+?)\r?$/m.exec(ics)?.[1];
 
   const seen = []; // every request, for the tests to look at
-  const tricks = { etagOnPut: false, breakAnswer: 0, fail: [], wait: 0, absolute: true, redirectTo: null, twist: null }; // twist: (request, answer) => another body
+  /** What guests get in the post: iCloud writes to them by itself, at the moment an event is saved or deleted. */
+  const mails = [];
+  const post = (what, ics) => {
+    const to = [...ics.matchAll(/^ATTENDEE[^:]*:(?:mailto:)?(\S+)/gm)].map((m) => m[1]);
+    if (to.length) mails.push({ what, to, title: /^SUMMARY:(.*?)\r?$/m.exec(ics)?.[1] });
+  };
+  const tricks = { etagOnPut: false, breakAnswer: 0, fail: [], wait: 0, absolute: true, redirectTo: null, twist: null, weak: false, alone: false }; // twist: (request, answer) => another body
 
   const find = (id, slug) => cals.find((c) => c.slug[id] === slug);
   const own = (id, c) => `/${id}/calendars/${c.slug[id]}/`;
@@ -109,6 +115,7 @@ export function fakeICloud({ main = 5401, pod = 5402 } = {}) {
           ),
         };
       }
+      if (tricks.alone && /calendar-(multiget|query)/.test(body)) return { status: 403, body: '' };
       if (/calendar-multiget/.test(body)) {
         const names = [...body.matchAll(/href>([^<]+)</g)].map((m) => decodeURIComponent(m[1].split('/').pop()));
         return { status: 207, body: answer(names.map((n) => (c.files.has(n) ? ok(hrefOf(n), `<getetag>${esc(c.files.get(n).etag)}</getetag><c:calendar-data>${n.length % 2 ? `<![CDATA[${c.files.get(n).ics}]]>` : esc(c.files.get(n).ics)}</c:calendar-data>`) : `<response><href>${esc(hrefOf(n))}</href><status>HTTP/1.1 404 Not Found</status></response>`))) };
@@ -130,6 +137,7 @@ export function fakeICloud({ main = 5401, pod = 5402 } = {}) {
       if (!f) return { status: 404, body: '' };
       if (headers['if-match'] && headers['if-match'] !== f.etag) return { status: 412, body: '' };
       drop(c, name);
+      post('cancelled', f.ics);
       return { status: 204, body: '' };
     }
     if (method === 'PUT') {
@@ -142,6 +150,7 @@ export function fakeICloud({ main = 5401, pod = 5402 } = {}) {
       for (const other of cals.filter((x) => (x.owner ?? me.id) === (c.owner ?? me.id))) for (const [n, g] of other.files) if (uidOf(g.ics) === uid && !(other === c && n === name)) return { status: 412, body: '' };
       if ((/^TZID=|;TZID=([^:;]+)/m.exec(body)?.[1] ?? '') && !/BEGIN:VTIMEZONE/.test(body)) return { status: 403, body: '' };
       const g = save(c, name, body.replace(/END:VEVENT/, 'X-APPLE-CREATOR-TEAM-IDENTITY:0000000000\r\nEND:VEVENT'));
+      post(f ? 'changed' : 'invited', body);
       return { status: f ? 204 : 201, headers: tricks.etagOnPut ? { etag: g.etag } : {}, body: '' };
     }
     return { status: 405, body: '' };
@@ -162,6 +171,8 @@ export function fakeICloud({ main = 5401, pod = 5402 } = {}) {
         return void res.writeHead(f.status, f.headers ?? {}).end();
       }
       const out = handle(host, req.method, path, req.headers, body);
+      // What packs an answer anew on the way marks its version as a weak one.
+      if (tricks.weak && out.headers?.etag) out.headers = { ...out.headers, etag: `W/${out.headers.etag}` };
       out.body = tricks.twist?.({ method: req.method, path, body }, out.body) || out.body;
       if (tricks.breakAnswer > 0 && (req.method === 'PUT' || req.method === 'DELETE')) {
         tricks.breakAnswer--;
@@ -170,7 +181,7 @@ export function fakeICloud({ main = 5401, pod = 5402 } = {}) {
       res.writeHead(out.status, { 'content-type': out.type ?? 'text/xml; charset=UTF-8', ...out.headers }).end(out.body);
     });
   const servers = [serve('main').listen(main), serve('pod').listen(pod)];
-  return { people, cals, add, save, drop, seen, tricks, close: () => servers.forEach((s) => { s.closeAllConnections(); s.close(); }) };
+  return { people, cals, add, save, drop, seen, mails, tricks, close: () => servers.forEach((s) => { s.closeAllConnections(); s.close(); }) };
 }
 
 /** A minimal event, the way an iPhone would write it. */

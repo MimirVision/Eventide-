@@ -1,10 +1,11 @@
 /** What has changed in the calendars since you last looked, and the way back for what was deleted. Kept on this device. */
 import { computed, signal } from '@preact/signals';
-import { again, newUid, withUid, type Change } from '../core/event.ts';
+import { again, newUid, parseResource, withUid, type Change } from '../core/event.ts';
 import { merge3 } from '../core/merge.ts';
 import { difference, glimpse, mark, note, type Entry } from '../core/news.ts';
 import type { Calendar, Occ } from '../core/types.ts';
-import { commit, defaultCalendar, local, mode, outbox, say, settings, store, today, zone } from '../state.ts';
+import { tr } from '../core/words.ts';
+import { commit, defaultCalendar, local, mayTell, mode, outbox, say, settings, store, today, zone } from '../state.ts';
 import { db, later } from './db.ts';
 
 const SEEN = 'eventide.seen';
@@ -79,7 +80,7 @@ export function came(c: Calendar, changes: { href: string; before: string | null
     const d = difference(key, x.before, x.after, zone.peek(), today.peek());
     // What is over is no news. Deleted, it can still be put back, unless it is not ours to put back.
     const old = d && !end(d.now) && !(d.was && end(d.was));
-    if (!d || (old && (d.kind !== 'deleted' || c.readOnly))) continue;
+    if (!d || (old && (d.kind !== 'deleted' || (c.readOnly && !c.locked)))) continue;
     out.push({ ...d, ids: [mark(`${key}\n${d.kind}\n${x.after ?? x.before}`)], at: now, key, cal: c.name, own: false, ...(old && { hush: true }), ...(d.kind === 'deleted' && { ics: x.before ?? undefined, left: x.after }) });
   }
   add(out);
@@ -109,8 +110,11 @@ function gone(o: Occ, was: string, left: string | null): void {
 }
 outbox.gone = gone;
 
-export function putBack(e: Entry): void {
+export async function putBack(e: Entry): Promise<void> {
   const [calId, href] = splitKey(e.key);
+  const p = parseResource(calId, href, e.ics!);
+  const ev = p.master ?? p.overrides[0];
+  if (ev && !(await mayTell(ev, 'back'))) return;
   const home = store.calendar(calId);
   let change: Change;
   if (home && !home.readOnly) {
@@ -119,7 +123,7 @@ export function putBack(e: Entry): void {
     change = { calId, href, ics: cur && e.left && cur !== e.left ? merge3(e.left, e.ics!, cur).ics : e.ics! };
   } else {
     const to = defaultCalendar.value;
-    if (!to) return say('There is no calendar to put it in');
+    if (!to) return say(tr`There is no calendar to put it in`);
     const uid = newUid();
     change = { calId: to.id, href: `${outbox.collection(to.id)}${uid}.ics`, ics: withUid(e.ics!, uid) };
     journal.value = journal.peek().filter((x) => x !== e);

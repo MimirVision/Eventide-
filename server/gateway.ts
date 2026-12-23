@@ -214,13 +214,16 @@ async function fields(req: Request): Promise<Record<string, string>> {
   throw new Problem(400, 'form', 'That request could not be read.');
 }
 
+/** The accounts this installation is for. None: whoever has one. */
+const listed = (env: Env) => (env.ALLOWED_USERS ?? '').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean);
+
 async function login(req: Request, env: Env, secure: boolean): Promise<Response> {
   await keyOf(env); // a server that is not set up says so before it takes a password anywhere
   const f = await fields(req);
   const user = (f.user ?? '').trim();
   let password = (f.password ?? '').trim();
   if (!user || !password || user.length > 200 || password.length > 200 || /[\r\n:]/.test(user)) throw new Problem(400, 'form', 'Fill in both the email address and the password.');
-  const only = (env.ALLOWED_USERS ?? '').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean);
+  const only = listed(env);
   if (only.length && !only.includes(user.toLowerCase())) throw new Problem(403, 'user', 'This installation only accepts the accounts its owner listed.');
   const start = f.server && f.server !== APPLE ? (URL.canParse(f.server) ? new URL(f.server) : null) : new URL(`${APPLE}/`);
   if (!start || !allowed(start, env)) throw new Problem(400, 'server', 'That calendar server is not allowed here.');
@@ -356,10 +359,12 @@ export async function gateway(req: Request, env: Env): Promise<Response> {
     const s = token ? await unseal(token, env) : null;
     if (route === 'GET /api/me') {
       if (!s) await keyOf(env); // says so at once when the server is not set up
-      if (!s) return json(200, { user: null, servers: servers(env) });
+      // Whoever finds the address could connect an account of their own. The owner hears of that, in the app.
+      const open = !local && !listed(env).length;
+      if (!s) return json(200, { user: null, servers: servers(env), open });
       // Someone who keeps using the app stays signed in.
       const renew: Record<string, string> = Date.now() - s.t > 30 * 86_400_000 ? { 'set-cookie': cookie(secure, await seal({ ...s, t: Date.now() }, env), YEAR) } : {};
-      return json(200, { user: s.u, home: s.h, server: servers(env).includes(s.o) ? s.o : undefined, servers: servers(env) }, renew);
+      return json(200, { user: s.u, home: s.h, server: servers(env).includes(s.o) ? s.o : undefined, servers: servers(env), open }, renew);
     }
     if (!s) throw new Problem(401, 'signin', 'Sign in again to keep syncing.');
     if (route === 'POST /api/dav') return await passDav(req, s, env, secure);

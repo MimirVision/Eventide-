@@ -1,5 +1,6 @@
 import { layers, type Placed } from '../state.ts';
-import { Connect, ScopeSheet } from './Connect.tsx';
+import { AskSheet, ScopeSheet } from './Ask.tsx';
+import { Connect } from './Connect.tsx';
 import { CopySheet } from './Copy.tsx';
 import { Editor } from './Editor.tsx';
 import { EventSheet } from './EventSheet.tsx';
@@ -46,5 +47,6 @@ function One({ l }: { l: Placed }) {
     case 'arrange': return <Arrange {...p} />;
     case 'free': return <FreeTimes {...p} from={l.from} />;
     case 'scope': return <ScopeSheet {...p} verb={l.verb} rhythm={l.rhythm} pick={l.pick} />;
+    case 'ask': return <AskSheet {...p} title={l.title} text={l.text} yes={l.yes} no={l.no} danger={l.danger} pick={l.pick} />;
   }
 }
