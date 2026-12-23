@@ -21,7 +21,7 @@ export function decodeIcs(bytes: Uint8Array, charset = ''): string {
   if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes);
   if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes);
   const s = new TextDecoder().decode(bytes);
-  if (!s.includes('\ufffd') || /[^\x00-\x7f\ufffd]/.test(s)) return s;
+  if (!/\ufffd/.test(s) || /[^\x00-\x7f\ufffd]/.test(s)) return s;
   try {
     return new TextDecoder(charset && !/^(?:utf-?8|us-ascii)$/i.test(charset) ? charset : 'windows-1252').decode(bytes);
   } catch {

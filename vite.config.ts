@@ -46,9 +46,9 @@ function onePage(): Plugin {
         .replace(/<link rel="(manifest|apple-touch-icon|icon)"[^>]*>\n/g, '')
         .replace(/<meta name="(apple-mobile-web-app|mobile-web-app)[^>]*>\n/g, '')
         .replace('<title>Eventide</title>', '<title>Eventide calendar</title>\n<meta name="claude:search" content="Eventide, a calendar app where each day is a wave: days, week, month and year views, weather, natural-language entry, search and themes. This page is the preview with a sample household; it can also open an exported .ics calendar file. The installable version syncs both ways with iCloud calendars, shared ones included.">'),
-    // A browser changes this character inside a page, though not in a script of its own.
+    // A browser changes the first of these inside a page, though not in a script of its own. The second looks like a broken file.
     writeBundle(_, bundle) {
-      for (const f of Object.values(bundle)) if (f.type === 'asset' && String(f.source).includes('\u0000')) this.error(`${f.fileName} has a raw NUL character in it: write it as \\\\u0000`);
+      for (const f of Object.values(bundle)) if (f.type === 'asset' && /[\u0000\ufffd]/.test(String(f.source))) this.error(`${f.fileName} has a raw U+0000 or U+FFFD in it: write it as an escape in a pattern, not in a string`);
     },
   };
 }
