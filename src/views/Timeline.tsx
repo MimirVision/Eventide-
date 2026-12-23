@@ -16,7 +16,7 @@ import { safe, useFrame, useSize } from '../ui/hooks.ts';
 import { Icon, Moon, WxIcon } from '../ui/Icon.tsx';
 import { calm, clamp, EASE, run } from '../ui/motion.ts';
 import {
-  dayBg, dayInk, dayTone, fahrenheit, focus, forecast, holidayCountry, mode, names, now, openDay, palette, place, push, seek, settings, show, splash, store, tickTodo, tintChrome, today, view, weekStart, zone,
+  dayBg, dayInk, dayTone, fahrenheit, focus, forecast, holidayCountry, mode, names, now, openDay, openedDay, palette, place, push, seek, settings, show, splash, store, tickTodo, tintChrome, today, view, weekStart, zone,
 } from '../state.ts';
 import { carried, carriedFrom, dropDay, holdEvents } from './drop.ts';
 import { colorOf, isPast, nextUp, rowsFor, whereOf, type Row } from './rows.ts';
@@ -143,7 +143,8 @@ export function Timeline() {
     const at = s.at(edge);
     const top = s.at(y + safe.value.top + HEAD_H + 30) ?? t;
     setLead(at === null ? t : top);
-    if (view.peek() === 'timeline' && !travelling.current) focus.value = at === null ? t : top;
+    // Behind the page of a day the list only follows.
+    if (view.peek() === 'timeline' && !openedDay.peek() && !travelling.current) focus.value = at === null ? t : top;
     anchor.current = { day: at === null ? null : top, off: y - s.top(at === null ? t : top) };
     away.timeline.value = y > 60 || y < -skyH - H * 0.4 ? Math.sign(y + 1) : 0;
     const h = head.current!;

@@ -34,19 +34,31 @@ export function Pager({ axis, index, min, max, keep, onNear, onIndex, onAt, chil
   const X = axis === 'x';
   const len = X ? size.w : size.h;
   const pos = () => (X ? ref.current!.scrollLeft : ref.current!.scrollTop);
-  const put = (v: number, smooth = false) => ref.current!.scrollTo({ [X ? 'left' : 'top']: v, behavior: smooth ? 'smooth' : 'instant' });
+  const put = (page: number, smooth = false) => ref.current?.scrollTo({ [X ? 'left' : 'top']: (page - min) * len, behavior: smooth ? 'smooth' : 'instant' });
+  /** A page to be on at once, as soon as it is in the document. Until then a browser would stop at the nearest one that is. */
+  const jump = useRef<number | null>(null);
+  /** Sets off for a page. The middle of a long trip is skipped, or all of it where nothing should move. */
+  const travel = (page: number) => {
+    const still = calm.peek();
+    going.current = still ? null : page;
+    if (still || Math.abs(page - at.current) > 1) {
+      at.current = jump.current = still ? page : page - Math.sign(page - at.current);
+      setNear(at.current);
+    }
+    if (!still) requestAnimationFrame(() => put(page, true));
+  };
 
   const rest = useRest(ref, {
     at: () => pos() / len + min,
     len: () => len,
     arrive: (n) => {
       // Standing still where it was is not an arrival: the trip has not set off yet, or something cut it short.
-      if (going.current !== null && going.current !== n) return put((going.current - min) * len, true);
+      if (going.current !== null && going.current !== n) return travel(going.current);
       going.current = null;
       if (n !== want.current) onNear?.(n);
       onIndex(n);
     },
-    send: (n) => put(((going.current ?? n) - min) * len, !calm.peek()),
+    send: (n) => (going.current === null ? put(n, !calm.peek()) : travel(going.current)),
   });
   const read = useFrame(() => {
     if (!len || !ref.current) return;
@@ -122,27 +134,17 @@ export function Pager({ axis, index, min, max, keep, onNear, onIndex, onAt, chil
     at.current = going.current ?? at.current;
     going.current = null;
     setNear(at.current);
-    put((at.current - min) * len);
+    put(at.current);
   }, [len, min]);
-
-  /** A page to be on at once, as soon as it is in the document. Until then a browser would stop at the nearest one that is. */
-  const jump = useRef<number | null>(null);
   useLayoutEffect(() => {
     if (!len || index === (going.current ?? at.current)) return;
     rest.stop();
-    const still = calm.value;
-    going.current = still ? null : index;
-    if (still || Math.abs(index - at.current) > 1) {
-      // Skip the middle of a long trip, or all of it.
-      at.current = jump.current = still ? index : index - Math.sign(index - at.current);
-      setNear(at.current);
-    }
-    if (!still) requestAnimationFrame(() => ref.current && put((index - min) * len, true));
+    travel(index);
   }, [index]);
   useLayoutEffect(() => {
     if (jump.current !== near) return;
     jump.current = null;
-    put((near - min) * len);
+    put(near);
   }, [near]);
 
   const pages: number[] = [];
