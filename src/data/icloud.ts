@@ -7,6 +7,7 @@
  */
 import { batch, effect } from '@preact/signals';
 import { splitIcs } from '../core/bundle.ts';
+import { pathOf, type Listed, type Remote, type Shelf } from '../core/caldav.ts';
 import { calendarLink, isOutlook, newUid, withUid, type Change } from '../core/event.ts';
 import { parseICS, text } from '../core/ics.ts';
 import { andList, many } from '../core/locale.ts';
@@ -16,7 +17,7 @@ import { resKey, type Calendar, type Resource } from '../core/types.ts';
 import { tr } from '../core/words.ts';
 import { local, mode, outbox, say, store } from '../state.ts';
 import { account, LEAVING, links, remote, setSync, stuck, sync } from './account.ts';
-import { api, bodyOf, changesSince, del, feel, fetchBetween, fetchEvents, icsOf, listAll, listCalendars, pathOf, put, stop, Trouble, type Listed, type Remote, type Shelf } from './dav.ts';
+import { api, bodyOf, changesSince, del, feel, fetchBetween, fetchEvents, icsOf, listAll, listCalendars, put, stop, Trouble } from './dav.ts';
 import { db, later, noRoom, type CalendarRow, type Queued } from './db.ts';
 import { came, close, reread } from './journal.ts';
 import { begin, COLORS, dressed, forgetAll, putCalendar, relay, removeCalendar, sortCals, tell, type News } from './library.ts';
