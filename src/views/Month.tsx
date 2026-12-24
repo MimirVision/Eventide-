@@ -205,10 +205,12 @@ function dayAt(root: HTMLElement, x: number, y: number): Day | null {
 }
 
 /** Inside a day with titles: down to the first line, from one line to the next, from the left edge to the words, and their size (see .tt). */
-const SMALL = { top: 30, line: 13.5, pad: 9, text: 10.5 };
+const SMALL = { top: 30, line: 15, pad: 9, text: 11 };
 const LARGE = { top: 44, line: 18, pad: 19, text: 13 };
 const SNUG = { ...LARGE, pad: 11 };
 const SQUAT = { top: 28, line: 14, text: 11.5 };
+/** From line to line in the day below the month (see --row there). */
+const LINE = 30;
 
 /** One event over several days of a week, drawn as a ribbon that follows the water. */
 interface Ribbon {
@@ -403,7 +405,7 @@ function Sea({ index, rel, w, h, gut, picked, detail, bare }: { index: number; r
             }}>
             <b data-num style={`font-weight:${Math.round(420 + load * 280)}`}>{k + 1}</b>
             {detail && bare && cells[i].more > 0 && <em class="over">{roomy ? `${cells[i].more} more` : `+${cells[i].more}`}</em>}
-            {detail ? <Titles rows={cells[i].show} more={bare ? 0 : cells[i].more} /> : rowH > 36 && <Dots colors={list.map(colorOf)} />}
+            {detail ? <Titles rows={cells[i].show} more={bare ? 0 : cells[i].more} /> : rowH > 36 && <Dots colors={list.map(colorOf).slice(0, clamp(Math.floor((col - 4) / 10), 2, 4))} />}
           </button>
         );
       })}
@@ -414,7 +416,7 @@ function Sea({ index, rel, w, h, gut, picked, detail, bare }: { index: number; r
 function Dots({ colors }: { colors: string[] }) {
   return (
     <span class="dots">
-      {colors.slice(0, 4).map((c, i) => (
+      {colors.map((c, i) => (
         <s key={i} class="dot" style={`--c:${c}`} />
       ))}
     </span>
@@ -446,7 +448,7 @@ function Panel({ d }: { d: Day }) {
   const rows = rowsFor(d, only.value);
   const wx = forecast.value?.days.find((x) => x.day === d);
   const isToday = d === t;
-  const max = Math.max(1, Math.floor((size.h - 146) / 27));
+  const max = Math.max(1, Math.floor((size.h - 146) / LINE));
   // An event can be carried from here up to a day of the month.
   useEffect(() => holdEvents(el.current!, { empty: (day) => push({ kind: 'quick', day }) }), []);
   const { show, more } = firstLines(rows, max, isToday);

@@ -52,7 +52,7 @@
   .broad .wday i { font-size: 14px; line-height: 17px; }
   .broad .wday em { font-size: 13.500px; }
   .broad .abar { font-size: 12.500px; }
-  .broad .wcard li { font-size: 15px; line-height: 23px; }
+  .broad .wcard li { font-size: 15px; }
 
   .broad .mini i { font-size: 12px; line-height: 21px; height: 21px; }
   .broad .mini b { font-size: 18px; line-height: 24px; }
@@ -89,11 +89,10 @@
 @media (min-width: 780px) and (min-height: 560px) and (max-height: 700px), (min-width: 780px) and (max-width: 999px) and (min-height: 560px) and (max-height: 900px) {
   .broad .mini { padding: 10px 16px 0; }
   .broad .mini b { font-size: 15px; line-height: 18px; }
-  .broad .mini i { font-size: 10.5px; line-height: 15px; height: 15px; }
+  .broad .mini i { font-size: 11px; line-height: 15px; height: 15px; }
 }
 @media (min-width: 780px) and (max-width: 999px) and (min-height: 560px) and (max-height: 739px) {
   .broad .mini { padding-inline: 8px; }
-  .broad .mini i { font-size: 9.5px; }
 }
 
 @media (min-width: 1000px) and (min-height: 560px) {
@@ -119,12 +118,13 @@
   .side .vfoot { height: calc(var(--sb) + 30px); }
   /* The outer cards reach under the notch, their words do not. */
   .side .wcards { --foot: 0px; --one: calc((100% - var(--sl) - var(--sr)) / 4); inset: 12px 0 0; grid-template-columns: calc(var(--one) + var(--sl)) var(--one) var(--one) 1fr; grid-template-rows: calc((100% - var(--sb)) / 2) 1fr; }
-  .side .wcard:nth-child(4n + 1) { padding-left: calc(var(--sl) + 16px); }
-  .side .wcard:nth-child(4n + 1) ul { left: calc(var(--sl) + 16px); }
+  .side .wcard:nth-child(4n + 1) { --in: calc(var(--sl) + 21px); }
+  .side .wcard:nth-child(4n + 1) .stay { margin-left: var(--sl); }
   .side .wcard:nth-child(4n) { padding-right: calc(var(--sr) + 10px); }
   .side .wcard:nth-child(4n) ul { right: calc(var(--sr) + 8px); }
   .side .wcard.sum .chip { display: none; }
   .side > .add { position: absolute; right: max(16px, calc(var(--sr) + 4px)); bottom: max(16px, var(--sb)); width: 54px; height: 54px; z-index: 40; }
+  .side > .tonow { right: calc(max(16px, calc(var(--sr) + 4px)) + 66px); bottom: calc(max(16px, var(--sb)) + 7px); z-index: 40; }
   .side .dbar { padding-left: max(6px, var(--sl)); padding-right: max(12px, var(--sr)); }
   .side .strip7 { max-width: 520px; margin-left: auto; }
   .side .hero, .side .hbrief, .side .hhol, .side .mod .inner, .side .dfoot { padding-left: max(20px, calc(var(--sl) + 12px)); padding-right: max(20px, calc(var(--sr) + 12px)); }

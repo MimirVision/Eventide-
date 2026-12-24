@@ -236,7 +236,7 @@ export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, c
   // Three days on a phone: the title may take two lines, and the hours beside it tell the time.
   const narrow = !small && !!col && col < 180;
   // Titles in the week: what is left of a column for them, and their sizes.
-  const type = !small ? { pad: 18, least: narrow ? 9.5 : 11, most: 15, tight: 0.01 } : broad.value ? { pad: 17, least: 10, most: 13.5, tight: 0.01 } : { pad: 9.5, least: 9, most: 11, tight: 0.03 };
+  const type = !small ? { pad: 18, least: 11, most: 15, tight: 0.01 } : broad.value ? { pad: 17, least: 11, most: 13.5, tight: 0.01 } : { pad: 9.5, least: 11, most: 11, tight: 0.03 };
   return (
     <div class={`hgrid${small ? ' small' : ''}${narrow ? ' narrow' : ''}`} ref={el} onClick={near} style={`height:${H}px;--px:${px}px;--gut:${gutter}px;padding:0 ${end}px 0 ${lead}px`}>
       <div class="hlabels" style={`left:${inset}px;color:${dayInk(days[0])}`} aria-hidden="true">

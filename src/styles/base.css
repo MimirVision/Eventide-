@@ -18,10 +18,11 @@
 @property --deep { syntax: '<color>'; inherits: true; initial-value: #04263c; }
 
 :root {
-  --st: env(safe-area-inset-top, 0px);
-  --sb: env(safe-area-inset-bottom, 0px);
-  --sl: env(safe-area-inset-left, 0px);
-  --sr: env(safe-area-inset-right, 0px);
+  /* --inset: see textsize.ts */
+  --st: calc(env(safe-area-inset-top, 0px) * var(--inset, 1));
+  --sb: calc(env(safe-area-inset-bottom, 0px) * var(--inset, 1));
+  --sl: calc(env(safe-area-inset-left, 0px) * var(--inset, 1));
+  --sr: calc(env(safe-area-inset-right, 0px) * var(--inset, 1));
   --glide: cubic-bezier(.16, 1, .3, 1);
   --head-font: 'Familjen';
   --head-weight: 640;
@@ -46,6 +47,16 @@ body {
 .status-strip { position: fixed; inset: 0 0 auto; height: 11px; z-index: 2147483647; pointer-events: none; -webkit-background-clip: text; background-clip: text; }
 /* clip, not hidden, here and in the views: the browser may scroll what is hidden to bring a field into view, and everything would end up shifted. */
 #app { position: fixed; inset: 0; overflow: clip; touch-action: pan-x pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+/* With larger text the px of the page are not those of the phone. In whole ones no gap is left between two pages. */
+@supports (height: round(up, 1px, 1px)) {
+  :root {
+    --st: round(calc(env(safe-area-inset-top, 0px) * var(--inset, 1)), 1px);
+    --sb: round(calc(env(safe-area-inset-bottom, 0px) * var(--inset, 1)), 1px);
+    --sl: round(calc(env(safe-area-inset-left, 0px) * var(--inset, 1)), 1px);
+    --sr: round(calc(env(safe-area-inset-right, 0px) * var(--inset, 1)), 1px);
+  }
+  #app { bottom: auto; height: round(up, 100%, 1px); }
+}
 button, input, textarea, select { font: inherit; color: inherit; letter-spacing: inherit; }
 button { background: none; border: 0; padding: 0; text-align: inherit; cursor: pointer; touch-action: manipulation; }
 input, textarea, [contenteditable] { user-select: text; -webkit-user-select: text; }

@@ -48,22 +48,22 @@ export function Stars({ h }: { h: number }) {
   );
 }
 
-/** Sun or moon. `h` is the sky height; the water line is at its bottom. */
-export function Disc({ h, size = 76, right = 30 }: { h: number; size?: number; right?: number }) {
+/** Sun or moon. `h` is the sky height; the water line is at its bottom. `from`: how high it may go, below what stands at the top. */
+export function Disc({ h, from, size = 76, right = 30 }: { h: number; from: number; size?: number; right?: number }) {
   const alt = altitude.value;
   const p = place.value;
   const top = useMemo(() => Math.max(6, sunAltitude(sunTimes(today.value, p.lat, p.lon).noon, p.lat, p.lon)), [today.value, p.lat, p.lon]);
   if (alt < -4) {
     const phase = moonPhase(now.value);
     return (
-      <div class="disc moon" style={`right:${right + 6}px;top:${h - size * 1.62}px;width:${size * 0.72}px;height:${size * 0.72}px`}>
+      <div class="disc moon" style={`right:${right + 6}px;top:${Math.max(h - size * 1.62, from + 8)}px;width:${size * 0.72}px;height:${size * 0.72}px`}>
         <Moon phase={phase} size={size * 0.72} south={p.lat < 0} lit="color-mix(in oklab, var(--today) 26%, #fff)" ring={false} dark="rgb(255 255 255 / .09)" />
       </div>
     );
   }
   // Highest at noon, half sunk at sunset.
   const t = clamp(alt / top, -0.4, 1);
-  const y = t >= 0 ? lerp(h - size * 0.62, h - size * 1.62, Math.sqrt(t)) : h - size * (0.62 + t * 0.9);
+  const y = t >= 0 ? lerp(h - size * 0.62, Math.max(h - size * 1.62, from), Math.sqrt(t)) : h - size * (0.62 + t * 0.9);
   return <div class="disc sun" style={`right:${right}px;top:${y.toFixed(1)}px;width:${size}px;height:${size}px;background:${toHex(sunFor(palette.value, alt))}`} />;
 }
 

@@ -23,6 +23,8 @@ export const PREVIEW: boolean = typeof __PREVIEW__ !== 'undefined' && __PREVIEW_
 
 export type ModuleId = 'schedule' | 'todos' | 'weather' | 'birthdays' | 'back';
 export interface Settings {
+  /** Which form of these settings is stored. */
+  form: number;
   /** Null: the one of the device. */
   lang: Lang | null;
   theme: string;
@@ -51,7 +53,8 @@ export interface Settings {
   modules: ModuleId[];
   modulesOff: ModuleId[];
   schedule: 'cards' | 'hours';
-  week: 'hours' | 'three' | 'cards';
+  /** Null: what suits the screen. */
+  week: 'hours' | 'three' | 'cards' | null;
   month: 'swell' | 'detail';
   year: 'ridge' | 'dates';
   motion: 'auto' | 'full' | 'less';
@@ -79,9 +82,9 @@ export interface CalSet {
 }
 
 const DEFAULTS: Settings = {
-  lang: null, theme: 'eventide', mix: DEFAULT_MIX, appearance: 'auto', heading: 'plain', place: null, tz: null, fahrenheit: null, h12: null, weekStart: null,
+  form: 1, lang: null, theme: 'eventide', mix: DEFAULT_MIX, appearance: 'auto', heading: 'plain', place: null, tz: null, fahrenheit: null, h12: null, weekStart: null,
   phoneWords: false, holidays: null, moon: true, weekNumbers: true, weather: true, dayFrom: 7, dayTo: 23, fullDay: false, hourPx: 52, length: 60, alert: null,
-  defaultCal: null, hidden: [], friends: [], modules: ['schedule', 'todos', 'weather', 'birthdays', 'back'], modulesOff: [], schedule: 'cards', week: 'hours', month: 'swell',
+  defaultCal: null, hidden: [], friends: [], modules: ['schedule', 'todos', 'weather', 'birthdays', 'back'], modulesOff: [], schedule: 'cards', week: null, month: 'swell',
   year: 'ridge', motion: 'auto', welcomed: false, looks: {}, locked: [], sets: [], set: null, told: {}, once: true, copy: { busy: false, as: 'Busy' },
 };
 
@@ -110,13 +113,20 @@ export const local = {
   },
 };
 
-export const settings = signal<Settings>({ ...DEFAULTS, ...(local.get<Partial<Settings>>(KEY) ?? {}) });
+/** What was stored, as it is meant now. */
+function read(): Settings {
+  const was = local.get<Partial<Settings>>(KEY) ?? {};
+  // Everything used to be stored with the first change of anything. The hours of the week were chosen by hardly anyone, and now a phone opens on the cards.
+  if (!was.form && was.week === 'hours') was.week = null;
+  return { ...DEFAULTS, ...was, form: 1 };
+}
+export const settings = signal<Settings>(read());
 export function set(patch: Partial<Settings>): void {
   settings.value = { ...settings.value, ...patch };
   local.set(KEY, settings.value);
 }
 // Changed in another open window: without this, the next change made here would undo that one.
-if (typeof window !== 'undefined') addEventListener('storage', (e) => void (e.key === KEY && e.newValue && (settings.value = { ...DEFAULTS, ...local.get<Partial<Settings>>(KEY) })));
+if (typeof window !== 'undefined') addEventListener('storage', (e) => void (e.key === KEY && e.newValue && (settings.value = read())));
 
 // ---------------------------------------------------------------- time, place, words
 

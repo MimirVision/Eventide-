@@ -9,6 +9,7 @@ import { many, span, unbroken } from '../core/locale.ts';
 import { wallToUtc } from '../core/tz.ts';
 import type { Occ } from '../core/types.ts';
 import { showTemp, SKY_NAME } from '../core/weather.ts';
+import { tr } from '../core/words.ts';
 import { At } from '../ui/bits.tsx';
 import { Crest, PERIOD } from '../ui/Crest.tsx';
 import { away } from '../ui/Dock.tsx';
@@ -21,51 +22,33 @@ import {
   dayBg, dayInk, dayTone, fahrenheit, focus, forecast, holidayCountry, landing, mode, names, now, openDay, openedDay, palette, place, push, seek, settings, show, store, tickTodo, tintChrome, today, view, weekStart, zone,
 } from '../state.ts';
 import { carried, carriedFrom, dropDay, holdEvents } from './drop.ts';
-import { isPast, nextUp, rowsFor, tint, type Row, whereOf } from './rows.ts';
+import { goesOn, isBar, isPast, laneOf, LINES, nextUp, rowsFor, tint, type Row, whereOf, written } from './rows.ts';
 import { Disc, Falling, sky, skyAt, SkyFill } from './Sky.tsx';
 import { Strip } from './strip.ts';
 
 const PAST = 600_000;
-const ROW = 27;
+const ROW = 32;
 const DETAIL = 19;
 const MONTH = 74;
 export const HEAD_H = 54;
+/** The sky over today, below the notch. It grows with the words in it. */
+const SKY = 164;
 
 const hasDetail = (r: Row, d: Day, next: Occ | null) => d === today.value && r.kind === 'event' && !!r.occ && (r.occ.id === next?.id || (r.occ.start <= now.value && r.occ.end > now.value));
 
 function bandHeight(d: Day): number {
   const next = d === today.value ? nextUp() : null;
-  const rows = rowsFor(d);
-  let h = 2;
+  const rows = written(rowsFor(d), d);
+  let h = 0;
   for (const r of rows) h += ROW + (hasDetail(r, d, next) ? DETAIL : 0);
   // Leave room for the next day's wave to rise without covering the last line.
   const above = d + 1 === today.value ? 9 : crestOf(d + 1);
-  return 15 + Math.max(57, h) + 9 + above + (fromDay(d).d === 1 ? MONTH : 0);
+  return 15 + Math.max(weekOf(d) ? 71 : 57, h) + 9 + above + (fromDay(d).d === 1 ? MONTH : 0);
 }
+/** The number of the week that begins on a day, for those who want to see it. */
+const weekOf = (d: Day) => (settings.value.weekNumbers && dow(d) === weekStart.value ? weekNumber(d, weekStart.value) : 0);
 /** Fuller days make higher waves. */
 const crestOf = (d: Day) => 5 + store.load(d) * 14;
-
-/** Lane for each multi-day event among those that are shown, so its ribbon stays straight across days. */
-const lanes = new Map<string, number>();
-let lanesOf: unknown[] = [];
-function laneOf(o: Occ): number {
-  const as = [store.version.peek(), store.hidden.peek()];
-  if (as.some((x, i) => x !== lanesOf[i])) {
-    lanes.clear();
-    lanesOf = as;
-  }
-  const hit = lanes.get(o.id);
-  if (hit !== undefined) return hit;
-  const used = new Set<number>();
-  for (const x of store.day(o.day)) {
-    if (x.id === o.id) break;
-    if (x.allDay && x.endDay > x.day) used.add(laneOf(x));
-  }
-  let n = 0;
-  while (used.has(n)) n++;
-  lanes.set(o.id, n);
-  return n;
-}
 
 export function Timeline() {
   const [ref, size] = useSize<HTMLDivElement>();
@@ -73,14 +56,15 @@ export function Timeline() {
   const head = useRef<HTMLDivElement>(null);
   const [win, setWin] = useState<[Day, Day]>([today.value - 2, today.value + 14]);
   const [lead, setLead] = useState<Day>(today.value);
-  const skyH = safe.value.top + 238;
+  const [need, setNeed] = useState(0);
+  const skyH = Math.max(safe.value.top + SKY, need);
   const t = today.value;
   const next = nextUp();
   const current = store.day(t).find((o) => !o.allDay && o.start <= now.value && o.end > now.value);
 
   const strip = useMemo(
     () => new Strip(t, skyH, bandHeight),
-    [t, skyH, store.version.value, store.hidden.value, next?.id, current?.id, holidayCountry.value, names.value],
+    [t, skyH, store.version.value, store.hidden.value, next?.id, current?.id, holidayCountry.value, names.value, settings.value.weekNumbers, weekStart.value],
   );
   const live = useRef(strip);
 
@@ -345,7 +329,7 @@ export function Timeline() {
         <div class="strip" ref={inner} style={`height:${PAST * 2}px`}>
           {/* One flat list: a day keeps its place in the page while others come and go. */}
           {days.flatMap((d) => [
-            d === t && <SkyPanel key="sky" top={PAST - skyH} h={skyH} width={w} />,
+            d === t && <SkyPanel key="sky" top={PAST - skyH} h={skyH} width={w} fit={setNeed} />,
             <Band key={d} d={d} top={PAST + strip.top(d)} h={strip.height(d)} width={w} next={d === t ? next : null} tab={d === keyed ? undefined : -1} />,
           ])}
         </div>
@@ -365,22 +349,31 @@ export function Timeline() {
   );
 }
 
-function SkyPanel({ top, h, width }: { top: number; h: number; width: number }) {
+function SkyPanel({ top, h, width, fit }: { top: number; h: number; width: number; fit: (h: number) => void }) {
+  const words = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = words.current!;
+    const read = () => el.offsetHeight && fit(el.offsetHeight);
+    read();
+    const ro = new ResizeObserver(read);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const text = briefing({ day: today.value, today: today.value, now: now.value, store, zone: zone.value, names: names.value, wx: forecast.value, place: place.value });
   return (
     <section class="skypanel" style={`top:${top}px;height:${h}px;--bg:${toHex(sky.value.top)}`}>
       <span class="sways"><Crest h={9} seed={5} width={width} /></span>
       <SkyFill h={h}>
         <Falling />
-        <Disc h={h} />
-        <p class="brief" style={`padding-top:${safe.value.top + HEAD_H + 8}px`}>
-          {unbroken(text)}
-        </p>
-        {mode.value === 'sample' && (
-          <button class="sample" onClick={() => push({ kind: 'connect' })}>
-            Sample calendar. Use your own
-          </button>
-        )}
+        <Disc h={h} from={safe.value.top + HEAD_H} />
+        <div class="skywords" ref={words} style={`padding-top:${safe.value.top + HEAD_H + 6}px`}>
+          <p class="brief">{unbroken(text)}</p>
+          {mode.value === 'sample' && (
+            <button class="sample" onClick={() => push({ kind: 'connect' })}>
+              Sample calendar. Use your own
+            </button>
+          )}
+        </div>
       </SkyFill>
     </section>
   );
@@ -391,7 +384,8 @@ function Band({ d, top, h, width, next, tab }: { d: Day; top: number; h: number;
   const t = today.value;
   const n = names.value;
   const isToday = d === t;
-  const rows = rowsFor(d);
+  const all = rowsFor(d);
+  const rows = written(all, d);
   const load = store.load(d);
   const { y, m, d: num } = fromDay(d);
   const wx = forecast.value?.days.find((x) => x.day === d);
@@ -409,7 +403,7 @@ function Band({ d, top, h, width, next, tab }: { d: Day; top: number; h: number;
     if (!far) void plunge(nodeOf(el.current, sp.id));
   }, [sp?.n]);
 
-  const weekNo = settings.value.weekNumbers && dow(d) === weekStart.value ? weekNumber(d, weekStart.value) : 0;
+  const weekNo = weekOf(d);
   let nowAt = -1;
   if (isToday) {
     let yy = 0;
@@ -423,9 +417,9 @@ function Band({ d, top, h, width, next, tab }: { d: Day; top: number; h: number;
     if (!rows.some((r) => r.kind === 'event' && isPast(r))) nowAt = -1;
     if (rows.some((r) => r.kind === 'event' && r.occ!.start <= now.value && r.occ!.end > now.value)) nowAt = -1;
   }
-  const ribbons = rows.filter((r) => r.kind === 'allday' && r.part);
+  const ribbons = all.filter((r) => isBar(r) && laneOf(r.occ!) < LINES);
   const holiday = rows[0]?.kind === 'holiday' ? rows[0].text : '';
-  const items = rows.length - (holiday ? 1 : 0);
+  const items = all.length - (holiday ? 1 : 0);
   const label = [isToday && 'Today', n.full(d), holiday, items ? many(items, 'item') : 'nothing planned'].filter(Boolean).join(', ');
 
   return (
@@ -440,15 +434,24 @@ function Band({ d, top, h, width, next, tab }: { d: Day; top: number; h: number;
       )}
       {ribbons.map((r) => {
         const [i, of] = r.part!;
-        return <span key={r.key} class={`ribbon${i === 1 ? ' first' : isToday ? ' rises' : ''}${i === of ? ' last' : ''}`} style={`${tint(r.occ!)};left:calc(var(--rib) + ${laneOf(r.occ!) * 5}px);top:${num === 1 && i === 1 ? MONTH + 20 : i === 1 ? 20 : isToday ? 2 : -20}px${i > 1 && !isToday ? `;--up:${(20 - crestOf(d) / 2).toFixed(1)}px;--p:color-mix(in srgb, ${dayInk(d - 1)} 22%, ${dayBg(d - 1)})` : ''}`} />;
+        // It comes up out of the water under the sky of today, and under the name of a month, which it does not cross.
+        const rises = i > 1 && (isToday || num === 1);
+        const top = i === 1 ? (num === 1 ? MONTH : 0) + 20 : num === 1 ? MONTH + 6 : isToday ? 2 : -20;
+        return (
+          <span
+            key={r.key}
+            class={`ribbon${i === 1 ? ' first' : rises ? ' rises' : ''}${i === of ? ' last' : ''}`}
+            style={`${tint(r.occ!)};left:calc(var(--rib) + ${laneOf(r.occ!)} * var(--lane));top:${top}px${i > 1 && !rises ? `;--up:${(20 - crestOf(d) / 2).toFixed(1)}px;--p:color-mix(in srgb, ${dayInk(d - 1)} 22%, ${dayBg(d - 1)})` : ''}`}
+          />
+        );
       })}
       <div class="band-in">
         <button class="date" aria-label={label} tabIndex={tab}>
           <i>
             {isToday ? 'Today' : n.weekday(d, 'short')}
-            {weekNo > 0 && <u>{weekNo}</u>}
           </i>
           <b data-num style={`font-weight:${Math.round(410 + load * 290)}`}>{num}</b>
+          {weekNo > 0 && <u>{tr`week ${weekNo}`}</u>}
         </button>
         <ul class="evs">
           {nowAt >= 0 && (
@@ -512,7 +515,7 @@ function Line({ r, d, next, tab }: { r: Row; d: Day; next: Occ | null; tab?: num
       )}
       <button class="name" tabIndex={tab}>
         <span>{r.text}</span>
-        {r.part && r.kind === 'allday' && <em>{r.part[0]} of {r.part[1]}</em>}
+        {isBar(r) && <em>{goesOn(r)}</em>}
         {r.late && <em>from {today.value - o!.day < 7 ? n.weekday(o!.day, 'short') : n.dayMonth(o!.day, 'short')}</em>}
       </button>
       {detail && <small class="more">{more}</small>}

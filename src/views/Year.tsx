@@ -8,8 +8,8 @@ import { crestPath, seeded, smooth } from '../core/waves.ts';
 import { Seg } from '../ui/bits.tsx';
 import { away } from '../ui/Dock.tsx';
 import { HeadActions, Title, Turn } from '../ui/Head.tsx';
-import { safe } from '../ui/hooks.ts';
-import { low } from '../ui/motion.ts';
+import { safe, useSize } from '../ui/hooks.ts';
+import { clamp, low, wide } from '../ui/motion.ts';
 import { Pager } from '../ui/Pager.tsx';
 import { focus, names, palette, set, settings, show, store, tintChrome, today, view, weekStart } from '../state.ts';
 import { CalendarChips, dayInMonth, only } from './Month.tsx';
@@ -31,7 +31,11 @@ export function YearView() {
     const { m } = fromDay(focus.peek());
     focus.value = yy === thisYear ? today.value : dayInMonth(yy * 12 + m - 1, focus.peek());
   };
-  const mode = low.value ? 'ridge' : settings.value.year; // twelve small calendars need more height
+  // Twelve small calendars need a certain height: what is left of a quarter of the page for each of six weeks. Beside the list of days the stylesheet sees to it.
+  const [box, room] = useSize<HTMLDivElement>();
+  const row = wide.value ? 17 : clamp(((room.h || 999) - 14 - 78 - safe.value.bottom) / 4 / 6 - 7.2, 0, 17);
+  const cramped = low.value || row < 11.5;
+  const mode = cramped ? 'ridge' : settings.value.year;
   return (
     <div class="year" style={skyVars.value}>
       <Stars h={150} />
@@ -44,9 +48,9 @@ export function YearView() {
       </header>
       <div class="tools">
         <CalendarChips />
-        {!low.value && <Seg small label="Year layout" value={mode} options={[['ridge', 'Swell'], ['dates', 'Dates']]} onChange={(v) => set({ year: v })} />}
+        {!cramped && <Seg small label="Year layout" value={mode} options={[['ridge', 'Swell'], ['dates', 'Dates']]} onChange={(v) => set({ year: v })} />}
       </div>
-      <div class="year-pages">
+      <div class="year-pages" ref={box} style={wide.value ? undefined : `--mini:${row.toFixed(1)}px`}>
         <Pager axis="y" index={y} min={thisYear - 60} max={thisYear + 60} onNear={go} onIndex={() => undefined} deep={mode === 'ridge' ? 86 : undefined} label="Years">
           {(i, size) => (mode === 'ridge' ? <Ridges y={i} w={size.w} h={size.h} /> : <Dates y={i} />)}
         </Pager>
@@ -151,7 +155,8 @@ function Dates({ y }: { y: number }) {
         return (
           <button key={i} class="mini" style={`--bg:var(--d${k});--ink:var(--i${k})`} onClick={() => openMonth(y, i + 1)} aria-label={`${n.month(first)} ${y}`}>
             <svg class="crest" width="260" height="9" viewBox="0 0 260 9" style="top:-7px" aria-hidden="true">
-              <path d={crestPath(130, 7, i * 3 + 1 + Math.round(seeded(y, 3) * 90))} />
+              {/* In a narrow column it is drawn smaller, and has to reach down to the month all the same. */}
+              <path d={`${crestPath(130, 7, i * 3 + 1 + Math.round(seeded(y, 3) * 90))}M0 8H260V20H0Z`} />
             </svg>
             <b>{n.month(first, 'short')}</b>
             <span class="grid">

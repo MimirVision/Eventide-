@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from 'preact/hooks';
+import { text } from './textsize.ts';
 
 /** iOS only opens the keyboard inside a tap, but sheets mount a moment later. */
 let decoy: HTMLInputElement | null = null;
@@ -81,7 +82,7 @@ export function watchViewport(): void {
     const typing = innerHeight - v.height > 140;
     root.classList.toggle('typing', typing);
     // iOS can leave the page shifted when the keyboard goes.
-    if (!typing && v.scale === 1 && (scrollY || v.offsetTop > 0)) scrollTo(0, 0);
+    if (!typing && Math.abs(v.scale - text.scale) < 0.02 && (scrollY || v.offsetTop > 0)) scrollTo(0, 0);
   };
   read();
   v.addEventListener('resize', read);

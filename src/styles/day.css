@@ -72,6 +72,15 @@
 .gap button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; font-size: 14.500px; opacity: .9; }
 .gapline { width: var(--day-time); height: 8px; background: currentColor; opacity: .6; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='8'%3E%3Cpath d='M0 4q4-4 8 0t8 0' fill='none' stroke='%23000' stroke-width='1.600'/%3E%3C/svg%3E") left center repeat-x; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='8'%3E%3Cpath d='M0 4q4-4 8 0t8 0' fill='none' stroke='%23000' stroke-width='1.600'/%3E%3C/svg%3E") left center repeat-x; margin-right: 12px; }
 .gap svg { opacity: .8; }
+/* A small phone, or a larger one with large text. */
+@media (max-width: 340px) {
+  .hero { gap: 12px; }
+  .hnum { font-size: calc(102px * var(--head-size)); }
+  .htext h1 { font-size: calc(26px * var(--head-size)); }
+  .htext p { font-size: 15px; line-height: 19px; }
+  .hmoon { display: none; }
+  .soon { float: none; display: table; margin: 1px 0 3px; }
+}
 .leave { display: flex; align-items: center; gap: 9px; font-size: 15px; font-weight: 520; padding: 8px 0 4px calc(var(--day-time) + 14px); }
 .empty { display: flex; align-items: center; gap: 10px; min-height: 56px; font-size: 16px; }
 .dhours { margin: 0 -20px; }

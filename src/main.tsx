@@ -7,9 +7,11 @@ import { PREVIEW, push, say, settings } from './state.ts';
 import { watchSafeArea } from './ui/hooks.ts';
 import { keepPlace } from './ui/hot.ts';
 import { watchKeys, watchViewport } from './ui/keyboard.ts';
+import { watchTextSize } from './ui/textsize.ts';
 import { resume } from './views/Connect.tsx';
 
 async function start() {
+  watchTextSize();
   await boot(__PREVIEW__ ? undefined : ready);
   watchSafeArea();
   watchViewport();

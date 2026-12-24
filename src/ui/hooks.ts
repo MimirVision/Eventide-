@@ -21,7 +21,7 @@ export function useSize<T extends HTMLElement>(): [{ current: T | null }, { w: n
 export const safe = signal({ top: 0, bottom: 0, left: 0, right: 0 });
 export function watchSafeArea(): void {
   const probe = document.createElement('div');
-  probe.style.cssText = 'position:fixed;left:0;top:0;width:0;visibility:hidden;pointer-events:none;height:env(safe-area-inset-top);padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);box-sizing:content-box';
+  probe.style.cssText = 'position:fixed;left:0;top:0;width:0;visibility:hidden;pointer-events:none;height:var(--st);padding:0 var(--sr) var(--sb) var(--sl);box-sizing:content-box';
   document.body.append(probe);
   const read = () => {
     const s = getComputedStyle(probe);

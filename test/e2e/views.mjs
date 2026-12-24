@@ -79,7 +79,9 @@ const still = (page, selector, pause = 60) =>
       }),
     pause,
   );
-const dock = (page) => page.locator('.dock button.on').innerText();
+const dock = (page) => page.locator('.pill button.on').innerText();
+/** Whether the way back to today is offered. */
+const away = async (page) => !!(await page.locator('.tonow.on').count());
 const says = (page) => page.locator('.toast').first().innerText().catch(() => '');
 const until = async (f, ms = 4000) => {
   const end = Date.now() + ms;
@@ -157,7 +159,8 @@ part('the views agree on the day', async ({ page, f, check }) => {
   check('swiped in, the list is on the day chosen in the month', (await list()) === '20890' && /March/.test(await title('timeline')), `${await list()} ${await title('timeline')}`);
   await f.send('touchMove', [[60, 434]]);
   await f.send('touchEnd', []);
-  await until(async () => (await dock(page)) === 'Today');
+  await until(async () => (await dock(page)) === 'Days');
+  check('and offers the way back to today', await until(() => away(page)));
   await sleep(500);
   check('and stays on it', (await list()) === '20890', await list());
   await f.drag([330, 430], [50, 434]);
@@ -171,7 +174,7 @@ part('the views agree on the day', async ({ page, f, check }) => {
   await page.locator('.dock button', { hasText: 'Days' }).click();
   await sleep(1100);
   check('is where the list is, too', /August/.test(await title('timeline')), await title('timeline'));
-  await page.locator('.dock button', { hasText: 'Today' }).click();
+  await page.locator('.tonow').click();
   await sleep(1300);
   check('Today leads back', (await list()) === '20809' && /December/.test(await title('timeline')), `${await list()} ${await title('timeline')}`);
   await page.locator('.dock button', { hasText: 'Month' }).click();
@@ -209,7 +212,7 @@ part('scrolling the days', async ({ page, f, check }) => {
   for (let i = 0; i < 4; i++) await f.drag([200, 700], [200, 120], { ms: 90 });
   await sleep(900);
   check('the month in the header follows', /January/.test(await title()), await title());
-  check('the button offers the way back', (await dock(page)) === 'Today', await dock(page));
+  check('the way back is offered, and the tab keeps its name', (await away(page)) && (await dock(page)) === 'Days', await dock(page));
   // Looks at the list after each picture on the way there.
   await page.evaluate(() => {
     const seen = (window.seen = { pictures: 0, empty: 0, bare: 0 });
@@ -224,9 +227,9 @@ part('scrolling the days', async ({ page, f, check }) => {
     };
     look();
   });
-  await page.locator('.dock button.on').click();
+  await page.locator('.tonow').click();
   await sleep(1000);
-  check('and brings today back', (await dock(page)) === 'Days' && /December/.test(await title()));
+  check('and brings today back', !(await away(page)) && /December/.test(await title()));
   const seen = await page.evaluate(() => window.seen);
   check('without an empty picture on the way, or days behind the heading', seen.pictures > 20 && !seen.empty && !seen.bare, JSON.stringify(seen));
   await page.locator('.dock button').nth(1).click();
@@ -237,7 +240,10 @@ part('scrolling the days', async ({ page, f, check }) => {
   await sleep(700);
   for (let i = 0; i < 3; i++) await f.drag([200, 160], [200, 720], { ms: 90 });
   await sleep(700);
-  check('the past is above', (await dock(page)) === 'Today', await dock(page));
+  check('the past is above', await away(page));
+  await page.locator('.pill button.on').click();
+  await sleep(1000);
+  check('one more tap on the tab leads back as well', !(await away(page)) && /December/.test(await title()), await title());
 });
 
 part('opening a day and pulling it away', async ({ page, f, check }) => {

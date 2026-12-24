@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { addMonths } from './core/cal.ts';
 import { calm, clamp, low, sideways, wide } from './ui/motion.ts';
-import { Add, Dock, dockAt, VIEWS } from './ui/Dock.tsx';
+import { Add, Back, Dock, dockAt, VIEWS } from './ui/Dock.tsx';
 import { Ghost, Menu, Toast } from './ui/Float.tsx';
 import { useFrame, useRest } from './ui/hooks.ts';
 import { composing, focused, handTo } from './ui/keyboard.ts';
@@ -87,6 +87,7 @@ function Side() {
     <div class="side">
       <div class="pane" tabIndex={-1} inert={covered.value}><WeekView /></div>
       <DayLayer />
+      <Back />
       <Add />
     </div>
   );

@@ -1,10 +1,11 @@
 /** What a day shows, in order. Shared by every view so they never disagree. */
-import { fromDay, type Day } from '../core/cal.ts';
+import { dow, fromDay, type Day } from '../core/cal.ts';
 import { holidayOn } from '../core/holidays.ts';
 import { plainTitle, todoState } from '../core/store.ts';
 import { BIRTHDAY } from '../core/talk.ts';
 import type { Occ } from '../core/types.ts';
-import { holidayCountry, names, now, store, today } from '../state.ts';
+import { tr } from '../core/words.ts';
+import { holidayCountry, names, now, store, today, weekStart } from '../state.ts';
 
 export interface Row {
   key: string;
@@ -137,8 +138,41 @@ export function firstLines(rows: Row[], max: number, isToday: boolean): { show: 
   return { show, more: rows.length - show.length };
 }
 
-/** Drawn as a bar across the days of a week. */
+/** A stay of several days: drawn as a bar across a week, or as a line beside the days. */
 export const isBar = (r: Row | null): boolean => r?.kind === 'allday' && !!r.part;
+
+/** How many stays at once have a line of their own in the list of days. */
+export const LINES = 4;
+/** The place of each of those lines, so that it stays straight from day to day. */
+const lanes = new Map<string, number>();
+let lanesOf: unknown[] = [];
+export function laneOf(o: Occ): number {
+  const as = [store.version.peek(), store.hidden.peek()];
+  if (as.some((x, i) => x !== lanesOf[i])) {
+    lanes.clear();
+    lanesOf = as;
+  }
+  const hit = lanes.get(o.id);
+  if (hit !== undefined) return hit;
+  const used = new Set<number>();
+  for (const x of store.day(o.day)) {
+    if (x.id === o.id) break;
+    if (x.allDay && x.endDay > x.day) used.add(laneOf(x));
+  }
+  let n = 0;
+  while (used.has(n)) n++;
+  lanes.set(o.id, n);
+  return n;
+}
+
+/**
+ * What is written in the list of days. A stay is named where it begins, and again wherever somebody may come in: today, and on the
+ * first day of a week or a month. On the days between, its line says that it goes on. Without a line, it is named every day.
+ */
+export const written = (rows: Row[], d: Day): Row[] =>
+  rows.filter((r) => !isBar(r) || r.part![0] === 1 || d === today.value || dow(d) === weekStart.value || fromDay(d).d === 1 || laneOf(r.occ!) >= LINES);
+/** How long a stay goes on, for beside its name. */
+export const goesOn = (r: Row): string => (r.part![0] === r.part![1] ? tr`last day` : tr`until ${names.value.dayMonth(r.occ!.endDay, 'short')}`);
 
 /** 0 for something special, 2 for what happens nearly every day. */
 function common(r: Row): number {

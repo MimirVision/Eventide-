@@ -3,6 +3,8 @@
 .pages.px { overflow: auto hidden; scroll-snap-type: x mandatory; overscroll-behavior: contain; }
 /* Sideways, a finger on a month or a year turns to the next view. */
 .pages.py { overflow: hidden auto; scroll-snap-type: y mandatory; overscroll-behavior: auto contain; }
+/* With larger text an edge may fall between two dots of the screen, and the end of the page above would shine through as a line. */
+:root[data-scaled] .pages.py { -webkit-clip-path: inset(1px 0 0); clip-path: inset(1px 0 0); }
 .page { position: absolute; }
 .stop { position: absolute; top: 0; left: 0; width: 1px; height: 1px; scroll-snap-align: start; scroll-snap-stop: always; pointer-events: none; }
 
@@ -46,7 +48,7 @@
 .tight .cell b::before { width: 27px; height: 27px; margin: -13.500px; }
 .tight .cell .dots { margin-top: 4px; }
 .cell .dot { width: 7px; height: 7px; box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 28%, transparent); }
-.wkno { position: absolute; left: calc(-1 * var(--gut, 0px)); top: 0; width: var(--gut, 0px); padding: 16px 0 0 2px; text-align: center; font-size: 10px; line-height: 14px; letter-spacing: -.03em; opacity: .9; font-variant-numeric: tabular-nums; pointer-events: none; }
+.wkno { position: absolute; left: calc(-1 * var(--gut, 0px)); top: 0; width: var(--gut, 0px); padding: 16px 0 0 2px; text-align: center; font-size: 11px; line-height: 14px; letter-spacing: -.045em; opacity: .9; font-variant-numeric: tabular-nums; pointer-events: none; }
 
 .detail .cell { align-items: stretch; padding: 4px 1px 0 2px; }
 .detail .wkno { padding-top: 10px; }
@@ -54,19 +56,19 @@
 .detail .cell b::before { width: 26px; height: 26px; margin: -13px; }
 .detail .cell.on:not(.now) b::before { opacity: 0; }
 .titles { display: block; padding-top: 2px; }
-.tt { display: block; height: 13px; line-height: 12.500px; margin: 0 1px .5px; padding: 0 2px 0 5px; font-size: 10.500px; font-weight: 540; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; position: relative; }
+.tt { display: block; height: 14px; line-height: 14px; margin: 0 1px 1px; padding: 0 2px 0 5px; font-size: 11px; font-weight: 540; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; position: relative; }
 .tt::before { content: ''; position: absolute; left: 1px; top: 2px; bottom: 2px; width: 2.500px; border-radius: 2px; background: var(--c); }
 .tt.holiday { padding-left: 3px; opacity: .88; }
 .tt.holiday::before { display: none; }
 .tt.bar::before { display: none; }
-.sea text { font: 540 10.500px 'Familjen'; letter-spacing: -.02em; }
+.sea text { font: 540 11px 'Familjen'; letter-spacing: -.02em; }
 .ribline { fill: none; }
 .rib { fill: none; stroke: color-mix(in srgb, var(--c) 52%, transparent); }
 .tt.gap::before { display: none; }
 .tt.more { opacity: .88; padding-left: 5px; }
 .tt.done { text-decoration: line-through; opacity: .7; }
 
-.panel { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--sb) + var(--panel)); cursor: pointer; z-index: 4; }
+.panel { --row: 30px; position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--sb) + var(--panel)); cursor: pointer; z-index: 4; }
 .panel .tide { z-index: auto; pointer-events: auto; }
 .panel .still { height: calc(100% - 60px); padding: 12px 18px 0 20px; color: var(--ink); }
 @keyframes lap { from { transform: translateX(0); } to { transform: translateX(-120px); } }

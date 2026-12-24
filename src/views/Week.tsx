@@ -18,14 +18,20 @@ import { Pager } from '../ui/Pager.tsx';
 import { Swell } from '../ui/swell.ts';
 import { dayBg, dayBlock, dayInk, fahrenheit, focus, forecast, goTo, landing, names, nowMin, openDay, push, set, settings, store, tintChrome, today, view, weekStart } from '../state.ts';
 import { carried, carriedFrom, dropDay, holdEvents } from './drop.ts';
-import { firstLines, rowsFor, tint } from './rows.ts';
+import { firstLines, goesOn, isBar, rowsFor, tint, type Row } from './rows.ts';
 import { HourGrid, hourPx, hourRange } from './HourGrid.tsx';
 import { sky, skyVars, Stars } from './Sky.tsx';
 
 const weekOf = (d: Day) => Math.floor((startOfWeek(d, weekStart.value) - weekStart.value + 3) / 7);
 const mondayOf = (i: number): Day => startOfWeek(i * 7 + weekStart.value, weekStart.value);
-/** Three days at a time, today and the two after it first. A phone on its side has room for the whole week. */
-const three = () => settings.value.week === 'three' && !sideways.value;
+/** As cards on a phone, where seven columns are narrow, and by the hour where there is room. Unless somebody has chosen. */
+export const layout = (): 'hours' | 'three' | 'cards' => {
+  const w = settings.value.week ?? (wide.value || sideways.value ? 'hours' : 'cards');
+  // A phone on its side has room for the whole week.
+  return w === 'three' && sideways.value ? 'hours' : w;
+};
+/** Three days at a time, today and the two after it first. */
+const three = () => layout() === 'three';
 /** How many days a page has. */
 export const stride = () => (three() ? 3 : 7);
 const pageOf = (d: Day): number => (three() ? Math.floor((d - today.value) / 3) : weekOf(d));
@@ -42,7 +48,7 @@ export function WeekView() {
   const first = firstOf(index);
   const base = pageOf(today.value);
   const n = names.value;
-  const cards = settings.value.week === 'cards';
+  const cards = layout() === 'cards';
   const from = carriedFrom.value;
   useEffect(() => {
     away.week.value = Math.sign(index - base);
@@ -51,13 +57,13 @@ export function WeekView() {
     if (here) tintChrome(toHex(sky.value.top));
   }, [here, sky.value]);
   // The two buttons and three layouts share the width of a phone.
-  const slim = !cards && !wide.value && !sideways.value;
+  const slim = !wide.value && !sideways.value;
   const near = (i: number) => {
     const [d, was] = [focus.peek(), pageOf(focus.peek())];
     if (was !== i) focus.value = i === pageOf(today.value) ? today.value : firstOf(i) + d - firstOf(was);
   };
   return (
-    <div class="week" style={skyVars.value}>
+    <div class={`week${cards ? ' oncards' : ''}`} style={skyVars.value}>
       <Stars h={150} />
       <header class="head">
         <div class="head-title">
@@ -71,7 +77,7 @@ export function WeekView() {
           <Chip icon={slim ? undefined : 'clipboard-text'} label="Free times" onClick={() => push({ kind: 'free', from: Math.max(first, today.value) })}>{slim ? 'Free' : 'Free times'}</Chip>
           {!cards && <Chip on={settings.value.fullDay} icon={slim ? undefined : 'clock'} onClick={() => set({ fullDay: !settings.value.fullDay })}>24 h</Chip>}
         </div>
-        <Seg small label="Week layout" value={cards ? 'cards' : len === 3 ? 'three' : 'hours'} options={sideways.value ? [['hours', 'Hours'], ['cards', 'Cards']] : [['hours', 'Hours'], ['three', '3 days'], ['cards', 'Cards']]} onChange={(v) => set({ week: v })} />
+        <Seg small label="Week layout" value={layout()} options={sideways.value ? [['hours', 'Hours'], ['cards', 'Cards']] : [['hours', 'Hours'], ['three', '3 days'], ['cards', 'Cards']]} onChange={(v) => set({ week: v })} />
       </div>
       <div class="week-pages">
         <Pager key={len} axis="x" index={index} min={base - 1500} max={base + 1500} keep={from === null ? null : pageOf(from)} onNear={near} onIndex={() => undefined} label="Weeks">
@@ -198,11 +204,12 @@ interface Bar {
   to: number;
   lane: number;
 }
-function allDay(days: Day[]): Bar[] {
+/** Each on the first line that is free on all its days, the longest first. */
+function allDay(days: Day[], want = (r: Row) => r.kind !== 'event' && r.kind !== 'holiday' && !r.late): Bar[] {
   const seen = new Map<string, Bar>();
   days.forEach((d, i) => {
     for (const r of rowsFor(d)) {
-      if (r.kind === 'event' || r.kind === 'holiday' || !r.occ || r.late) continue;
+      if (!r.occ || !want(r)) continue;
       const b = seen.get(r.key);
       if (b) b.to = i;
       else seen.set(r.key, { occ: r.occ, text: r.text, from: i, to: i, lane: 0 });
@@ -219,12 +226,18 @@ function allDay(days: Day[]): Bar[] {
   return out;
 }
 
+/** From line to line in a card, and how many stays have a line down its edge. */
+const LINE = 23;
+const EDGE = 3;
+
 function Cards({ first }: { first: Day }) {
   const n = names.value;
   const t = today.value;
   const s = settings.value;
   const [list, size] = useSize<HTMLUListElement>(); // all cards have the same room
-  const max = Math.max(1, Math.floor(size.h / (wide.value ? 23 : 19)));
+  const max = Math.max(1, Math.floor(size.h / LINE));
+  // A stay is named where it begins, on the first card and today. The others show that it goes on by a line along their edge.
+  const lines = new Map(allDay(Array.from({ length: 7 }, (_, i) => first + i), isBar).filter((b) => b.lane < EDGE).map((b) => [b.occ.id, b.lane]));
   // What is left of the week: its working days, or the weekend once those are over.
   const running = first <= t && first + 6 >= t;
   const left = Array.from({ length: 7 }, (_, i) => first + i).filter((d) => !running || d >= t);
@@ -241,11 +254,11 @@ function Cards({ first }: { first: Day }) {
     <div class="wcards" ref={root}>
       {Array.from({ length: 7 }, (_, i) => {
         const d = first + i;
-        const rows = rowsFor(d);
+        const all = rowsFor(d);
         const wx = forecast.value?.days.find((x) => x.day === d);
         const load = store.load(d);
         const isToday = d === t;
-        const { show, more } = firstLines(rows, max, isToday);
+        const { show, more } = firstLines(all.filter((r) => !isBar(r) || !i || isToday || r.part![0] === 1 || !lines.has(r.key)), max, isToday);
         return (
           <section key={d} data-day={d} class={`wcard${dropDay.value === d ? ' drop' : ''}`} style={`--bg:${dayBg(d)};--ink:${dayInk(d)}`} onClick={(e) => {
             const node = (e.target as Element).closest<HTMLElement>('[data-occ]');
@@ -254,6 +267,9 @@ function Cards({ first }: { first: Day }) {
             else openDay(d, e.currentTarget);
           }}>
             <div class="clip"><Crest h={3 + load * 11} seed={d} width={210} k={i % 2 ? 1 : -1} /></div>
+            {all.filter((r) => isBar(r) && lines.has(r.key)).map((r) => (
+              <i key={r.key} class={`stay${r.part![0] === 1 ? ' first' : ''}${r.part![0] === r.part![1] ? ' last' : ''}`} style={`${tint(r.occ!)};--k:${lines.get(r.key)}`} />
+            ))}
             <header>
               <button aria-label={`Open ${n.full(d)}`}><b data-num style={`font-weight:${Math.round(450 + load * 250)}`}>{n.day(d, { day: 'numeric' }).replace(/\D/g, '')}</b> {isToday ? 'Today' : n.weekday(d, 'short')}</button>
               {wx && <em><WxIcon sky={wx.sky} size={15} />{showTemp(wx.hi, fahrenheit.value)}</em>}
@@ -262,7 +278,7 @@ function Cards({ first }: { first: Day }) {
               {show.map((r, k) => (
                 <li key={r.key} data-occ={r.occ?.id} class={`${r.kind}${r.done ? ' done' : ''}${r.occ && carried.value === r.occ.id ? ' lifted' : ''}`}>
                   {r.occ && <s class="dot" style={tint(r.occ)} />}
-                  <span>{r.time && <time>{r.time}</time>}{r.text}</span>
+                  <span class="tx"><span>{r.time && <time>{r.time}</time>}{r.text}</span>{isBar(r) && <small>{goesOn(r)}</small>}</span>
                   {more > 0 && k === show.length - 1 && <em>+{more}</em>}
                 </li>
               ))}

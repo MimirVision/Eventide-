@@ -1,17 +1,18 @@
-/** The floating bar: four views, one button to add. */
+/** The floating bar: four views, one button to add, and above it the way back to today. */
 import { signal } from '@preact/signals';
 import { useLayoutEffect, useRef } from 'preact/hooks';
-import { dayOnShow, focus, goTo, openedDay, push, today, view, type View } from '../state.ts';
+import { tr } from '../core/words.ts';
+import { dayOnShow, focus, goTo, openedDay, push, toast, today, view, type View } from '../state.ts';
 import { Glyph, Icon } from './Icon.tsx';
 import { primeKeyboard } from './keyboard.ts';
-import { clamp, wide } from './motion.ts';
+import { clamp, sideways, wide } from './motion.ts';
 
 export const VIEWS: View[] = ['year', 'month', 'timeline', 'week'];
-const NAMES: Record<View, string> = { year: 'Year', month: 'Month', timeline: 'Days', week: 'Week' };
+const KEYS: Record<View, string | undefined> = { year: 'Y', month: 'M', timeline: undefined, week: 'W' };
 
 /** Position of the pager as a decimal index, so the marker follows the finger. */
 export const dockAt = signal(VIEWS.indexOf('timeline'));
-/** Non-zero when a view is showing something other than now; the sign is the way back. */
+/** Non-zero when a view is showing something other than now: 1 for what is still to come, -1 for what has been. */
 export const away: Record<View, { value: number }> = { year: signal(0), month: signal(0), timeline: signal(0), week: signal(0) };
 
 export function Dock({ go }: { go: (v: View) => void }) {
@@ -32,37 +33,58 @@ export function Dock({ go }: { go: (v: View) => void }) {
     }
   });
   const at = big ? (openedDay.value ? 'timeline' : view.value) : VIEWS[Math.round(clamp(dockAt.value, 0, VIEWS.length - 1))];
+  // Beside the list of days the third one opens the page of a day.
+  const names: Record<View, string> = { year: tr`Year`, month: tr`Month`, timeline: big ? tr`Day` : tr`Days`, week: tr`Week` };
   return (
     <nav class="dock" aria-label="Views">
       <div class="pill">
         <span class="drop-ind" ref={drop} />
-        {VIEWS.map((v) => {
-          const back = v === at && (big && v === 'timeline' ? openedDay.value?.day !== today.value : v === view.value && away[v].value !== 0);
-          return (
-            <button
-              key={v}
-              class={v === at ? 'on' : undefined}
-              aria-current={v === at ? 'page' : undefined}
-              aria-keyshortcuts={back ? 'T' : v !== 'timeline' ? NAMES[v][0] : big ? 'D' : undefined}
-              onClick={() => {
-                if (big && v === 'timeline') {
-                  openedDay.value = { day: back ? today.value : focus.value, from: null, num: null };
-                  if (back) goTo(today.value);
-                  return;
-                }
-                if (openedDay.value) openedDay.value = null;
-                if (back) goTo(today.value);
-                else go(v);
-              }}
-            >
-              <Glyph name={v} size={24} />
-              {back ? 'Today' : big && v === 'timeline' ? 'Day' : NAMES[v]}
-            </button>
-          );
-        })}
+        {VIEWS.map((v) => (
+          <button
+            key={v}
+            class={v === at ? 'on' : undefined}
+            aria-current={v === at ? 'page' : undefined}
+            aria-keyshortcuts={KEYS[v] ?? (big ? 'D' : undefined)}
+            onClick={() => {
+              if (big && v === 'timeline') return void (openedDay.value ??= { day: focus.value, from: null, num: null });
+              const page = openedDay.value;
+              if (page) openedDay.value = null;
+              // Where somebody already is, one more tap leads back to today.
+              if (v === view.value && !page) home();
+              else go(v);
+            }}
+          >
+            <Glyph name={v} size={24} />
+            {names[v]}
+          </button>
+        ))}
       </div>
       <Add />
+      <Back />
     </nav>
+  );
+}
+
+function home(): void {
+  if (openedDay.value) openedDay.value = { day: today.value, from: null, num: null };
+  goTo(today.value);
+}
+
+/** There only while something else than now is on screen. Its arrow says where today is. */
+export function Back() {
+  const page = openedDay.value;
+  const dir = page ? Math.sign(page.day - today.value) : away[sideways.value ? 'week' : view.value].value;
+  const last = useRef(dir);
+  if (dir) last.current = dir;
+  const across = !!page || sideways.value || view.value === 'week';
+  const turn = (across ? 0 : 90) + (last.current > 0 ? 0 : 180);
+  // A message needs the same room.
+  const on = !!dir && !toast.value;
+  return (
+    <button class={`tonow${on ? ' on' : ''}`} onClick={home} aria-keyshortcuts="T" inert={!on}>
+      <span style={`transform:rotate(${turn}deg)`}><Icon name="caret-left" size={15} /></span>
+      {tr`Today`}
+    </button>
   );
 }
 
@@ -72,7 +94,7 @@ export function Add() {
     push({ kind: 'quick', day: dayOnShow() });
   };
   return (
-    <button class="add" onClick={add} aria-label="Add something" aria-keyshortcuts="N">
+    <button class="add" onClick={add} aria-label={tr`Add something`} aria-keyshortcuts="N">
       <Icon name="plus" size={26} />
     </button>
   );
