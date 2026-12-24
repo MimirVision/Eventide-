@@ -12,7 +12,7 @@ import { Chip, Seg } from '../ui/bits.tsx';
 import { Crest } from '../ui/Crest.tsx';
 import { away } from '../ui/Dock.tsx';
 import { HeadActions, Title, Turn } from '../ui/Head.tsx';
-import { outOfView, safe, useSize } from '../ui/hooks.ts';
+import { outOfView, pictured, safe, useSize } from '../ui/hooks.ts';
 import { calm, low as lowly, nodeOf, plunge, sideways, wide } from '../ui/motion.ts';
 import { wave } from '../ui/sizes.ts';
 import { Icon, WxIcon } from '../ui/Icon.tsx';
@@ -128,7 +128,7 @@ function Hours({ first, len, w, h }: { first: Day; len: number; w: number; h: nu
   const levels = days.map((d) => store.load(d));
   const met = useRef(false);
   useLayoutEffect(() => {
-    if (!met.current) swell.aim(levels.map(() => 0), true);
+    if (!met.current) swell.aim(pictured() ? levels : levels.map(() => 0), true);
     met.current = true;
     swell.aim(levels);
   }, [swell, levels.join()]);

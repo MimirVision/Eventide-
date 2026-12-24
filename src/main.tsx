@@ -12,6 +12,7 @@ import { keepPlace } from './ui/hot.ts';
 import { watchKeys, watchViewport } from './ui/keyboard.ts';
 import { watchTextSize } from './ui/textsize.ts';
 import { arrive } from './views/arrive.ts';
+import { keepFirst, reveal } from './views/first.ts';
 import { resume } from './views/Connect.tsx';
 
 async function start() {
@@ -25,6 +26,8 @@ async function start() {
   resume();
   if (__PREVIEW__) keepPlace();
   if (!__PREVIEW__) {
+    reveal();
+    keepFirst();
     void connect();
     listen();
     offer(() => {

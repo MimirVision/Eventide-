@@ -4,6 +4,13 @@ import { defineConfig, type Plugin } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 import { SECURITY } from './server/headers.ts';
 
+/** What an iPhone shows until the app is there: a picture for each size of screen, light and dark. scripts/launch.mjs draws them. */
+const launch = () =>
+  readdirSync('public/launch').sort().map((f) => {
+    const [, w, h, dpr, dark] = /^(\d+)x(\d+)-(\d)x(-dark)?\.png$/.exec(f)!;
+    return { media: `(prefers-color-scheme: ${dark ? 'dark' : 'light'}) and (device-width: ${w}px) and (device-height: ${h}px) and (-webkit-device-pixel-ratio: ${dpr}) and (orientation: portrait)`, href: `/launch/${f}` };
+  });
+
 /**
  * Emits sw.js with the exact list of files in this build, and the headers Cloudflare should send.
  * The app always opens from its own copy: at once, also on a line that never answers. The browser fetches a changed sw.js,
@@ -13,16 +20,24 @@ function shell(): Plugin {
   return {
     name: 'eventide-shell',
     apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler: (_, { bundle }) => [
+        // The letters are there with the first picture, not a moment after it.
+        ...Object.keys(bundle ?? {}).filter((f) => /familjen-grotesk-latin-wght/.test(f)).map((f) => ({ tag: 'link', attrs: { rel: 'preload', as: 'font', type: 'font/woff2', crossorigin: true, href: `/${f}` }, injectTo: 'head' as const })),
+        ...launch().map((attrs) => ({ tag: 'link', attrs: { rel: 'apple-touch-startup-image', ...attrs }, injectTo: 'head' as const })),
+      ],
+    },
     generateBundle(_, bundle) {
       const files = Object.keys(bundle).filter((f) => !f.endsWith('.map')).sort();
       // The names of the built files carry their contents; the page itself and the icons do not.
       const hash = createHash('sha256').update(files.join()).update(readFileSync('index.html'));
-      for (const f of readdirSync('public').sort()) hash.update(f).update(readFileSync(`public/${f}`));
+      for (const f of readdirSync('public').sort()) if (f !== 'launch') hash.update(f).update(readFileSync(`public/${f}`));
       const version = hash.digest('hex').slice(0, 12);
       this.emitFile({
         type: 'asset',
         fileName: 'sw.js',
-        source: `const V='eventide-${version}';const FILES=${JSON.stringify(['/', ...files.filter((f) => f !== 'index.html').map((f) => '/' + f), '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png'])};
+        source: `const V='eventide-${version}';const FILES=${JSON.stringify(['/', ...files.filter((f) => f !== 'index.html').map((f) => '/' + f), '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png', '/first.js'])};
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n.startsWith('eventide-')&&n!==V).map(n=>caches.delete(n)))).then(()=>self.clients.claim()))});
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==location.origin||u.pathname.startsWith('/api/'))return;
@@ -51,6 +66,7 @@ function onePage(): Plugin {
       html
         .replace(/<link rel="(manifest|apple-touch-icon|icon)"[^>]*>\n/g, '')
         .replace(/<meta name="(apple-mobile-web-app|mobile-web-app)[^>]*>\n/g, '')
+        .replace(/<first-moment[^]*?<\/first-moment>\n|<script src="\/first.js"><\/script>\n/g, '')
         .replace('<title>Eventide</title>', '<title>Eventide calendar</title>\n<meta name="claude:search" content="Eventide, a calendar app where each day is a wave: days, week, month and year views, weather, natural-language entry, search and themes. This page is the preview with a sample household; it can also open an exported .ics calendar file. The installable version syncs both ways with iCloud calendars, shared ones included.">'),
     // A browser changes the first of these inside a page, though not in a script of its own. The second looks like a broken file.
     writeBundle(_, bundle) {

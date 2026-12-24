@@ -132,3 +132,6 @@ export function useFrame(fn: () => void): () => void {
     });
   }).current;
 }
+
+/** Whether the picture from last time is still in front (views/first.ts). What comes up behind it is there already, and does not rise again. */
+export const pictured = (): boolean => !!document.getElementById('first')?.firstChild;

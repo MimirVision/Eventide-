@@ -9,7 +9,7 @@ import { tr } from '../core/words.ts';
 import { Seg } from '../ui/bits.tsx';
 import { away } from '../ui/Dock.tsx';
 import { HeadActions, Title, Turn } from '../ui/Head.tsx';
-import { safe, useSize } from '../ui/hooks.ts';
+import { pictured, safe, useSize } from '../ui/hooks.ts';
 import { clamp, low, wide } from '../ui/motion.ts';
 import { Pager } from '../ui/Pager.tsx';
 import { focus, names, palette, set, settings, show, store, tintChrome, today, view, weekStart } from '../state.ts';
@@ -74,6 +74,7 @@ function curve(y: number, m: number, one: string | null): number[] {
 }
 
 function Ridges({ y, w, h }: { y: number; w: number; h: number }) {
+  const still = useMemo(pictured, []);
   const one = only.value;
   const t = today.value;
   const n = names.value;
@@ -99,7 +100,7 @@ function Ridges({ y, w, h }: { y: number; w: number; h: number }) {
   });
   const note = useMemo(() => words(y, months, one), [months, names.value]);
   return (
-    <div class="ridges">
+    <div class={`ridges${still ? ' still' : ''}`}>
       <svg class="ridge-svg" width={w} height={h} aria-hidden="true">
         {shapes.map((s, i) => {
           const mine = now.y === y && now.m === i + 1;

@@ -15,6 +15,7 @@ import { resKey, type CalEvent, type Calendar, type Draft, type Occ, type Person
 import { fetchForecast, placeForZone, sampleForecast, type Forecast, type Place } from './core/weather.ts';
 import { lang, langOf, tr, type Lang } from './core/words.ts';
 import { account } from './data/account.ts';
+import { tap } from './ui/feel.ts';
 import { motionPref, prefersDark, wide } from './ui/motion.ts';
 import type { ByHand } from './views/Quick.tsx';
 
@@ -294,6 +295,7 @@ if (typeof document !== 'undefined')
 const atTop = signal<string | null>(null);
 /** Tells the frame which colour is at the top of the screen, so the phone's status bar can continue it. */
 export const tintChrome = (hex: string): void => void (atTop.value = hex);
+export const topColor = (): string | null => atTop.peek();
 
 /** Where a day stands in the week, 0 for the first. A week goes from shallow to deep, on whichever day it begins. */
 export const depthOf = (d: Day): number => (dow(d) - weekStart.value + 7) % 7;
@@ -361,13 +363,13 @@ export async function refreshWeather(): Promise<void> {
 export type View = 'timeline' | 'month' | 'week' | 'year';
 const LAST = 'eventide.view';
 /** The one somebody wants to begin with. Where the days are always there, that is the one beside them. */
-function first(): View {
+export function beginsWith(): View {
   const { start } = settings.peek();
   const v = start === 'last' ? local.get<View>(LAST) : start;
   const own = v && ['timeline', 'month', 'week', 'year'].includes(v) ? v : 'timeline';
   return wide.peek() && own === 'timeline' ? 'month' : own;
 }
-export const view = signal<View>(first());
+export const view = signal<View>(beginsWith());
 effect(() => local.set(LAST, view.value));
 /** The day the views agree they are looking at. */
 export const focus = signal<Day>(today.peek());
@@ -581,6 +583,7 @@ export function undoLast(): void {
 /** `carried`: put there by hand, so it lies where the eyes already are, and no view needs to turn to it. */
 export function commit(changes: Change[], text: string, at?: { day: Day; carried?: boolean }): void {
   if (!changes.length) return;
+  tap();
   const undo = enact(changes);
   if (at) {
     const mine = (o: Occ) => changes.some((c) => c.ics && o.ev.key === resKey(c.calId, c.href));

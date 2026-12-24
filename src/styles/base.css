@@ -35,10 +35,12 @@
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; }
 html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+/* The sky of a clear day, until it is known which one it is. */
+html, body { background: #fbf2d0; }
+@media (prefers-color-scheme: dark) { html, body { background: #112e42; } }
 body {
   font: 450 16px/1.35 'Familjen', ui-sans-serif, system-ui, sans-serif;
   color: var(--paper-ink);
-  background: var(--paper);
   -webkit-font-smoothing: antialiased;
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
@@ -46,7 +48,7 @@ body {
 /* iPhones colour the status bar of a Home Screen app from whatever is fixed along the top edge. This is that, unseen. */
 .status-strip { position: fixed; inset: 0 0 auto; height: 11px; z-index: 2147483647; pointer-events: none; -webkit-background-clip: text; background-clip: text; }
 /* clip, not hidden, here and in the views: the browser may scroll what is hidden to bring a field into view, and everything would end up shifted. */
-#app { position: fixed; inset: 0; overflow: clip; touch-action: pan-x pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#app, #first { position: fixed; inset: 0; overflow: clip; touch-action: pan-x pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 /* With larger text the px of the page are not those of the phone. In whole ones no gap is left between two pages. */
 @supports (height: round(up, 1px, 1px)) {
   :root {
@@ -55,8 +57,12 @@ body {
     --sl: round(calc(env(safe-area-inset-left, 0px) * var(--inset, 1)), 1px);
     --sr: round(calc(env(safe-area-inset-right, 0px) * var(--inset, 1)), 1px);
   }
-  #app { bottom: auto; height: round(up, 100%, 1px); }
+  #app, #first { bottom: auto; height: round(up, 100%, 1px); }
 }
+/* The app as it was the last time, until it stands there itself (public/first.js). Of another day only the shapes and colours are still right. */
+#first { pointer-events: none; }
+#first, #first * { animation: none !important; transition: none !important; }
+#first.old :is(.band > .sways ~ *, .skyfill > *) { visibility: hidden; }
 button, input, textarea, select { font: inherit; color: inherit; letter-spacing: inherit; }
 button { background: none; border: 0; padding: 0; text-align: inherit; cursor: pointer; touch-action: manipulation; }
 input, textarea, [contenteditable] { user-select: text; -webkit-user-select: text; }

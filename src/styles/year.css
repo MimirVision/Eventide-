@@ -7,6 +7,7 @@
 /* Twelve steps from shallow to deep are small ones in the dark: a little light on each crest keeps them apart. */
 .ridge-svg path { stroke: light-dark(transparent, rgb(255 255 255 / .09)); }
 .rg { animation: rise 1s var(--glide) both; animation-delay: calc(var(--k) * 28ms); }
+.still .rg { animation: none; }
 @keyframes rise { from { transform: translateY(46px); opacity: 0; } }
 .ynote { position: absolute; left: 20px; right: 40px; color: var(--i6); font-size: 14.500px; line-height: 1.35; z-index: 2; text-wrap: pretty; max-width: 440px; }
 

@@ -689,6 +689,52 @@ const signOut = async (a) => {
 const signedIn = async (ada) => (await ada.ctx.cookies()).length > 0;
 const shows = (page, what) => page.locator('.timeline').innerText().then((t) => t.includes(what));
 
+part('the first moment', async ({ ada, a, check }) => {
+  // What stands on the page before the app itself does.
+  await a.addInitScript(() => {
+    window.first = null;
+    new MutationObserver(() => {
+      const f = document.getElementById('first');
+      if (f?.firstChild && !window.first) window.first = { text: f.textContent, look: f.className, app: document.getElementById('app').childElementCount };
+    }).observe(document, { childList: true, subtree: true });
+  });
+  const open = async () => {
+    await a.reload();
+    await a.locator('.timeline .name').first().waitFor();
+    return a.evaluate(() => window.first);
+  };
+  const kept = () => a.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('eventide.first')).length);
+  await until(kept);
+  const f = await open();
+  check('the app opens on what it looked like last', !!f && f.app === 0 && /Dentist/.test(f.text) && f.look === '', JSON.stringify(f));
+  check('which goes as soon as the app stands there', await until(() => a.evaluate(() => !document.getElementById('first'))));
+  check('and is not in its way', (await a.locator('.timeline .name', { hasText: 'Dentist' }).count()) === 1);
+  await a.locator('.timeline .name', { hasText: 'Dentist' }).click();
+  await a.getByRole('button', { name: 'Delete' }).click();
+  await clear(a);
+  await until(async () => (await a.locator('.toast').count()) === 0, 9000);
+  await open();
+  const g = await open();
+  check('it is the last look, not the first', !!g && !/Dentist/.test(g.text) && /Swimming/.test(g.text), JSON.stringify(g));
+  // The picture is taken as the page is left, so it is changed on the way back in.
+  await a.addInitScript(() => {
+    const { twist } = localStorage;
+    delete localStorage.twist;
+    if (twist) for (const k of Object.keys(localStorage)) if (k.startsWith('eventide.first')) localStorage[k] = JSON.stringify({ ...JSON.parse(localStorage[k]), ...JSON.parse(twist) });
+  });
+  const twisted = async (x) => {
+    await a.evaluate((t) => (localStorage.twist = t), JSON.stringify(x));
+    return open();
+  };
+  check('the day after, only its shapes', (await twisted({ day: 'Mon Jan 01 2001' }))?.look === 'old');
+  check('on a screen of another size, not at all', (await twisted({ w: 300 })) === null);
+  check('nor after the app itself has changed', (await twisted({ v: '/assets/index-older.js' })) === null);
+  check('and what cannot be read is no harm', (await twisted({ html: null, root: null })) !== undefined && (await a.locator('.timeline .name').count()) > 0);
+  await signOut(a);
+  await until(async () => !(await ada.ctx.cookies()).length);
+  check('and nothing of it is left when somebody signs out', (await kept()) === 0, await a.evaluate(() => Object.keys(localStorage).join()));
+}, 'ada');
+
 part('signing out without a connection', async ({ ada, a, check }) => {
   await a.evaluate(() => navigator.serviceWorker.ready);
   let cut = true; // the browser's own "offline" now and then lets something through while a page reloads
