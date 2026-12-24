@@ -53,6 +53,8 @@ export interface ParseContext {
   calendars: string[];
   /** Parts of the text the person has said are only words. */
   words?: string[];
+  /** Names of places that have been used before. */
+  places?: string[];
 }
 
 const EN_DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
@@ -372,6 +374,23 @@ function rx(src: string, flags: string): RegExp {
 const B = `(?<![${L}0-9\\u0000\\ue000])`;
 const E = `(?![${L}0-9])`;
 const FREQ = ['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'] as const;
+/** The number of a house, with the letter that may follow it and the town. "Storgata 5-7" could as well be two hours. */
+const HOUSE = String.raw`\d{1,3}(?:[a-zA-Z]|\s[A-H])?(?![\p{L}\p{N}]|\s?[-–/:.]\s?\d)(?:,?\s+\d{4}\s+\p{Lu}[\p{L}’'-]+|,\s*\p{Lu}[\p{L}’'-]+)?`;
+const STREET = [
+  // Kirkegata 3, Maridalsveien 15B, Storgatan 5, Hauptstraße 12
+  String.raw`\p{Lu}[\p{L}’'-]{2,}(?:gata|gaten|gate|gatan|gade|veien|vegen|vägen|vei|veg|vej|väg|allé|alléen|alleen|allee|plass|plassen|platz|torg|torget|torvet|brygge|brygga|bryggen|bakken|svingen|stien|ringen|kroken|haugen|tunet|terrasse|terrassen|jordet|straße|strasse|weg|straat|laan)\s+${HOUSE}`,
+  // Karl Johans gate 22. What comes first is what it is about: "Dentist Karl Johans gate 22".
+  String.raw`(?<=\S\s+)(?:\p{Lu}[\p{L}’'.-]*\s+){1,3}(?:gate|vei|veg|vej|plass|plads|allé|torg|brygge|terrasse|gt\.?|vn\.?)\s+${HOUSE}`,
+  // 12 Oak Street
+  String.raw`\d{1,4}[a-z]?\s+(?:\p{Lu}[\p{L}’']+\s+){1,3}(?:Street|St|Road|Rd|Avenue|Ave|Lane|Ln|Drive|Square|Place|Court|Crescent|Close|Boulevard|Blvd)(?![\p{L}\p{N}])`,
+].join('|');
+/** In Scandinavian, what is on or in something with a name of its own is there: "på Kontrast", "i Drammen", "ved Sognsvann". */
+const THERE = /(?<![\p{L}\p{N}\u0000])(på|i|ved|vid)\s+(\p{Lu}[^\s\u0000\ue000]*(?:\s+(?!(?:med|og|och|for|för|fra|från|til|till|om|så|etter|før|hos|sammen|på|i|ved)\s)[^\s\u0000\ue000]+){0,3})/u;
+/** … but a course in something is not, nor what is on a screen. */
+const COURSE = /(?:kurs|prøve|eksamen|innføring|opplæring|undervisning|tentamen|test|lekser|foredrag|workshop|time)\s+$/i;
+const SCREEN = /^(?:TV|NRK|Netflix|HBO|Viaplay|Max|Disney|YouTube|Spotify|Facebook|Instagram|Snap|Messenger|Twitch|Vipps|Norsk|Engelsk|Tysk|Fransk|Spansk|Svensk|Dansk|Jul|Påske|Romjul|Pinse|Sommer|Vinter|Høst|Vår|Helg|Ferie|Uke|Vegne|Nytt)/iu;
+const KNOWN_AT = 'at|in|on|på|i|ved|vid|hos|bei|im|in|bij|chez|à|en|da|@';
+
 const EMPTY: Parse = { title: '', day: null, endDay: null, start: null, end: null, length: null, more: 0, allDay: false, whole: false, todo: false, place: '', url: '', calendar: null, rule: null, until: null, alert: null, tokens: [] };
 
 export function parseQuick(input: string, ctx: ParseContext): Parse {
@@ -460,6 +479,12 @@ export function parseQuick(input: string, ctx: ParseContext): Parse {
   const ordOf = (s: string) => (/^\d/.test(s) ? parseInt(s, 10) : [1, 2, 3, 4, -1][Math.max(0, [0, 1, 2, 3, 4].findIndex((i) => rx(`^(?:${part('ord', i)})$`, 'i').test(s)))]);
   const N = `\\d+|(?:${alt([...ONE, ...talk.flatMap((t) => t.num)])})(?=[\\s'’])`; // a space, or "at" would be "a t"
   const num = (s: string): number => (/^\d/.test(s) ? Number(s) : ONE.includes(low(s)) ? 1 : (talk.map((t) => t.num.indexOf(low(s)) + 1).find((n) => n > 0) ?? 1));
+  // An address with the number of a house is a place wherever it stands, and that number is no date and no hour.
+  const home = new RegExp(`(?:(?<![\\p{L}\\p{N}])(?:at|in|på|i|ved|vid|@)\\s*(?<=[\\s@]))?(?<![\\p{L}\\p{N}\\u0000\\ue000’'-])(${STREET})(?!\\.?\\s*(?:${MONTHS}|${[0, 1, 2, 3].map((i) => part('units', i)).join('|')}|år|years?|stk|pers)(?![\\p{L}]))`, 'u').exec(left);
+  if (home && /[\p{L}\p{N}]/u.test(left.slice(0, home.index) + left.slice(home.index + home[0].length))) {
+    out.place = home[1];
+    take('place', home.index, home.index + home[0].length);
+  }
   const wdOf = (s: string) => (/^[\ue010-\ue016]/.test(s) ? s.charCodeAt(0) - SURE : (w.day.get(low(s)) ?? w.day.get(low(s).replace(/\.$/, '')) ?? 0));
   const [MORNING, NOONISH, EVENING] = [0, 1, 2].map((i) => part('parts', i));
   const NIGHT = part('night', 0) || NEVER;
@@ -1276,13 +1301,31 @@ export function parseQuick(input: string, ctx: ParseContext): Parse {
     });
 
   // --- place: "at Somewhere" or "@Somewhere", up to the next recognised part
-  const pl = /(?<![\p{L}\p{N}\u0000]|\b(?:look|looking|good|laugh|aim)\s)(?:at\s+|@\s*)(?=[\p{L}\p{N}])([^\u0000\ue000]+?)(?=\s*(?:[\u0000\ue000]|$|\s(?:with|on|for|from|by)\s))/iu.exec(left);
+  /** Whether anything but this is left to call it by. */
+  const titledWithout = (from: number, to: number) => /[\p{L}\p{N}]/u.test((left.slice(0, from) + left.slice(to)).replace(/\ue000/g, 'x'));
+  const there = (m: RegExpExecArray | null, name: string): void => {
+    if (!m || out.place || !titledWithout(m.index, m.index + m[0].length)) return;
+    out.place = name.trim().replace(/[,;.]+$/, '');
+    take('place', m.index, m.index + m[0].length);
+  };
+  if (!out.place && ctx.places?.length) {
+    const k = new RegExp(`(?<![\\p{L}\\p{N}\\u0000])(?:${KNOWN_AT})\\s*(?<=[\\s@])(${alt(ctx.places)})(?![\\p{L}\\p{N}])`, 'iu').exec(left);
+    // "På skolen" is also what it says; "på Skolen" and "ekeberg stadion" are only where.
+    if (k && (/^\p{Lu}/u.test(k[1]) || /\s/.test(k[1]))) there(k, ctx.places.find((p) => low(p) === low(k[1])) ?? k[1]);
+  }
+  const pl = !out.place && /(?<![\p{L}\p{N}\u0000]|\b(?:look|looking|good|laugh|aim)\s)(?:at\s+|@\s*)(?=[\p{L}\p{N}])([^\u0000\ue000]+?)(?=\s*(?:[\u0000\ue000]|$|\s(?:with|on|for|from|by)\s))/iu.exec(left);
   if (pl && !/^(?:the\s+)?(?:end|start|beginning|least|last|once|all)\b/i.test(pl[1])) {
     const s = input.slice(pl.index + pl[0].length - pl[1].length, pl.index + pl[0].length).trim().replace(/[,;.]+$/, '');
     if (s) {
       out.place = s;
       take('place', pl.index, pl.index + pl[0].length);
     }
+  }
+  if (!out.place && talk.some((t) => t === TALK.nb || t === TALK.sv || t === TALK.da)) {
+    const m = THERE.exec(left);
+    // A whole day or several are named after where they go: "Ferie i Spania", "Hyttetur på Geilo".
+    const long = out.endDay !== null || out.more > 0 || (m?.[1] !== 'på' && out.start === null);
+    if (m && !long && !SCREEN.test(m[2]) && !(m[1] === 'i' && COURSE.test(left.slice(0, m.index)))) there(m, m[2]);
   }
 
   // "New Year’s Eve 18:00 dentist" says when, "New Year’s Eve with Nana" is what it is called.

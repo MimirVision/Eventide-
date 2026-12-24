@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { searchPlaces, type Found } from '../core/places.ts';
 import { suggestPlaces, whole } from '../core/suggest.ts';
+import { tr, trx } from '../core/words.ts';
 import { place as home, PREVIEW, store } from '../state.ts';
 import { Chip } from '../ui/bits.tsx';
 import { Icon } from '../ui/Icon.tsx';
@@ -13,40 +14,68 @@ interface Where {
   geo: [number, number] | null;
 }
 
-export function PlaceField({ place, set }: { place: string; set: (w: Where) => void }) {
-  const box = useRef<HTMLDivElement>(null);
-  const field = useRef<HTMLInputElement>(null);
-  const [open, setOpen] = useState(false);
-  /** Something has been typed since a place was last chosen. */
-  const [typed, setTyped] = useState(false);
+/** Addresses for what is written, once somebody has stopped to look. What was found for fewer letters stays until there is something better. */
+export function useAddresses(want: string, wait = 280): { found: Found[]; note: string } {
   const [found, setFound] = useState<Found[]>([]);
   const [note, setNote] = useState('');
-  const line = place.replace(/\s*\n\s*/g, ', ');
-  const want = typed && open && line.trim().length > 2 && onMap(line) ? line.trim() : '';
-
   useEffect(() => {
     setNote('');
     if (!want) return setFound([]);
-    if (PREVIEW) return setNote('The installed app also looks up addresses here.');
+    if (PREVIEW) return setNote(tr`The installed app also looks up addresses here.`);
     const off = new AbortController();
-    // What was found for fewer letters stays until there is something better.
     const t = setTimeout(async () => {
       try {
         const list = await searchPlaces(want, home.peek(), off.signal);
         if (off.signal.aborted) return;
         setFound(list);
-        if (!list.length) setNote('No address found. What you typed is kept as it is.');
+        if (!list.length) setNote(tr`No address found. What you typed is kept as it is.`);
       } catch {
         if (off.signal.aborted) return;
         setFound([]);
-        setNote('Could not look up addresses. What you typed is kept as it is.');
+        setNote(tr`Could not look up addresses. What you typed is kept as it is.`);
       }
-    }, 280);
+    }, wait);
     return () => {
       clearTimeout(t);
       off.abort();
     };
   }, [want]);
+  return { found: want ? found : [], note };
+}
+
+/** The addresses to choose from, and who has them. */
+export const Finds = ({ list, pick, pins }: { list: Found[]; pick: (f: Found, byKey: boolean) => void; pins?: boolean }) => (
+  <>
+    <ul class={`finds${pins ? ' pins' : ''}`} aria-label={tr`Addresses`}>
+      {list.map((f) => (
+        <li key={f.place}>
+          <button type="button" onClick={(e) => pick(f, e.detail === 0)}>
+            {pins && <Icon name="map-pin" size={16} />}
+            <b>{f.title}</b>
+            {f.detail && <em>{f.detail}</em>}
+          </button>
+        </li>
+      ))}
+    </ul>
+    <p class="fine source">{trx`Addresses © ${<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>} contributors`}</p>
+  </>
+);
+
+/** `done`: it has been opened for this one thing, and can go. True when somebody is through with it, false when they have gone elsewhere. */
+export function PlaceField({ place, set, done }: { place: string; set: (w: Where) => void; done?: (through: boolean) => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const [open, setOpen] = useState(!!done);
+  /** Something has been typed since a place was last chosen. */
+  const [typed, setTyped] = useState(!!done && !!place);
+  const line = place.replace(/\s*\n\s*/g, ', ');
+  const want = typed && open && line.trim().length > 2 && onMap(line) ? line.trim() : '';
+  const { found, note } = useAddresses(want);
+  useLayoutEffect(() => {
+    if (!done) return;
+    field.current!.focus({ preventScroll: true });
+    field.current!.select();
+  }, []);
 
   // They come below the field, where the keyboard of a phone may be: up with it, so that they can be seen.
   const some = found.length > 0;
@@ -61,8 +90,8 @@ export function PlaceField({ place, set }: { place: string; set: (w: Where) => v
   const pick = (w: Where, byKey: boolean) => {
     set({ place: w.place, geo: w.geo });
     setTyped(false);
-    setFound([]);
-    if (byKey) field.current!.focus();
+    if (done) done(true);
+    else if (byKey) field.current!.focus();
     else setOpen(false);
   };
   const step = (e: KeyboardEvent) => {
@@ -77,33 +106,20 @@ export function PlaceField({ place, set }: { place: string; set: (w: Where) => v
   const own = open ? suggestPlaces(store, line) : [];
   return (
     <div ref={box} onKeyDown={step} onFocusIn={() => setOpen(true)}
-      onFocusOut={(e) => !box.current!.contains(e.relatedTarget as Node | null) && setTimeout(() => box.current && !box.current.contains(document.activeElement) && setOpen(false), 200)}>
+      onFocusOut={(e) => !box.current!.contains(e.relatedTarget as Node | null) && setTimeout(() => box.current && !box.current.contains(document.activeElement) && (setOpen(false), done?.(false)), 200)}>
       <label class="line text">
         <Icon name="map-pin" size={19} />
-        <input ref={field} value={line} placeholder="Place or address" aria-label="Place" autocomplete="off" autocorrect="off" spellcheck={false} enterkeyhint="done"
-          onKeyDown={(e) => entered(e) && (e.preventDefault(), e.currentTarget.blur())}
+        <input ref={field} value={line} placeholder={tr`Place or address`} aria-label={tr`Place`} autocomplete="off" autocorrect="off" spellcheck={false} enterkeyhint="done"
+          onKeyDown={(e) => entered(e) && (e.preventDefault(), done ? done(true) : e.currentTarget.blur())}
           onInput={(e) => { setTyped(true); set({ place: e.currentTarget.value, geo: null }); }} />
+        {done && <button type="button" class="chip" onClick={() => done(true)}>{tr`Done`}</button>}
       </label>
       {own.length > 0 && (
         <div class="quicklen">
           {own.map((p) => <Chip key={p} onClick={() => pick(whole(store, p), false)}>{p}</Chip>)}
         </div>
       )}
-      {want && found.length > 0 && (
-        <>
-          <ul class="finds" aria-label="Addresses">
-            {found.map((f) => (
-              <li key={f.place}>
-                <button onClick={(e) => pick(f, e.detail === 0)}>
-                  <b>{f.title}</b>
-                  {f.detail && <em>{f.detail}</em>}
-                </button>
-              </li>
-            ))}
-          </ul>
-          <p class="fine source">Addresses © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors</p>
-        </>
-      )}
+      {found.length > 0 && <Finds list={found} pick={pick} />}
       {want && note && <p class="fine source" role="status">{note}</p>}
     </div>
   );

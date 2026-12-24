@@ -1074,6 +1074,37 @@ part('an address for the car', async ({ ada, a, home, ics, has, check }) => {
   await add();
   await until(() => has(home, 'Coffee'));
   check('and keeps what was typed', ics(home, 'Coffee').includes('LOCATION:Behind the old mill'));
+  down = false;
+  const say = async (text) => {
+    await a.locator('.dock .add').click();
+    await a.getByLabel('Describe it').fill(text);
+  };
+  await say('Opera night in 7 days at 19 at Operaen');
+  await finds.first().waitFor();
+  check('in quick entry, a place that was only named is offered its address', /Kirsten Flagstads plass 1/.test(await finds.first().innerText()), await finds.first().innerText());
+  await finds.first().click();
+  check('one tap, and the text is written on', await until(async () => (await a.locator('.quick .twin').innerText()).trim() === 'Operahuset' && (await a.evaluate(() => document.activeElement.matches('.quick textarea')))));
+  await a.keyboard.press('Enter');
+  await until(() => has(home, 'Opera night'));
+  check('it goes along to the calendar', /geo:59\.907500,10\.753100/.test(ics(home, 'Opera night').replace(/\r\n /g, '')) && ics(home, 'Opera night').includes('LOCATION:Operahuset\\nKirsten'));
+  await say('Rehearsal in 8 days at 18');
+  await a.locator('.qchips .chip', { hasText: 'Place' }).click();
+  check('the place button opens the field, ready to type in', await a.evaluate(() => document.activeElement.matches('.qplace input')));
+  await a.keyboard.type('storgata 5', { delay: 20 });
+  await until(async () => /Storgata 5/.test(await finds.first().innerText().catch(() => '')));
+  await finds.first().click();
+  check('what is chosen stands on the button', (await a.locator('.quick .twin').innerText()).trim() === 'Storgata 5, 0184 Oslo, Norge', await a.locator('.quick .twin').innerText());
+  await a.locator('.quick .twin button').first().click();
+  await a.keyboard.press('Escape');
+  check('Escape leaves only the field', (await a.locator('.qplace').count()) === 0 && (await a.getByLabel('Describe it').inputValue()) === 'Rehearsal in 8 days at 18');
+  await a.locator('.quick .twin button').last().click();
+  check('and the cross takes the place away', (await a.locator('.quick .twin').count()) === 0);
+  await a.locator('.qchips .chip', { hasText: 'Place' }).click();
+  await a.keyboard.type('The old barn');
+  await a.keyboard.press('Enter');
+  await a.keyboard.press('Enter');
+  await until(() => has(home, 'Rehearsal'));
+  check('by keyboard, in the words it was given', ics(home, 'Rehearsal').includes('LOCATION:The old barn'));
 }, 'ada');
 
 part('a place for the weather', async ({ ada, a, check }) => {

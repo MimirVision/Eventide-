@@ -80,6 +80,10 @@
 /* Quick add: hangs from the top so the keyboard never hides it */
 .quick { --bg: var(--paper); --ink: var(--paper-ink); position: absolute; left: 0; right: 0; top: 0; color: var(--ink); padding: calc(var(--st) + 16px) 20px 12px; transition: color .3s; will-change: transform; z-index: 1; }
 .typing .quicklayer .quick { padding-top: calc(max(0px, var(--st) - var(--vvt, 0px)) + 16px); }
+/* With the keyboard up there may be room for less than there is to say: what lies between the words and the buttons gives way. */
+.quick { display: flex; flex-direction: column; max-height: calc(100% - 14px); }
+.quick > * { flex: none; }
+.quick > :is(.qroom, .qplace) { flex: 0 1 auto; min-height: 56px; margin: 0 -20px; padding: 0 20px; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; }
 .qtext { position: relative; font: var(--head-weight) calc(28px * var(--head-size)) / 1.26 var(--head-font), 'Familjen'; letter-spacing: -.022em; }
 .qtext textarea, .mirror { display: block; width: 100%; padding: 4px 2px; border: 0; background: none; resize: none; font: inherit; letter-spacing: inherit; overflow: hidden auto; white-space: pre-wrap; overflow-wrap: break-word; scrollbar-width: none; }
 .qtext textarea { position: relative; outline: none; caret-color: currentColor; min-height: 42px; }
@@ -89,6 +93,17 @@
 .qchips { display: flex; flex-wrap: wrap; gap: 12px 6px; padding: 12px 0 8px; }
 .qchips .chip { max-width: 100%; }
 .calrow .chip { max-width: 270px; }
+.chip.twin { padding: 0; gap: 0; }
+.chip.twin::after { content: none; }
+.twin button { position: relative; display: flex; align-items: center; gap: 7px; min-width: 0; height: 100%; padding: 0 5px 0 13px; }
+.twin button + button { padding: 0 12px 0 6px; }
+.twin button::after { content: ''; position: absolute; inset: -6px 0; }
+.quick > .qplace { padding-block: 4px 2px; }
+.quick .source { padding: 4px 0 6px; }
+.quick a { color: inherit; }
+.finds.pins { padding-left: 0; }
+.finds.pins button { position: relative; padding-left: 27px; }
+.finds.pins svg { position: absolute; left: 0; top: 10px; }
 .qnote { display: flex; align-items: center; gap: 7px; font-size: 15px; font-weight: 540; padding: 4px 0; }
 .ideas { padding: 2px 0; }
 .ideas button { width: 100%; min-height: 44px; display: flex; align-items: center; gap: 11px; font-size: 16.500px; font-weight: 540; }
@@ -342,7 +357,7 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bord
   .calrow { flex-wrap: wrap; gap: 12px 6px; margin: 0; padding: 6px 0 16px; overflow: visible; }
   .sheet-body { padding-bottom: 26px; }
   .sheet-foot { padding-bottom: 16px; }
-  .quick { left: 50%; right: auto; width: 540px; margin-left: -270px; top: 72px; padding: 20px 24px 16px; border-radius: 30px; box-shadow: 0 30px 90px rgb(0 0 0 / .4); }
+  .quick { left: 50%; right: auto; width: 540px; max-height: calc(100% - 92px); margin-left: -270px; top: 72px; padding: 20px 24px 16px; border-radius: 30px; box-shadow: 0 30px 90px rgb(0 0 0 / .4); }
   .quick .tide { overflow: clip; border-radius: inherit; }
   .layer.themes .sheet { left: auto; right: 24px; margin: 0; height: min(700px, calc(100% - 48px)); }
 }

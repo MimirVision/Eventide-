@@ -550,3 +550,44 @@ describe('quick entry, by hand', () => {
     expect((performance.now() - t) / s.length).toBeLessThan(12); // about 1 ms on a slow laptop
   });
 });
+
+describe('where it is', () => {
+  const nb: Partial<ParseContext> = { locale: 'nb-NO', region: 'NO', holidays: 'NO', places: ['Ekeberghallen', 'Skolen', 'Ullevål stadion', 'Volvat'] };
+  const cases: [string, string][] = [
+    // Something with a name of its own is a place in Scandinavian as well …
+    ['Middag på Kontrast fredag kl 19', 'Middag, 25.12.2026, 19:00, at Kontrast'],
+    ['Lunsj på Café Opera med Kari fredag 12', 'Lunsj med Kari, 25.12.2026, 12:00, at Café Opera'],
+    ['Møte på Teams om budsjett mandag 10-11', 'Møte om budsjett, 28.12.2026, 10:00–11:00, at Teams'],
+    ['Kamp i Drammen lørdag 12.00', 'Kamp, 26.12.2026, 12:00, at Drammen'],
+    ['Grilling ved Sognsvann søndag 14', 'Grilling, 27.12.2026, 14:00, at Sognsvann'],
+    // … and the rest is what it is called.
+    ['Quiz på puben lørdag 19', 'Quiz på puben, 26.12.2026, 19:00'],
+    ['Middag hos Tor lørdag 18', 'Middag hos Tor, 26.12.2026, 18:00'],
+    ['Første dag på skolen 18. august', 'Første dag på skolen, 18.8.2027'],
+    ['Kurs i Excel tirsdag 9-12', 'Kurs i Excel, 29.12.2026, 9:00–12:00'],
+    ['Finale på TV søndag 21', 'Finale på TV, 27.12.2026, 21:00'],
+    ['Ferie i Spania 3.-10. juli', 'Ferie i Spania, 3.7.2027–10.7.2027'],
+    ['Hyttetur på Geilo 3.–7. februar', 'Hyttetur på Geilo, 3.2.2027–7.2.2027'],
+    ['På Kontrast fredag kl 19', 'På Kontrast, 25.12.2026, 19:00'],
+    // Where somebody has been before.
+    ['Korps på Skolen fredag 18', 'Korps, 25.12.2026, 18:00, at Skolen'],
+    ['Time hos Volvat fredag 9', 'Time, 25.12.2026, 9:00, at Volvat'],
+    ['fotball på ullevål stadion 24. mai kl 18', 'Fotball, 24.5.2027, 18:00, at Ullevål stadion'],
+    // The number of a house is no day and no hour.
+    ['Tannlege 14. januar kl 8.15 Kirkegata 3', 'Tannlege, 14.1.2027, 8:15, at Kirkegata 3'],
+    ['Tannlege Kirkegata 3 14. januar 8.15', 'Tannlege, 14.1.2027, 8:15, at Kirkegata 3'],
+    ['Visning Karl Johans gate 22B, 0159 Oslo mandag kl 17.30', 'Visning, 28.12.2026, 17:30, at Karl Johans gate 22B, 0159 Oslo'],
+    ['Møte @ Storgata 12, Lillehammer fredag 13', 'Møte, 25.12.2026, 13:00, at Storgata 12, Lillehammer'],
+    ['Amalia 3 år lørdag', 'Amalia 3 år, 26.12.2026'],
+    ['Kirkegata 3', 'Kirkegata 3'],
+  ];
+  for (const [text, want] of cases) it(text, () => expect(read(text, nb)).toBe(want));
+  it('finds addresses in other languages', () => {
+    expect(read('Dentist 12 Oak Street friday 9:00')).toBe('Dentist, 25.12.2026, 9:00, at 12 Oak Street');
+    expect(read('Zahnarzt Hauptstraße 12 Freitag 9 Uhr', { locale: 'de-DE', region: 'DE' })).toBe('Zahnarzt, 25.12.2026, 9:00, at Hauptstraße 12');
+    expect(read('lunedì Yoga alle 9', { locale: 'it-IT', region: 'IT' })).toBe('Yoga, 28.12.2026, 9:00');
+  });
+  it('gives the words back when they were none', () => {
+    expect(read('Middag på Kontrast fredag kl 19', { ...nb, words: ['på Kontrast'] })).toBe('Middag på Kontrast, 25.12.2026, 19:00');
+  });
+});

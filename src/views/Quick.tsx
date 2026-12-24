@@ -4,23 +4,25 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import { DAY_MS, type Day } from '../core/cal.ts';
 import { toHex } from '../core/color.ts';
 import { untilOn } from '../core/event.ts';
-import { distant, relativeDay, span } from '../core/locale.ts';
+import { andList, distant, relativeDay, span } from '../core/locale.ts';
 import { parseQuick, type Parse } from '../core/nlp.ts';
 import { firstOn } from '../core/rrule.ts';
 import { asTodo, plainTitle } from '../core/store.ts';
-import { habitFor, offers, suggest, usualHour, whole, type Habit } from '../core/suggest.ts';
+import { habitFor, offers, placeNames, suggest, usualHour, whole, type Habit, type Spot } from '../core/suggest.ts';
 import type { Draft } from '../core/types.ts';
 import { tr } from '../core/words.ts';
 import { Field } from '../ui/bits.tsx';
 import { Icon, type IconName } from '../ui/Icon.tsx';
 import { draft } from '../ui/hot.ts';
-import { entered, useBack } from '../ui/keyboard.ts';
+import { composing, entered, primeKeyboard, useBack } from '../ui/keyboard.ts';
 import { calm, EASE, leave, run, wide } from '../ui/motion.ts';
 import { Tide } from '../ui/Tide.tsx';
 import { surface } from '../ui/tone.ts';
-import { addDraft, blankDraft, defaultCalendar, gone, holidayCountry, locale, names, now, nowMin, pop, push, say, store, today, writable, zone } from '../state.ts';
+import { addDraft, blankDraft, defaultCalendar, gone, holidayCountry, locale, names, now, nowMin, pop, PREVIEW, push, say, store, today, writable, zone } from '../state.ts';
 import { alarmText, ruleText } from './actions.ts';
 import { toneOf } from './EventSheet.tsx';
+import { Finds, PlaceField, useAddresses } from './PlaceField.tsx';
+import { onMap } from './rows.ts';
 
 /** What has been set, or taken away, by hand. It wins over the text. */
 interface Manual {
@@ -29,7 +31,8 @@ interface Manual {
   calId?: string;
   alert?: null;
   rule?: null;
-  place?: '';
+  /** None after all, or one that was looked up, for what the text said at the time. */
+  place?: '' | (Spot & { of: string });
 }
 
 /** Everything beside the text, to go on with after it was closed by a slip. */
@@ -59,8 +62,9 @@ export function toDraft(p: Parse, base: { day?: Day; from?: number; to?: number 
   const named = p.calendar && writable.value.find((c) => c.name === p.calendar)?.id;
   d.calId = m.calId ?? named ?? (habit && writable.value.some((c) => c.id === habit.calId) ? habit.calId : (defaultCalendar.value?.id ?? ''));
   // The address of a place that has been used before comes along with its name.
-  if (m.place !== undefined) d.place = m.place;
-  else Object.assign(d, whole(store, p.place || habit?.place || ''));
+  const looked = m.place && m.place.of === p.place ? m.place : null;
+  const { place, geo } = looked ?? whole(store, p.place || (m.place === '' ? '' : (habit?.place ?? '')));
+  Object.assign(d, { place, geo });
   d.url = p.url;
   if (allDay) {
     d.allDay = true;
@@ -86,12 +90,14 @@ export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: a
   const [ticked, setTicked] = useState(asked);
   const [words, setWords] = useState(set?.words ?? []);
   const [taken, setTaken] = useState(set?.taken);
+  /** The place is being looked up, and has the panel to itself. */
+  const [placing, setPlacing] = useState(false);
   const panel = useRef<HTMLFormElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const mirror = useRef<HTMLDivElement>(null);
   const n = names.value;
   const { tag, region, dayFirst, h12 } = locale.value;
-  const read = (s: string) => parseQuick(s, { today: today.value, now: nowMin.value, on: day === today.value ? undefined : day, locale: tag, region, dayFirst, h12, holidays: holidayCountry.value, calendars: writable.value.map((c) => c.name), words });
+  const read = (s: string) => parseQuick(s, { today: today.value, now: nowMin.value, on: day === today.value ? undefined : day, locale: tag, region, dayFirst, h12, holidays: holidayCountry.value, calendars: writable.value.map((c) => c.name), places: placeNames(store), words });
   const p = useMemo(() => read(text), [text, words]);
   // The first readings have every word list to build. Better once the panel has come to rest than at the first key.
   useEffect(() => {
@@ -109,6 +115,10 @@ export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: a
   const ideas = useMemo(() => (p.title && p.title === taken?.title ? [] : p.title ? suggest(store, p.title, now.value, 3) : offers(store, on, now.value, 3)), [p.title, taken, on, store.version.value]);
   const clash = d.allDay ? [] : store.day(on).filter((o) => !o.allDay && !o.ev.free && o.startMin < end && o.endMin > start && o.day === on);
   const last = Math.floor((d.end - 1) / DAY_MS);
+  // A place that was only named: where it is, for the map and the car.
+  const named = !PREVIEW && !placing && !todo && !!p.place && d.place === p.place && !d.geo && p.place.length > 2 && onMap(p.place) && !placeNames(store).some((x) => x.toLowerCase() === p.place.toLowerCase());
+  const { found } = useAddresses(named ? p.place : '', 500);
+  const setPlace = (w: Spot) => setMan({ ...man, place: { ...w, of: p.place } });
 
   useLayoutEffect(() => {
     const fades = wide.value || calm.value;
@@ -139,17 +149,27 @@ export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: a
     addDraft(d);
   };
   useEffect(() => {
-    if (leaving && !done.current && text.trim()) say('Not added', { label: 'Keep writing', run: () => push({ kind: 'quick', text, day, from, to, todo: ticked, set: { man, words, taken } }) });
+    if (leaving && !done.current && text.trim()) say(tr`Not added`, { label: tr`Keep writing`, run: () => push({ kind: 'quick', text, day, from, to, todo: ticked, set: { man, words, taken } }) });
   }, [leaving]);
   const drop = (x: Partial<Manual>) => {
     setMan({ ...man, ...x });
     input.current?.focus();
   };
+  const place = () => {
+    primeKeyboard();
+    setPlacing(true);
+  };
+  const placed = (through: boolean) => {
+    setPlacing(false);
+    // Emptied there, the words in the text are no place either.
+    if (!d.place && p.place) back('place');
+    else if (through) input.current?.focus();
+  };
   /** Read as a place or a link, meant as part of the name: it goes back there. */
   const back = (kind: 'place' | 'link') => {
     const k = p.tokens.find((x) => x.kind === kind);
     if (k) setWords([...words, text.slice(k.from, k.to)]);
-    else setMan({ ...man, place: '' });
+    if (kind === 'place') setMan({ ...man, place: k ? undefined : '' });
     input.current?.focus();
   };
   const use = (h: Habit) => {
@@ -171,7 +191,7 @@ export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: a
   // On its way out it stays as it was. What has just been added would otherwise be said to overlap with itself.
   const shown = useRef<ComponentChild>(null);
   if (!leaving || !shown.current) shown.current = (
-    <form class="quick" ref={panel} aria-label="Add something" style={surface(tone.bg, tone.ink)} onSubmit={(e) => { e.preventDefault(); save(); }}>
+    <form class="quick" ref={panel} aria-label={tr`Add something`} style={surface(tone.bg, tone.ink)} onSubmit={(e) => { e.preventDefault(); save(); }}>
       <Tide bg={toHex(tone.bg)} seed={3} width={820} down foam />
       <div class="qtext">
         <div class="mirror" ref={mirror} aria-hidden="true">{marks}</div>
@@ -179,8 +199,8 @@ export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: a
           ref={input}
           rows={1}
           value={text}
-          placeholder={todo ? 'What needs doing?' : 'Dinner with Maya Friday at\u00a07'}
-          aria-label="Describe it"
+          placeholder={todo ? tr`What needs doing?` : tr`Dinner with Maya Friday at\u00a07`}
+          aria-label={tr`Describe it`}
           enterkeyhint="done"
           autocomplete="off"
           autocapitalize="sentences"
@@ -193,59 +213,78 @@ export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: a
           }}
         />
       </div>
-      <div class="qchips">
-        <label class="chip live">
-          <Icon name="calendar-blank" size={16} />
-          {on - today.value >= 0 && on - today.value < 2 ? relativeDay(on, today.value) : n.date(on, today.value)}
-          {d.allDay && last > on ? ` – ${n.dayMonth(last, 'short', distant(last, today.value))}` : ''}
-          <Field type="date" value={on} label="Date" set={(v) => setMan({ ...man, day: v })} />
-        </label>
-        {!todo && (
-          <label class={`chip live${guess ? ' guess' : ''}`}>
-            <Icon name="clock" size={16} />
-            {d.allDay ? 'All day' : `${n.time(start)} – ${n.time(end)}`}
-            <Field type="time" value={d.allDay ? null : start} label="Start time" set={(m) => setMan({ ...man, start: m })} clear={() => setMan({ ...man, start: null })} />
-          </label>
-        )}
-        <label class="chip live">
-          <s class="dot" style={`--c:${cal?.color}`} />
-          <span class="ell">{cal?.name ?? 'No calendar'}</span>
-          <select value={d.calId} onChange={(e) => setMan({ ...man, calId: e.currentTarget.value })} aria-label="Calendar">
-            {writable.value.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-        </label>
-        {d.rule && <Extra icon="repeat" text={ruleText(d.rule, d.tz)} off={() => drop({ rule: null })} />}
-        {d.place && <Extra icon="map-pin" text={d.place.split('\n')[0]} off={() => back('place')} />}
-        {d.url && <Extra icon="link-simple" text={d.url.replace(/^https?:\/\/(?:www\.)?/i, '')} off={() => back('link')} />}
-        {d.alarms.map((a) => <Extra key={a} icon="bell" text={alarmText(a, d.allDay)} off={() => drop({ alert: null })} />)}
-      </div>
-      {clash.length > 0 && p.title && (
-        <p class="qnote"><Icon name="warning-circle" size={16} />Overlaps {clash.map((o) => `${plainTitle(o.ev.title)} (${n.time(o.startMin)})`).slice(0, 2).join(' and ')}</p>
+      {placing ? (
+        <div class="qplace" onKeyDown={(e) => e.key === 'Escape' && !composing(e) && (e.stopPropagation(), placed(true))}>
+          <PlaceField place={d.place} set={setPlace} done={placed} />
+        </div>
+      ) : (
+        <>
+          <div class="qroom">
+            <div class="qchips">
+              <label class="chip live">
+                <Icon name="calendar-blank" size={16} />
+                {on - today.value >= 0 && on - today.value < 2 ? relativeDay(on, today.value) : n.date(on, today.value)}
+                {d.allDay && last > on ? ` – ${n.dayMonth(last, 'short', distant(last, today.value))}` : ''}
+                <Field type="date" value={on} label={tr`Date`} set={(v) => setMan({ ...man, day: v })} />
+              </label>
+              {!todo && (
+                <label class={`chip live${guess ? ' guess' : ''}`}>
+                  <Icon name="clock" size={16} />
+                  {d.allDay ? tr`All day` : `${n.time(start)} – ${n.time(end)}`}
+                  <Field type="time" value={d.allDay ? null : start} label={tr`Start time`} set={(m) => setMan({ ...man, start: m })} clear={() => setMan({ ...man, start: null })} />
+                </label>
+              )}
+              <label class="chip live">
+                <s class="dot" style={`--c:${cal?.color}`} />
+                <span class="ell">{cal?.name ?? tr`No calendar`}</span>
+                <select value={d.calId} onChange={(e) => setMan({ ...man, calId: e.currentTarget.value })} aria-label={tr`Calendar`}>
+                  {writable.value.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+              </label>
+              {d.place ? (
+                <span class="chip twin">
+                  <button type="button" onClick={place}><Icon name="map-pin" size={16} /><span class="ell">{d.place.split('\n')[0]}</span></button>
+                  <button type="button" aria-label={tr`${d.place.split('\n')[0]}. Remove`} onClick={() => back('place')}><Icon name="x" size={12} /></button>
+                </span>
+              ) : (
+                !todo && <button type="button" class="chip" onClick={place}><Icon name="map-pin" size={16} />{tr`Place`}</button>
+              )}
+              {d.rule && <Extra icon="repeat" text={ruleText(d.rule, d.tz)} off={() => drop({ rule: null })} />}
+              {d.url && <Extra icon="link-simple" text={d.url.replace(/^https?:\/\/(?:www\.)?/i, '')} off={() => back('link')} />}
+              {d.alarms.map((a) => <Extra key={a} icon="bell" text={alarmText(a, d.allDay)} off={() => drop({ alert: null })} />)}
+            </div>
+            {clash.length > 0 && p.title && (
+              <p class="qnote"><Icon name="warning-circle" size={16} />{tr`Overlaps ${andList(clash.slice(0, 2).map((o) => `${plainTitle(o.ev.title)} (${n.time(o.startMin)})`))}`}</p>
+            )}
+            {found.length > 0 ? (
+              <Finds pins list={found.slice(0, 2)} pick={(f) => { setPlace({ place: f.place, geo: f.geo }); input.current?.focus(); }} />
+            ) : ideas.length > 0 && (
+              <ul class="ideas" aria-label={tr`Suggestions`}>
+                {ideas.map((h) => (
+                  <li key={h.title}>
+                    <button type="button" onClick={() => use(h)}>
+                      <s class="dot" style={`--c:${store.calendar(h.calId)?.color}`} />
+                      <span>{h.title}</span>
+                      <em>{h.start !== null ? `${n.time(h.start)}, ${span(h.length)}` : ''}</em>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {!writable.value.length && (
+              <p class="qnote">
+                <Icon name="warning-circle" size={16} />
+                <span>{tr`None of your calendars can be changed from here.`} <button type="button" class="inline" onClick={() => { done.current = true; pop(id); push({ kind: 'menu' }); }}>{tr`See them`}</button></span>
+              </p>
+            )}
+          </div>
+          <div class="qfoot">
+            <button type="button" class={`chip${todo ? ' on' : ''}`} aria-pressed={todo} onClick={() => { setTicked(!todo); input.current?.focus(); }}><Icon name="check-circle-fill" size={16} />{tr`To-do`}</button>
+            <button type="button" class="chip" onClick={() => { done.current = true; pop(id); push({ kind: 'edit', draft: text.trim() || todo || !d.allDay ? d : { ...blankDraft(on), calId: d.calId } }); }}>{tr`Details`}</button>
+            <button class="primary small" disabled={!p.title.trim() || !writable.value.length}>{tr`Add`}</button>
+          </div>
+        </>
       )}
-      {ideas.length > 0 && (
-        <ul class="ideas" aria-label="Suggestions">
-          {ideas.map((h) => (
-            <li key={h.title}>
-              <button type="button" onClick={() => use(h)}>
-                <s class="dot" style={`--c:${store.calendar(h.calId)?.color}`} />
-                <span>{h.title}</span>
-                <em>{h.start !== null ? `${n.time(h.start)}, ${span(h.length)}` : ''}</em>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {!writable.value.length && (
-        <p class="qnote">
-          <Icon name="warning-circle" size={16} />
-          <span>{tr`None of your calendars can be changed from here.`} <button type="button" class="inline" onClick={() => { done.current = true; pop(id); push({ kind: 'menu' }); }}>{tr`See them`}</button></span>
-        </p>
-      )}
-      <div class="qfoot">
-        <button type="button" class={`chip${todo ? ' on' : ''}`} aria-pressed={todo} onClick={() => { setTicked(!todo); input.current?.focus(); }}><Icon name="check-circle-fill" size={16} />To-do</button>
-        <button type="button" class="chip" onClick={() => { done.current = true; pop(id); push({ kind: 'edit', draft: text.trim() || todo || !d.allDay ? d : { ...blankDraft(on), calId: d.calId } }); }}>Details</button>
-        <button class="primary small" disabled={!p.title.trim() || !writable.value.length}>Add</button>
-      </div>
     </form>
   );
   return (
@@ -258,7 +297,7 @@ export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: a
 
 /** Something understood from the text that can be dropped with a tap. */
 const Extra = ({ icon, text, off }: { icon: IconName; text: string; off: () => void }) => (
-  <button type="button" class="chip" aria-label={`${text}. Remove`} onClick={off}>
+  <button type="button" class="chip" aria-label={tr`${text}. Remove`} onClick={off}>
     <Icon name={icon} size={16} />
     <span class="ell">{text}</span>
     <Icon name="x" size={12} />

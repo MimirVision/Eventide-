@@ -133,6 +133,9 @@ export function suggestPlaces(store: Store, q: string, n = 5): string[] {
   return learn(store).places.filter((p) => fold(p) !== want && (!want || fold(p).includes(want))).slice(0, n);
 }
 
+/** What places are called in this calendar, those that are gone to most first. */
+export const placeNames = (store: Store): string[] => learn(store).places;
+
 /** A place that has been used before, with its address and its spot on the map if they are known. */
 export function whole(store: Store, name: string): Spot {
   const s = learn(store).spots.get(name.trim().toLowerCase());

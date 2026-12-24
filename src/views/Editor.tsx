@@ -181,6 +181,18 @@ export function Editor({ n: id, leaving, draft, todo: ticked, occ }: { n: number
       </div>
 
       <div class="group">
+        <PlaceField place={d.place} set={up} />
+        {!d.allDay && (
+          <label class="line">
+            <span>Time to get there</span>
+            <select value={d.travel} aria-label="Travel time" onChange={(e) => up({ travel: Number(e.currentTarget.value) })}>
+              {[...new Set([0, 5, 10, 15, 20, 25, 30, 45, 60, 90, 120, d.travel])].sort((a, b) => a - b).map((m) => <option key={m} value={m}>{m ? span(m) : 'None'}</option>)}
+            </select>
+          </label>
+        )}
+      </div>
+
+      <div class="group">
         <RepeatField d={{ ...d, rule }} set={repeat} />
         <div class="line">
           <span>Alert</span>
@@ -206,15 +218,6 @@ export function Editor({ n: id, leaving, draft, todo: ticked, occ }: { n: number
       </div>
 
       <div class="group">
-        <PlaceField place={d.place} set={up} />
-        {!d.allDay && (
-          <label class="line">
-            <span>Time to get there</span>
-            <select value={d.travel} aria-label="Travel time" onChange={(e) => up({ travel: Number(e.currentTarget.value) })}>
-              {[...new Set([0, 5, 10, 15, 20, 25, 30, 45, 60, 90, 120, d.travel])].sort((a, b) => a - b).map((m) => <option key={m} value={m}>{m ? span(m) : 'None'}</option>)}
-            </select>
-          </label>
-        )}
         <label class="line text">
           <Icon name="link-simple" size={19} />
           <input type="url" inputMode="url" value={d.url} placeholder="Link" aria-label="Link" autocomplete="off" autocapitalize="off" onInput={(e) => up({ url: e.currentTarget.value })} />
