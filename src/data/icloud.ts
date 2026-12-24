@@ -18,7 +18,7 @@ import { plainTitle } from '../core/store.ts';
 import { resKey, type Calendar, type Resource } from '../core/types.ts';
 import { lang, tr } from '../core/words.ts';
 import { chosen, local, mode, outbox, say, store } from '../state.ts';
-import { account, alone, behind, LEAVING, links, remote, setSync, stuck, sync } from './account.ts';
+import { account, alone, behind, house, LEAVING, links, remote, setSync, stuck, sync } from './account.ts';
 import { anew, exchange, fetchOwn, goBack, holds, isOwn, joined, noted, part, putOwn, removed, together, turn, type Arrived, type Hands } from './bag.ts';
 import { mine, quit } from './bell.ts';
 import { api, bodyOf, changesSince, del, feel, fetchBetween, fetchBorn, fetchEvents, icsOf, listAll, listCalendars, put, stop, Trouble } from './dav.ts';
@@ -699,6 +699,12 @@ async function trade(byHand = false): Promise<boolean> {
   } catch (e) {
     // Even without an answer here, the calendars have their turn. If it is the line, they will find out themselves.
     if (e instanceof Trouble && e.kind === 'signin') throw e;
+    // It has answered. Perhaps it is an older one, or one that cannot keep anything: then there is nothing to go along, and nothing is wrong.
+    if (e instanceof Trouble && e.status && house.peek()?.bag === undefined) await feel().catch(() => undefined);
+    if (house.peek()?.bag === false) {
+      behind.value = null;
+      return true;
+    }
     if (!(e instanceof Trouble) && !noRoom(e)) console.error(e);
     behind.value = e instanceof Trouble ? e.message : noRoom(e) ? 'This device has no room left for the calendars.' : 'Something went wrong while syncing.';
     trail(`along: ${behind.value}${e instanceof Trouble ? '' : place(e)}`, true);

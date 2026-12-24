@@ -1298,7 +1298,7 @@ part('two devices that were set up apart', async ({ w, check }) => {
     await clear(d.page);
   }
   const none = await toggle(p);
-  check('a server that keeps nothing: there is no switch, and nothing is wrong', (await none.count()) === 0 && !(await bag(p))?.id && !(await p.locator('.connect .oops').count()));
+  check('a server that keeps nothing: there is no switch, and nothing is wrong', (await none.count()) === 0 && !(await bag(p))?.id && !(await p.locator('.connect .oops').count()) && /^Up to date, (?!but)/.test(await line(p)), await line(p));
   await subscribe(p, 'webcal://work.example/me.ics');
   await subscribe(p, 'webcal://choir.example/all.ics');
   await subscribe(m, 'webcal://choir.example/all.ics');
