@@ -1,14 +1,16 @@
-/** Colour, tried on live: the sheet stays low so the app behind it changes as you tap. */
-import { useMemo } from 'preact/hooks';
+/** Appearance: colours, and how everything is laid out. The sheet stays low, so the app behind it changes as you tap. */
+import { batch } from '@preact/signals';
+import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { toHex } from '../core/color.ts';
 import { mixedTheme, palette as makePalette, skyFor, THEMES, type Mix, type ThemeDef } from '../core/theme.ts';
 import { tr } from '../core/words.ts';
 import { crest } from '../ui/Crest.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { Seg } from '../ui/bits.tsx';
-import { dissolve } from '../ui/motion.ts';
+import { dissolve, sideways, wide } from '../ui/motion.ts';
 import { Sheet } from '../ui/Sheet.tsx';
-import { isDark, set, settings } from '../state.ts';
+import { focus, goTo, isDark, openedDay, set, settings, show, tuning, view } from '../state.ts';
+import { Layout } from './Layout.tsx';
 
 const W = 88;
 const H = 112;
@@ -46,7 +48,38 @@ function Card({ def, on, dark, pick }: { def: ThemeDef; on: boolean; dark: boole
   );
 }
 
-export function Themes({ n, leaving }: { n: number; leaving?: boolean }) {
+export function Themes({ n, leaving, part }: { n: number; leaving?: boolean; part?: 'layout' }) {
+  const [half, turn] = useState<'colour' | 'layout'>(part ?? 'colour');
+  const top = useRef<HTMLDivElement>(null);
+  // What can be laid out differently is mostly the days: they come up behind the sheet, and what was there before comes back after it.
+  useLayoutEffect(() => {
+    if (half === 'colour' || leaving) return;
+    const [was, day, page] = [view.peek(), focus.peek(), openedDay.peek()];
+    const move = !wide.peek() && !sideways.peek();
+    batch(() => {
+      tuning.value = 'sky';
+      if (!move) return;
+      openedDay.value = null;
+      show('timeline');
+    });
+    return () =>
+      batch(() => {
+        tuning.value = null;
+        goTo(day);
+        if (!move) return;
+        show(was);
+        if (page) openedDay.value = { ...page, from: null, num: null };
+      });
+  }, [half, leaving]);
+  useLayoutEffect(() => void top.current?.closest('.sheet-body')?.scrollTo(0, 0), [half]);
+  return (
+    <Sheet n={n} leaving={leaving} title={tr`Appearance`} class={half === 'layout' ? 'themes laying' : 'themes'} tall side={<Seg small label={tr`Colours or layout`} value={half} options={[['colour', tr`Colours`], ['layout', tr`Layout`]]} onChange={turn} />}>
+      <div ref={top} key={half}>{half === 'colour' ? <Colours /> : <Layout />}</div>
+    </Sheet>
+  );
+}
+
+function Colours() {
   const s = settings.value;
   const dark = isDark.value;
   const groups = useMemo(() => {
@@ -65,7 +98,8 @@ export function Themes({ n, leaving }: { n: number; leaving?: boolean }) {
     </label>
   );
   return (
-    <Sheet n={n} leaving={leaving} title={tr`Appearance`} class="themes" tall side={<Seg small label={tr`Light or dark`} value={s.appearance} options={[['auto', tr`Auto`], ['light', tr`Light`], ['dark', tr`Dark`]]} onChange={(v) => dissolve(() => set({ appearance: v }))} />}>
+    <>
+      <div class="tone"><Seg label={tr`Light or dark`} value={s.appearance} options={[['auto', tr`Auto`], ['light', tr`Light`], ['dark', tr`Dark`]]} onChange={(v) => dissolve(() => set({ appearance: v }))} /></div>
       <div role="radiogroup" aria-label={tr`Themes`}>
         {groups.map(([g, list]) => (
           <section key={g} class="tgroup">
@@ -88,17 +122,6 @@ export function Themes({ n, leaving }: { n: number; leaving?: boolean }) {
           </div>
         </div>
       </section>
-      <section class="tgroup">
-        <h3>{tr`Lettering`}</h3>
-        <div class="fonts" role="radiogroup" aria-label={tr`Lettering`}>
-          {([['plain', tr`Plain`, 'Familjen', 640], ['serif', tr`Serif`, 'News', 420], ['wide', tr`Wide`, 'Anybody', 640]] as const).map(([id, label, font, w]) => (
-            <button key={id} role="radio" aria-checked={s.heading === id} class={s.heading === id ? 'on' : ''} onClick={() => dissolve(() => set({ heading: id }))}>
-              <b style={`font-family:${font};font-weight:${w}`}>27</b>
-              <span>{label}</span>
-            </button>
-          ))}
-        </div>
-      </section>
-    </Sheet>
+    </>
   );
 }

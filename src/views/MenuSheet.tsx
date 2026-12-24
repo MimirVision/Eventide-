@@ -1,8 +1,8 @@
 /** Calendars first, then the rest of the house. */
-import { useMemo, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import { toHex } from '../core/color.ts';
 import { many, relativeDay } from '../core/locale.ts';
-import { contacts, suggestFamily } from '../core/people.ts';
+import { contacts } from '../core/people.ts';
 import { heard, tr } from '../core/words.ts';
 import { account, links, remote, stuck, sync } from '../data/account.ts';
 import { bin, fresh, told } from '../data/journal.ts';
@@ -114,8 +114,6 @@ export function MenuSheet({ n, leaving }: { n: number; leaving?: boolean }) {
   const cals = store.calendars.value;
   const hidden = settings.value.hidden;
   const drifting = contacts(store, settings.value.friends, today.value, now.value).filter((c) => c.drift > 1 && !c.next);
-  const { family } = settings.value;
-  const unknown = useMemo(() => !family.length && suggestFamily(store, family, today.value).length > 0, [family, store.version.value]);
   const p = palette.value;
   // Themes are tried on against the app itself, so this sheet steps aside.
   const go = (l: Layer) => {
@@ -194,7 +192,7 @@ export function MenuSheet({ n, leaving }: { n: number; leaving?: boolean }) {
       <ul class="rows">
         {row('bell', tr`What’s new`, fresh.value.length ? <b class="count">{fresh.value.length}</b> : '', { kind: 'news' })}
         {bin.value.length > 0 && row('trash', tr`Recently deleted`, String(bin.value.length), { kind: 'bin' })}
-        {row('users', tr`People`, unknown ? tr`who lives here?` : drifting.length ? tr`${drifting.length > 1 ? tr`${drifting[0].name} and ${drifting.length - 1} more` : drifting[0].name} drifting` : '', { kind: 'people' })}
+        {row('users', tr`People`, drifting.length ? tr`${drifting.length > 1 ? tr`${drifting[0].name} and ${drifting.length - 1} more` : drifting[0].name} drifting` : '', { kind: 'people' })}
         {row('clipboard-text', tr`Free times`, '', { kind: 'free', from: today.value })}
         {row('palette', tr`Appearance`, <span class="ramp">{p.days.map((c, i) => <s key={i} style={`background:${toHex(c)}`} />)}<s style={`background:${toHex(p.today)}`} /></span>, { kind: 'themes' })}
         {row('gear-six', tr`Settings`, '', { kind: 'settings' })}

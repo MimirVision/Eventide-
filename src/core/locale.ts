@@ -138,6 +138,12 @@ export class Names {
   range(a: number, b: number): string {
     return a === b ? this.time(a) : `${this.time(a)} – ${this.time(b)}`;
   }
+  /** The same where there is little room: "10:00–11:30", or "10–11:30 am". Half a day and more would need "am" and "pm", and there is no room for both. */
+  tight(a: number, b: number): string {
+    const from = this.time(a);
+    if (!this.h12) return `${from}–${this.time(b)}`;
+    return (b - a + 1440) % 1440 < 720 ? `${from.replace(/\u202f[ap]m$/, '')}–${this.time(b)}` : from;
+  }
 }
 
 /** The name of a day or a month inside a sentence: "Hver mandag". English keeps the capital. */

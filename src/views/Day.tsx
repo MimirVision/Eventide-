@@ -19,6 +19,7 @@ import { outOfView, safe, useSize } from '../ui/hooks.ts';
 import { Icon, Moon } from '../ui/Icon.tsx';
 import { focused, handTo, useBack } from '../ui/keyboard.ts';
 import { calm, clamp, nodeOf, plunge } from '../ui/motion.ts';
+import { wave } from '../ui/sizes.ts';
 import { Pager } from '../ui/Pager.tsx';
 import { onPull } from '../ui/pull.ts';
 import { surface } from '../ui/tone.ts';
@@ -255,7 +256,7 @@ function DayPage({ d, w, onBar }: { d: Day; w: number; onBar?: (b: Bar) => void 
       </section>
       {list.slice(1).map((id, i) => (
         <section key={id} class={`mod m-${id}`} style={vars(i + 1)}>
-          <Crest h={12} seed={d + i * 5} width={w || 390} k={i % 2 ? 1 : -1} class="lap" />
+          <Crest h={wave(12, 14)} seed={d + i * 5} width={w || 390} k={i % 2 ? 1 : -1} class="lap" />
           <div class="inner arrive">{body[id]()}</div>
         </section>
       ))}

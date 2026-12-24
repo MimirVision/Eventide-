@@ -1186,9 +1186,10 @@ part('two windows at once', async ({ w, cloud, ada, a, check, family, has, count
   await clear(two);
   const flip = async (page, name) => {
     await menu(page);
-    await page.locator('.menusheet').getByRole('button', { name: 'Settings' }).click();
+    await page.locator('.menusheet').getByRole('button', { name: 'Appearance' }).click();
+    await page.locator('.themes').getByRole('radio', { name: 'Layout' }).click();
     await atRest(page);
-    await page.getByRole('switch', { name }).click();
+    await page.locator('.themes').getByRole('button', { name }).click();
     await clear(page);
   };
   await flip(a, 'Week numbers');
@@ -1440,7 +1441,8 @@ part('an error report', async ({ a, cloud, check }) => {
   const text = await a.evaluate(() => window.__copied);
   if (process.env.SHOW) console.log(text);
   check('it says how the line did', /sync: signin/.test(text) && /PROPFIND home: 503/.test(text) && /PROPFIND home: 401/.test(text) && /3 iCloud \(1 shared, 1 view only/.test(text), text);
-  check('and nothing about whom or what', !/ada|ben|example|Family|Club|Home|Dentist|Pizza|dddd|1001|localhost/i.test(text.replace(/PROPFIND home|from the home screen/g, '')), text);
+  // The name of a build is made of random letters, which can spell anything.
+  check('and nothing about whom or what', !/ada|ben|example|Family|Club|Home|Dentist|Pizza|dddd|1001|localhost/i.test(text.replace(/^Eventide, build [\w-]+$|PROPFIND home|from the home screen/gm, '')), text);
 }, 'ada');
 
 await runAll(parts, { only: process.argv.slice(2) });

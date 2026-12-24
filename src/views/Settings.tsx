@@ -11,7 +11,7 @@ import { through } from '../ui/keyboard.ts';
 import { mouse } from '../ui/motion.ts';
 import { saveFile } from '../ui/save.ts';
 import { Sheet } from '../ui/Sheet.tsx';
-import { defaultCalendar, locale, names, place, pop, PREVIEW, push, say, set, settings, writable, zone, type ModuleId, type Settings as S } from '../state.ts';
+import { defaultCalendar, locale, names, place, pop, popAll, PREVIEW, push, say, set, settings, writable, zone, type ModuleId, type Settings as S } from '../state.ts';
 import { alarmText } from './actions.ts';
 
 const zones = (): string[] => {
@@ -71,11 +71,8 @@ export function SettingsSheet({ n, leaving }: { n: number; leaving?: boolean }) 
       <div class="group">
         <div class="line"><span>{tr`Hours`}</span><span class="pair">{hours('dayFrom', 0, 12)}{hours('dayTo', 15, 24)}</span></div>
         {flag('once', tr`Show the same event once`, tr`when it is in several calendars`)}
-        {flag('weekNumbers', tr`Week numbers`)}
-        {flag('moon', tr`New and full moons`)}
-        {flag('weather', tr`Weather`)}
         <button class="line" onClick={() => push({ kind: 'place' })}><span>{tr`Place`}<em>{tr`for the sun, the weather and addresses`}</em></span><em>{place.value.name}</em><Icon name="caret-right" size={14} /></button>
-        <button class="line" onClick={() => push({ kind: 'arrange' })}><span>{tr`Sections of the day page`}</span><Icon name="caret-right" size={14} /></button>
+        <button class="line" onClick={() => { popAll(); push({ kind: 'themes', part: 'layout' }); }}><span>{tr`Layout`}<em>{tr`the sky, the text, weather and week numbers`}</em></span><Icon name="caret-right" size={14} /></button>
       </div>
 
       <h3>{tr`Language and region`}</h3>
@@ -133,7 +130,7 @@ export function SettingsSheet({ n, leaving }: { n: number; leaving?: boolean }) 
           </dl>
         </>
       )}
-      <p class="fine about">Eventide 1.2. {tr`Forecasts by Open-Meteo, addresses by OpenStreetMap, icons by Phosphor. Sun, moon and holidays are worked out on the device.`}</p>
+      <p class="fine about">Eventide 1.3. {tr`Forecasts by Open-Meteo, addresses by OpenStreetMap, icons by Phosphor. Sun, moon and holidays are worked out on the device.`}</p>
     </Sheet>
   );
 }

@@ -89,6 +89,9 @@ h1, h2, h3 { font-family: var(--head-font), 'Familjen', sans-serif; font-weight:
 .dot.maybe b { color: inherit; }
 .dot.maybe { background: transparent; box-shadow: inset 0 0 0 2.5px var(--c), 0 0 0 1.5px color-mix(in srgb, currentColor 22%, transparent); }
 
+.dot.bar { width: 4px; height: 17px; margin: 0 2.500px; border-radius: 2px; background: linear-gradient(var(--c) 50%, var(--c2, var(--c)) 50%); }
+.dot.bar.maybe { background: repeating-linear-gradient(var(--c) 0 3.500px, transparent 3.500px 6px); }
+
 .round { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; }
 .round:active { background: color-mix(in srgb, currentColor 14%, transparent); }
 

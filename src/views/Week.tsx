@@ -14,6 +14,7 @@ import { away } from '../ui/Dock.tsx';
 import { HeadActions, Title, Turn } from '../ui/Head.tsx';
 import { outOfView, safe, useSize } from '../ui/hooks.ts';
 import { calm, low as lowly, nodeOf, plunge, sideways, wide } from '../ui/motion.ts';
+import { wave } from '../ui/sizes.ts';
 import { Icon, WxIcon } from '../ui/Icon.tsx';
 import { Pager } from '../ui/Pager.tsx';
 import { Swell } from '../ui/swell.ts';
@@ -107,6 +108,8 @@ function Hours({ first, len, w, h }: { first: Day; len: number; w: number; h: nu
   const lead = gutter + inset;
   const col = (w - lead - end) / len;
   const TOP = low ? 56 : wide.value ? 110 : 96;
+  const most = low ? 14 : 26;
+  const amp = wave(most, most);
 
   // One wave over the whole week, as high as each day is full.
   const swell = useMemo(
@@ -114,12 +117,13 @@ function Hours({ first, len, w, h }: { first: Day; len: number; w: number; h: nu
       new Swell(len, len, () => {
         const el = root.current;
         if (!el) return;
-        const at = (i: number) => (low ? 20 - swell.x[i] * 14 : 34 - swell.x[i] * 26);
-        const pts: [number, number][] = [[-30, at(0) + 5], ...days.map((_, i): [number, number] => [lead + (i + 0.5) * col, at(i)]), [w + 30, at(len - 1) + 4]];
+        const at = (i: number) => (low ? 20 : 34) - swell.x[i] * amp;
+        const ebb = amp / most;
+        const pts: [number, number][] = [[-30, at(0) + 5 * ebb], ...days.map((_, i): [number, number] => [lead + (i + 0.5) * col, at(i)]), [w + 30, at(len - 1) + 4 * ebb]];
         el.querySelector('clipPath path')?.setAttribute('d', `${smooth(pts, 1.1)}V${h}H-30Z`);
         el.querySelectorAll<HTMLElement>('.wday').forEach((c, i) => (c.style.transform = `translateY(${at(i).toFixed(1)}px)`));
       }),
-    [w, h, lead, end, low, len],
+    [w, h, lead, end, low, len, amp],
   );
   const levels = days.map((d) => store.load(d));
   const met = useRef(false);
@@ -275,7 +279,7 @@ function Cards({ first }: { first: Day }) {
             if (occ) push({ kind: 'event', occ });
             else openDay(d, e.currentTarget);
           }}>
-            <div class="clip"><Crest h={3 + load * 11} seed={d} width={210} k={i % 2 ? 1 : -1} /></div>
+            <div class="clip"><Crest h={wave(3 + load * 11, 14)} seed={d} width={210} k={i % 2 ? 1 : -1} /></div>
             {all.filter((r) => isBar(r) && lines.has(r.key)).map((r) => (
               <i key={r.key} class={`stay${r.part![0] === 1 ? ' first' : ''}${r.part![0] === r.part![1] ? ' last' : ''}`} style={`${tint(r.occ!)};--k:${lines.get(r.key)}`} />
             ))}
@@ -296,7 +300,7 @@ function Cards({ first }: { first: Day }) {
         );
       })}
       <section class="wcard sum">
-        <div class="clip"><Crest h={8} seed={first % 11} width={210} /></div>
+        <div class="clip"><Crest h={wave(8, 14)} seed={first % 11} width={210} /></div>
         <p>
           {work.length ? (running ? trx`${much} still free on weekdays.` : trx`${much} free on weekdays.`) : running ? trx`${much} still free this weekend.` : trx`${much} free this weekend.`}
         </p>

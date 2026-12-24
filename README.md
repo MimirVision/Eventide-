@@ -74,7 +74,9 @@ If that does not help, press **Copy an error report** on the page where you conn
 
 ## If Cloudflare cannot reach Apple
 
-**The sync has never been run against the real iCloud.** It was built and tested against stand-ins that behave like it, both on Node and on Cloudflare's own local runtime. So try step 1 first, with one unimportant event. If that works but the Cloudflare address does not, Apple is probably turning Cloudflare's servers away; run Eventide at home instead, on a computer that stays on:
+**Connecting to the real iCloud has worked, from a Cloudflare address. That changes arrive there as they should has not been confirmed yet:** they have only been tested against stand-ins that behave like it, both on Node and on Cloudflare's own local runtime. So begin with one unimportant event, and look for it in Apple's Calendar.
+
+If step 1 works but the Cloudflare address does not, Apple is probably turning Cloudflare's servers away. Run Eventide at home instead, on a computer that stays on:
 
 1. Install [Tailscale](https://tailscale.com) on that computer and on the phones, signed in to the same account.
 2. Keep `npm start` running.
@@ -105,7 +107,8 @@ Signing out removes the iCloud calendars from the device. To cut off access comp
 - **Recently deleted** keeps what you delete for 30 days, and what others delete in calendars you may change. *Put back* brings it back as it was, single dates of a series included. The list is on this device only.
 - **Sets** of calendars: untick what you do not want to see, press *Set* and give it a name. A tap changes between them; on a keyboard it is 1 to 9, and 0 for all.
 - **The same event in two calendars** is shown once, with both colours. *Copy* on an event puts it into another calendar, with title, time and place or only as *Busy*. A copy does not follow when the first one moves.
-- **Those at home:** under *Calendars*, *People*, give the names of the family. An event with one of them in its title then has their letter on its dot, so a glance tells whose it is.
+- **Laid out as you like it:** under *Calendars*, *Appearance*, *Layout*, choose how high the sky is and what is in it, how large the text and how high the waves are, how much room there is between the lines, what is told about a day (weather, end times, places, week numbers, moons), what the app opens with, and on which side the plus button is. The days change behind it as you choose. *Back to the usual* undoes all of it.
+- **Those at home:** under *Calendars*, *People*, give the names of the family. An event with one of them in its title then has their letter on its dot, so a glance tells whose it is. If you want the names without the letters, turn them off there.
 - **A week** opens as cards on a phone. *Hours* and *3 days* are beside them, and what you choose stays.
 - **Search for a date** ("12 March", "next friday", "June 2028") to go there.
 - **Hold an event** for its menu, or hold and drag it to another day or hour: in the list, the month and the week, and from the page of a day to the week at its top. With a mouse, drag right away, also between the list and the month or week beside it; the menu is on the right button, and Escape cancels. Held at the side of a week, a month or a day, the page turns.
@@ -115,7 +118,7 @@ Signing out removes the iCloud calendars from the device. To cut off access comp
 - **Alerts** are saved in the event, and the iPhone's own Calendar app rings them. Keep that app and its notifications on.
 - Not possible for a web app on iPhone: Home Screen widgets, an Apple Watch app, iCloud Reminders. To-dos in Eventide are ordinary all-day events with a tick box.
 - Not included: inviting people to an event, answering an invitation, and creating or sharing an iCloud calendar. Do those in Apple's Calendar and they show up here. When a change of yours would be told to guests, Eventide asks first.
-- **Larger text:** the app follows the text size chosen for the whole iPhone, under *Settings*, *Display & Brightness*, *Text Size*.
+- **Larger text:** the app follows the text size chosen for the whole iPhone, under *Settings*, *Display & Brightness*, *Text Size*. The days can be written larger still, under *Layout*.
 - New events go into your first calendar that is *not* shared, until you choose another in **Calendars**.
 - Changes made elsewhere arrive when you open the app, and about every 90 seconds while it is open. Subscribed calendars are read again every 15 minutes.
 

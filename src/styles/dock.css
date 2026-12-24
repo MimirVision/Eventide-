@@ -9,6 +9,9 @@
 .add { flex: none; width: 60px; height: 60px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; box-shadow: 0 0 0 2.5px var(--paper), 0 6px 22px rgb(0 0 0 / .2), 0 1px 3px rgb(0 0 0 / .12); transition: transform .35s var(--glide); }
 .add:active { transform: scale(.92); }
 .add svg { transition: transform .5s var(--glide); }
+/* For the left hand. */
+:root[data-left] .dock { flex-direction: row-reverse; }
+:root[data-left] .dock .tonow { right: auto; left: max(16px, calc(50% - 172px)); }
 /* It stands over the button to add, so that nothing moves when it comes and goes. */
 .tonow { position: absolute; bottom: calc(max(18px, calc(var(--sb) - 6px)) + 72px); right: max(16px, calc(50% - 172px)); display: flex; align-items: center; gap: 5px; height: 40px; padding: 0 16px 0 12px; border-radius: 20px; background: var(--paper); color: var(--paper-ink); font-size: 14.500px; font-weight: 600; white-space: nowrap; box-shadow: 0 0 0 .5px color-mix(in srgb, var(--paper-ink) 14%, transparent), 0 6px 22px rgb(0 0 0 / .17), 0 1px 3px rgb(0 0 0 / .1); opacity: 0; visibility: hidden; transform: translateY(14px) scale(.94); transition: transform .4s var(--glide), opacity .2s, visibility 0s .2s; }
 .tonow.on { opacity: 1; visibility: visible; transform: none; transition: transform .5s var(--glide), opacity .2s; }

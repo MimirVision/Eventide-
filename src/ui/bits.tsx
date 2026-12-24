@@ -3,6 +3,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { isoDate, isoTime, parseIsoDate, parseIsoTime, toDay } from '../core/cal.ts';
 import { Icon, type IconName } from './Icon.tsx';
+import { clamp } from './motion.ts';
 
 /** Two or three choices with a marker that slides between them. */
 export function Seg<T extends string>({ value, options, onChange, label, small }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string; small?: boolean }) {
@@ -35,6 +36,49 @@ export function Seg<T extends string>({ value, options, onChange, label, small }
           {text}
         </button>
       ))}
+    </div>
+  );
+}
+
+/**
+ * A few steps from less to more. A finger may drag it from anywhere, or touch where it should go; one on its way up or down the sheet
+ * leaves it alone. `usual`: the step with a mark. Keys and screen readers use the browser's own slider, which lies unseen on top.
+ */
+export function Scale({ label, names, value, usual, onChange }: { label: string; names: string[]; value: number; usual: number; onChange: (v: number) => void }) {
+  const last = names.length - 1;
+  const held = useRef<{ x: number; on: boolean } | null>(null);
+  const pick = (e: PointerEvent) => {
+    const r = (e.currentTarget as Element).getBoundingClientRect();
+    const v = clamp(Math.round(((e.clientX - r.left - 14) / (r.width - 28)) * last), 0, last);
+    if (v !== value) onChange(v);
+  };
+  return (
+    <div class="scale" style={`--n:${last}`}>
+      <span>{label}</span>
+      <div
+        onPointerDown={(e) => {
+          if (e.button) return;
+          held.current = { x: e.clientX, on: e.pointerType === 'mouse' };
+          if (held.current.on) pick(e);
+        }}
+        onPointerMove={(e) => {
+          const h = held.current;
+          if (!h || (!h.on && Math.abs(e.clientX - h.x) < 6)) return;
+          h.on = true;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          pick(e);
+        }}
+        onPointerUp={(e) => {
+          if (held.current) pick(e);
+          held.current = null;
+        }}
+        onPointerCancel={() => (held.current = null)}
+      >
+        {names.map((_, i) => <s key={i} class={i === usual ? 'usual' : undefined} style={`--i:${i}`} />)}
+        <b style={`--i:${value}`} />
+        <input type="range" min={0} max={last} step={1} value={value} aria-label={label} aria-valuetext={names[value]} onInput={(e) => onChange(Number(e.currentTarget.value))} />
+      </div>
+      <em>{names[value]}</em>
     </div>
   );
 }

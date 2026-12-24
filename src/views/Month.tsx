@@ -16,6 +16,7 @@ import { WxIcon } from '../ui/Icon.tsx';
 import { byKeys, handTo } from '../ui/keyboard.ts';
 import { Pager } from '../ui/Pager.tsx';
 import { clamp, low } from '../ui/motion.ts';
+import { wave } from '../ui/sizes.ts';
 import { onPinch } from '../ui/pinch.ts';
 import { onHold } from '../ui/press.ts';
 import { Swell } from '../ui/swell.ts';
@@ -241,7 +242,8 @@ function Sea({ index, rel, w, h, gut, picked, detail, bare }: { index: number; r
   const HEADROOM = bare ? 32 : low.value ? 24 : 46;
   const rowH = (h - HEADROOM - foot) / weeks;
   // Low rows get lower waves, or a busy day would ride into the one above it.
-  const amp = detail ? Math.min(26, rowH * 0.22) : clamp(rowH - 40, 9, Math.min(46, rowH * 0.5));
+  const most = detail ? Math.min(26, rowH * 0.22) : clamp(rowH - 40, 9, Math.min(46, rowH * 0.5));
+  const amp = wave(most, most);
   const tight = !detail && rowH < 52;
   const col = (w - gut) / 7;
   const roomy = bare && col > 98;
@@ -296,8 +298,10 @@ function Sea({ index, rel, w, h, gut, picked, detail, bare }: { index: number; r
     return [b.starts ? gut + b.a * col + cap : b.a ? gut + b.a * col : -20, b.ends || b.b < 6 ? gut + (b.b + 1) * col - (b.ends ? cap : 0) : w + 20];
   };
 
-  const geo = useRef({ rowH, amp, col, gut, w, h, weeks, ribbons, reach, HEADROOM, size });
-  geo.current = { rowH, amp, col, gut, w, h, weeks, ribbons, reach, HEADROOM, size };
+  // Towards the edges the water falls a little, unless it is to lie flat.
+  const ebb = (3 * amp) / most;
+  const geo = useRef({ rowH, amp, ebb, col, gut, w, h, weeks, ribbons, reach, HEADROOM, size });
+  geo.current = { rowH, amp, ebb, col, gut, w, h, weeks, ribbons, reach, HEADROOM, size };
   const swell = useMemo(
     () =>
       new Swell(weeks * 7, 7, () => {
@@ -308,9 +312,9 @@ function Sea({ index, rel, w, h, gut, picked, detail, bare }: { index: number; r
         const paths = el.querySelectorAll<SVGPathElement>('.water');
         const at = (r: number, c: number) => g.HEADROOM + r * g.rowH - 5 - x[r * 7 + c] * g.amp;
         for (let r = 0; r < g.weeks; r++) {
-          const pts: [number, number][] = [[-g.col * 0.6, at(r, 0) + 3]];
+          const pts: [number, number][] = [[-g.col * 0.6, at(r, 0) + g.ebb]];
           for (let c = 0; c < 7; c++) pts.push([g.gut + (c + 0.5) * g.col, at(r, c)]);
-          pts.push([g.w + g.col * 0.6, at(r, 6) + 3]);
+          pts.push([g.w + g.col * 0.6, at(r, 6) + g.ebb]);
           paths[r]?.setAttribute('d', `${smooth(pts, 1.1)}V${g.h}H${-g.col}Z`);
         }
         el.querySelectorAll<SVGPathElement>('.rib, .ribline').forEach((p) => {
@@ -343,7 +347,7 @@ function Sea({ index, rel, w, h, gut, picked, detail, bare }: { index: number; r
     swell.aim(water, !shown.current && Math.abs(rel) > 0 && index !== monthIndex(picked));
     shown.current = true;
   }, [swell, water]);
-  useLayoutEffect(() => swell.aim(water, true), [w, h, gut, detail, weeks]);
+  useLayoutEffect(() => swell.aim(water, true), [w, h, gut, detail, weeks, amp]);
   useLayoutEffect(() => swell.redraw(), [ribbons]);
   useEffect(() => () => swell.stop(), [swell]);
 

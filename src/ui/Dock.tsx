@@ -11,7 +11,7 @@ export const VIEWS: View[] = ['year', 'month', 'timeline', 'week'];
 const KEYS: Record<View, string | undefined> = { year: 'Y', month: 'M', timeline: undefined, week: 'W' };
 
 /** Position of the pager as a decimal index, so the marker follows the finger. */
-export const dockAt = signal(VIEWS.indexOf('timeline'));
+export const dockAt = signal(VIEWS.indexOf(view.peek()));
 /** Non-zero when a view is showing something other than now: 1 for what is still to come, -1 for what has been. */
 export const away: Record<View, { value: number }> = { year: signal(0), month: signal(0), timeline: signal(0), week: signal(0) };
 

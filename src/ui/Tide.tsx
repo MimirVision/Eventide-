@@ -3,6 +3,7 @@ import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Crest } from './Crest.tsx';
 import { calm, run } from './motion.ts';
+import { wave as high } from './sizes.ts';
 
 interface Water {
   n: number;
@@ -32,6 +33,7 @@ export function Tide({ bg, ink, seed, width, down, foam, children }: { bg: strin
   top.ink = ink;
   top.written = children;
   const { n } = top;
+  const up = high(13, 13);
   useLayoutEffect(() => {
     if (!n) return;
     const host = root.current!.parentElement!;
@@ -48,11 +50,11 @@ export function Tide({ bg, ink, seed, width, down, foam, children }: { bg: strin
     wave.querySelectorAll('.crest path').forEach((x) => void run(x, [{ transform: 'scaleY(2.2)' }, { transform: 'scaleY(1)' }], 700, 'ease-out'));
   }, [n]);
   return (
-    <div class={`tide${down ? ' down' : ''}`} ref={root} aria-hidden={children ? undefined : 'true'}>
+    <div class={`tide${down ? ' down' : ''}`} style={`--up:${up}px`} ref={root} aria-hidden={children ? undefined : 'true'}>
       {old.map((w) => (
         // Every crest has the same shape and sways in step with the one it will lie on.
         <div key={w.n} class="water" inert={w !== top} style={`--bg:${w.bg};${w.ink ? `--ink:${w.ink};` : ''}--lap:${-Math.round(w.since)}ms`}>
-          <Crest h={13} seed={seed} width={width} foam={foam} />
+          <Crest h={up} seed={seed} width={width} foam={foam} />
           {w.written && <div class="cut"><div class="still">{w.written}</div></div>}
         </div>
       ))}

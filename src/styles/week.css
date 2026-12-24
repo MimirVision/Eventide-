@@ -73,6 +73,7 @@
 .wcard:nth-child(n + 7) ul { bottom: calc(var(--foot) + 10px); }
 .wcard li { display: flex; align-items: baseline; gap: 7px; font-size: 14px; line-height: 23px; font-weight: 540; white-space: nowrap; }
 .wcard li .dot { width: 7px; height: 7px; }
+.wcard li .dot.bar { width: 3.500px; height: 13px; margin: 0 1.500px 0 2px; align-self: center; }
 .wcard li .dot.who { width: max-content; min-width: 16px; height: 16px; margin: 0 1px 0 -2px; line-height: 16px; }
 /* Where dots can have a letter, they all stand in the middle of the room that takes. */
 :root[data-family] .wcard li { gap: 5px; }

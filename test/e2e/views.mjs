@@ -1637,7 +1637,7 @@ part('letters for the family', async ({ page, check }) => {
   const letters = () => page.locator('.timeline .ln', { hasText: 'Swimming, Ella' }).first().locator('.dot').innerText();
   await page.locator('.timeline .scroller').evaluate((e) => (e.scrollTop += 300));
   await sleep(300);
-  check('somebody at home has theirs on the dot', (await letters()) === 'E', await letters());
+  check('a dot has none unless somebody wants it', (await letters()) === '', await letters());
   const people = async () => {
     await page.getByRole('button', { name: 'Calendars and settings' }).first().click();
     await page.locator('.menusheet button', { hasText: 'People' }).click();
@@ -1645,18 +1645,345 @@ part('letters for the family', async ({ page, check }) => {
     await sleep(400);
   };
   await people();
+  const on = page.getByRole('switch', { name: 'Letters on the dots' });
+  await on.click();
+  check('somebody at home has theirs on the dot', (await letters()) === 'E', await letters());
   await page.locator('.home .chip', { hasText: 'Another name' }).click();
   await page.getByLabel('Name of somebody at home').fill('Emil');
   await page.keyboard.press('Enter');
   const chips = await page.locator('.home .chip.on').allInnerTexts();
   check('two that begin alike get two letters', chips.map((t) => t.replace(/\s+/g, ' ').trim()).join(', ') === 'El Ella, Em Emil', chips.join().replace(/\s+/g, ' '));
   await page.locator('.home .chip', { hasText: 'Emil' }).click();
+  await on.click();
   await page.locator('.home .chip', { hasText: 'Ella' }).first().click();
-  await page.keyboard.press('Escape');
+  check('without a name there is nothing to choose, and a plain dot', !(await on.count()) && (await letters()) === '', await letters());
+  await page.locator('.home .chip', { hasText: 'Ella' }).first().click();
+  check('the first name brings its letter along', (await on.isChecked()) && (await letters()) === 'E', await letters());
+});
+
+// ---------------------------------------------------------------- how it is laid out
+
+/** Opens Appearance at how everything is laid out, with the days behind it. */
+const layout = async (page) => {
+  await page.locator(':is(.left, .side, .pane:not([inert])) button[aria-label^="Calendars and settings"]').first().click();
+  await page.locator('.menusheet').getByRole('button', { name: 'Appearance' }).click();
+  await page.locator('.themes').getByRole('radio', { name: 'Layout' }).click();
+  await until(async () => (await page.locator('.layer').count()) === 1);
+  await sleep(900);
+};
+const scale = (page, name) => page.locator('.scale', { hasText: name }).locator('div');
+/** Where a step of a scale is. */
+const spot = async (page, name, i) => {
+  await scale(page, name).scrollIntoViewIfNeeded();
+  const b = await scale(page, name).boundingBox();
+  const n = (await scale(page, name).locator('s').count()) - 1;
+  return [b.x + 14 + ((b.width - 28) * i) / n, b.y + b.height / 2];
+};
+const kept = (page) => page.evaluate(() => JSON.parse(localStorage['eventide.settings']));
+/** What the days look like behind it, once they have settled. */
+const days = async (page) => {
+  await sleep(60);
+  await still(page, '.timeline .scroller', 100);
+  await page.waitForFunction(() => !document.getAnimations().some((a) => a.playState === 'running' && Number.isFinite(a.effect.getComputedTiming().endTime)));
+  return page.evaluate(() => {
+    const one = (s) => document.querySelector(`.timeline ${s}`);
+    const sky = one('.skypanel').getBoundingClientRect();
+    const today = one('.band.today').getBoundingClientRect();
+    const crest = one('.band.today .crest');
+    return {
+      sky: Math.round(sky.height),
+      gap: Math.round((today.top - sky.bottom) * 10) / 10,
+      top: Math.round(sky.top),
+      today: Math.round(today.top),
+      words: parseFloat(getComputedStyle(one('.band.today .ln .name')).fontSize),
+      line: Math.round(one('.band.today .ln .name').getBoundingClientRect().height),
+      wave: crest && !/scaleY\(0\)/.test(crest.firstElementChild.style.transform) ? Math.round(crest.getBoundingClientRect().height * 10) / 10 - 2 : 0,
+      far: Math.round(one('.band.today').nextElementSibling.getBoundingClientRect().top - today.top),
+    };
+  });
+};
+const rises = (list) => list.every((x, i) => !i || x > list[i - 1]);
+
+part('the layout, tried on live', async ({ page, check }) => {
+  await page.locator('.pill button', { hasText: 'Week' }).click();
+  await until(async () => (await dock(page)) === 'Week');
+  await sleep(700);
+  await page.keyboard.press('ArrowRight');
+  await sleep(900);
+  await layout(page);
+  check('the days come up behind it', (await dock(page)) === 'Days', await dock(page));
+  const usual = await days(page);
+  const at = async (name, n) => {
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      await page.touchscreen.tap(...(await spot(page, name, i)));
+      out.push(await days(page));
+    }
+    return out;
+  };
+  const sky = await at('Height', 5);
+  check('every step of the sky is higher than the last', rises(sky.map((x) => x.sky)), sky.map((x) => x.sky).join(' '));
+  check('it is seen from the top, and today follows right below it', sky.every((x) => x.top === 0 && x.gap === 0), JSON.stringify(sky.map((x) => [x.top, x.gap])));
+  const words = await at('Text', 4);
+  check('the words grow', rises(words.map((x) => x.words)) && words.every((x) => x.line >= x.words * 1.5), JSON.stringify(words.map((x) => [x.words, x.line])));
+  check('today stands under the heading for that', words.every((x) => x.today > 54 && x.today < 110), words.map((x) => x.today).join(' '));
+  await page.touchscreen.tap(...(await spot(page, 'Text', 0)));
+  const room = await at('Space', 4);
+  check('there is more room from line to line', rises(room.map((x) => x.line)) && rises(room.map((x) => x.far)), JSON.stringify(room.map((x) => [x.line, x.far])));
+  const waves = await at('Waves', 4);
+  check('from flat water to high waves', waves[0].wave === 0 && rises(waves.map((x) => x.wave)), waves.map((x) => x.wave).join(' '));
+  const mine = await kept(page);
+  check('all of it is stored', [mine.sky, mine.words, mine.room, mine.waves].join() === '4,0,3,3', [mine.sky, mine.words, mine.room, mine.waves].join());
+  await page.locator('.themes').getByRole('button', { name: 'Back to the usual' }).click();
+  const back = await days(page);
+  check('one button brings the usual back', JSON.stringify({ ...back, top: 0, today: 0 }) === JSON.stringify({ ...usual, top: 0, today: 0 }), JSON.stringify([usual, back]));
+  check('and has nothing more to do then', !(await page.getByRole('button', { name: 'Back to the usual' }).count()));
+  await page.locator('.toast button').click();
+  const again = await kept(page);
+  check('which can be undone', [again.sky, again.words, again.room, again.waves].join() === '4,0,3,3', [again.sky, again.words, again.room, again.waves].join());
+  await page.locator('.themes').getByRole('radio', { name: 'Colours' }).click();
+  check('for the colours it goes back to where it was', await until(async () => (await dock(page)) === 'Week'), await dock(page));
+  await page.locator('.themes').getByRole('radio', { name: 'Layout' }).click();
+  await until(async () => (await dock(page)) === 'Days');
+  await sleep(500);
   await page.keyboard.press('Escape');
   await until(async () => !(await page.locator('.layer').count()));
-  check('without a name there is a plain dot again', (await letters()) === '', await letters());
+  check('and so it does in the end', await until(async () => (await dock(page)) === 'Week'), await dock(page));
+  await sleep(900);
+  check('at the same week as before', /28/.test(await page.locator('.week .head-title').first().innerText()), (await page.locator('.week .head-title').first().innerText()).replace(/\s+/g, ' '));
+  await page.reload();
+  await page.locator('.timeline [data-occ]').first().waitFor();
+  const next = await days(page);
+  check('it is the same the next time', next.sky === sky[4].sky && next.line === room[3].line && next.wave === waves[3].wave, JSON.stringify(next));
+}, { address: 'https://eventide.test/' });
+
+part('a finger on a scale', async ({ page, f, check }) => {
+  await layout(page);
+  const value = async () => (await kept(page)).room ?? 1;
+  const from = await spot(page, 'Space', 1);
+  const to = await spot(page, 'Space', 3);
+  await f.drag(from, [to[0], to[1] + 9], { ms: 300 });
+  check('drags it along', (await value()) === 3, await value());
+  await f.drag([to[0], to[1]], [from[0] - 90, to[1] - 6], { ms: 300 });
+  check('and back to the least, also beyond the end', (await value()) === 0, await value());
+  const body = page.locator('.themes .sheet-body');
+  const before = await body.evaluate((e) => e.scrollTop);
+  const at = await spot(page, 'Space', 2);
+  await f.drag([at[0], at[1]], [at[0] + 5, at[1] - 90], { ms: 220 });
+  await sleep(400);
+  check('on its way up the sheet it changes nothing', (await value()) === 0 && (await body.evaluate((e) => e.scrollTop)) > before + 40, `${await value()}, ${before} to ${await body.evaluate((e) => e.scrollTop)}`);
+  await page.touchscreen.tap(...(await spot(page, 'Space', 2)));
+  check('a touch goes to the step nearest to it', (await value()) === 2, await value());
+  const slider = page.getByRole('slider', { name: 'Space' });
+  await slider.focus();
+  await page.keyboard.press('ArrowRight');
+  check('keys move it too, and it says in words where it is', (await value()) === 3 && (await slider.getAttribute('aria-valuetext')) === 'Airiest', `${await value()} ${await slider.getAttribute('aria-valuetext')}`);
+  await page.keyboard.press('Home');
+  check('to either end', (await value()) === 0, await value());
 });
+
+/** Chooses something on or off, and says how often `sel` is in the list of days before and after. */
+const flips = async (page, name, sel) => {
+  const n = () => page.locator(`.timeline ${sel}`).count();
+  const before = await n();
+  const chip = page.locator('.themes').getByRole('button', { name, exact: true });
+  await chip.scrollIntoViewIfNeeded();
+  await chip.click();
+  await sleep(150);
+  return [before, await n()];
+};
+part('what the days show', async ({ page, check }) => {
+  await layout(page);
+  for (const [name, sel] of [['Rain and snow as it falls', '.fall'], ['Sun and moon', '.disc'], ['The day in words', '.brief'], ['Weather', '.wx > svg'], ['Week numbers', '.date u'], ['New and full moons', '.moonmark']]) {
+    const [on, off] = await flips(page, name, sel);
+    check(`${name}: there, and gone`, on > 0 && off === 0, `${on} to ${off}`);
+  }
+  const ends = () => page.locator('.band.today .ln', { hasText: 'Design review' }).locator('time').innerText();
+  const before = await ends();
+  await flips(page, 'End time', 'time');
+  check('when something ends', before === '13:30' && (await ends()) === '13:30–14:30', `${before} to ${await ends()}`);
+  const [without, places] = await flips(page, 'Place', '.ln .at');
+  check('where it is', !without && places > 0, `${without} to ${places}`);
+  const [none, slim] = await flips(page, 'Narrow empty days', '.band.slim');
+  const high = await page.locator('.timeline .band.slim').first().evaluate((e) => e.offsetHeight);
+  check('a day with nothing on it takes one line', !none && slim > 0 && high < 70, `${none} to ${slim}, ${high}`);
+}, { now: '2026-12-22T12:20:00Z', stored: { form: 1, hidden: ['personal', 'home'] } });
+
+part('stars, or none', async ({ page, check }) => {
+  await layout(page);
+  const [on, off] = await flips(page, 'Stars at night', '.stars');
+  check('at night', on === 1 && off === 0, `${on} to ${off}`);
+  const [moon, none] = await flips(page, 'Sun and moon', '.disc.moon');
+  check('and the moon', moon === 1 && none === 0, `${moon} to ${none}`);
+}, { now: '2026-12-22T21:35:00Z' });
+
+part('a dot, a bar or a letter', async ({ page, check }) => {
+  const marks = (where) => page.evaluate((where) => {
+    const all = [...document.querySelectorAll(where)].filter((e) => e.checkVisibility());
+    return { bars: all.filter((e) => e.matches('.bar')).length, dots: all.filter((e) => !e.matches('.bar')).length, letters: all.map((e) => e.innerText).join('') };
+  }, where);
+  await layout(page);
+  const seg = page.getByRole('radiogroup', { name: 'Mark before an event' });
+  await seg.scrollIntoViewIfNeeded();
+  const plain = await marks('.timeline .ln .dot');
+  check('dots without letters are what is usual', plain.dots > 5 && !plain.bars && !plain.letters, JSON.stringify(plain));
+  const ticks = await page.locator('.timeline .tick').count();
+  await seg.getByRole('radio', { name: 'Bar' }).click();
+  const bars = await marks('.timeline .ln .dot');
+  check('bars instead', bars.bars === plain.dots && !bars.dots, JSON.stringify(bars));
+  check('what is to be ticked off keeps its circle', ticks > 0 && (await page.locator('.timeline .tick').count()) === ticks, ticks);
+  await seg.getByRole('radio', { name: 'Letter' }).click();
+  await page.keyboard.press('Escape');
+  await until(async () => !(await page.locator('.layer').count()));
+  await page.keyboard.press('w');
+  await sleep(900);
+  const cards = await marks('.week .page:not([inert]) .wcard li .dot');
+  check('letters, in the other views too', cards.letters === 'E' && !cards.bars, JSON.stringify(cards));
+});
+
+part('letters without a name', async ({ page, check }) => {
+  await page.locator('.pane:not([inert]) button[aria-label^="Calendars and settings"]').click();
+  await page.getByRole('button', { name: 'People' }).click();
+  await page.locator('.home .chip', { hasText: 'Ella' }).first().click();
+  for (let i = 0; i < 2; i++) await page.keyboard.press('Escape').then(() => sleep(500));
+  await layout(page);
+  const letter = page.getByRole('radio', { name: 'Letter', exact: true });
+  await letter.scrollIntoViewIfNeeded(); // at the lower edge of the sheet
+  await letter.click();
+  await sleep(700);
+  const hint = page.getByRole('button', { name: 'Give their names under People' });
+  const b = await hint.boundingBox();
+  check('it says what is missing, where it can be seen', b.y > 400 && b.y + b.height <= 844, JSON.stringify(b));
+  await hint.click();
+  await page.locator('.home .chip', { hasText: 'Ella' }).first().click();
+  await page.keyboard.press('Escape');
+  await sleep(600);
+  check('and is content with a name', !(await hint.count()) && (await page.locator('.timeline .dot.who').first().innerText()) === 'E');
+});
+
+part('from the settings to the layout', async ({ page, check }) => {
+  await page.locator('.pill button', { hasText: 'Month' }).click();
+  await sleep(700);
+  await page.locator('.pane:not([inert]) button[aria-label^="Calendars and settings"]').click();
+  await page.locator('.menusheet').getByRole('button', { name: 'Settings' }).click();
+  await page.locator('.settings .line', { hasText: 'Layout' }).click();
+  await until(async () => (await page.locator('.layer').count()) === 1);
+  check('straight there, with nothing in between', (await page.locator('.themes').getByRole('radio', { name: 'Layout' }).getAttribute('aria-checked')) === 'true' && (await dock(page)) === 'Days', await dock(page));
+  await page.locator('.themes .sheet-head').getByRole('button', { name: 'Close' }).click();
+  await until(async () => !(await page.locator('.layer').count()));
+  check('and back to the month', (await dock(page)) === 'Month', await dock(page));
+});
+
+part('laid out beside a larger view', async ({ page, check }) => {
+  await layout(page);
+  const box = (s) => page.locator(s).first().boundingBox();
+  const [sheet, sky, month] = [await box('.themes .sheet'), await box('.left .skypanel'), await box('.right .month')];
+  check('the sheet leaves the days free', sheet.x >= sky.x + sky.width, JSON.stringify([sheet, sky]));
+  await page.mouse.click(...(await spot(page, 'Height', 0)));
+  await sleep(700);
+  check('the sky follows a click', (await box('.left .skypanel')).height < sky.height - 40, `${sky.height} to ${(await box('.left .skypanel')).height}`);
+  const [x, y] = await spot(page, 'Space', 1);
+  const [to] = await spot(page, 'Space', 3);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(to + 60, y + 4, { steps: 8 });
+  await page.mouse.up();
+  check('and a scale the mouse', (await kept(page)).room === 3, (await kept(page)).room);
+  check('the view beside it stays', !!month && (await page.locator('.right .month').count()) > 0);
+  const views = await page.locator('.themes .line', { hasText: 'Opens with' }).locator('option').allInnerTexts();
+  check('it opens with one of those beside the days', views.join() === 'The week,The month,The year,The view used last', views.join());
+}, COMPUTER);
+
+part('the view it opens with', async ({ page, check }) => {
+  const opens = async () => {
+    await page.reload();
+    await page.locator('.timeline [data-occ]').first().waitFor({ state: 'attached' });
+    await sleep(500);
+    const x = await page.locator('.pane:not([inert])').evaluate((e) => e.getBoundingClientRect().x);
+    return `${await dock(page)} ${Math.round(x)}`;
+  };
+  await layout(page);
+  const pick = page.locator('.themes .line', { hasText: 'Opens with' }).locator('select');
+  await pick.selectOption({ label: 'The year' });
+  check('the one that was chosen', (await opens()) === 'Year 0', await opens());
+  check('with all of it there', (await page.locator('.year .page:not([inert]) .ridge').count()) === 12);
+  await page.locator('.pill button', { hasText: 'Days' }).click();
+  await until(async () => (await dock(page)) === 'Days');
+  await sleep(700);
+  check('from there, today is at the top of the days', (await page.locator('.timeline .skypanel').evaluate((e) => Math.round(e.getBoundingClientRect().top))) === 0);
+  await layout(page);
+  await pick.selectOption({ label: 'The view used last' });
+  await page.keyboard.press('Escape');
+  await until(async () => !(await page.locator('.layer').count()));
+  await page.locator('.pill button', { hasText: 'Month' }).click();
+  await until(async () => (await dock(page)) === 'Month');
+  check('or where one was last', (await opens()) === 'Month 0', await opens());
+  await layout(page);
+  await pick.selectOption({ label: 'The days' });
+  check('and the days again', (await opens()) === 'Days 0' && (await kept(page)).start === null, await opens());
+}, { address: 'https://eventide.test/' });
+
+part('for the left hand', async ({ page, check }) => {
+  const box = (s) => page.locator(s).first().boundingBox();
+  await layout(page);
+  await page.getByRole('radiogroup', { name: 'Plus button' }).getByRole('radio', { name: 'Left' }).click();
+  await page.keyboard.press('Escape');
+  await until(async () => !(await page.locator('.layer').count()));
+  await page.locator('.timeline .scroller').evaluate((e) => (e.scrollTop += 1500));
+  await page.locator('.tonow.on').waitFor();
+  await sleep(600);
+  for (const [w, h] of [[390, 844], [320, 568], [844, 390]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await sleep(700);
+    const add = await box('.add');
+    const pill = w < h && (await box('.pill'));
+    check(`the button to add is on the left at ${w} px`, add.x < 40 && add.x > 0 && (!pill || (pill.x >= add.x + add.width && pill.x + pill.width <= w)), JSON.stringify([add, pill]));
+    if (!pill) continue;
+    const now = await box('.tonow.on');
+    check('and the way back to today stands above it', now.x < 40 && now.y + now.height <= add.y, JSON.stringify([now, add]));
+  }
+});
+
+part('the largest of everything', async ({ page, check }) => {
+  await own(page);
+  check('there are wide times', /12:45–1:15\u202fpm/.test(await page.locator('.timeline').innerText()), (await page.locator('.timeline time').allInnerTexts()).join(' '));
+  const near = [];
+  const cut = [];
+  for (const [w, h] of [[320, 568], [390, 844], [800, 1100], [1024, 768]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await sleep(400);
+    near.push(...(await crowded(page)).map((x) => `${w}: ${x}`));
+    // The first letters of every title, even where a time like "10:30–10:45 am" stands before it.
+    cut.push(...(await page.locator('.timeline .ln .name span').evaluateAll((l) => l.filter((e) => e.getBoundingClientRect().width < Math.min(50, e.scrollWidth)).map((e) => `${e.textContent} ${Math.round(e.getBoundingClientRect().width)}`))).map((x) => `${w}: ${x}`));
+  }
+  check('no time runs into its mark', !near.length, near.join(', '));
+  check('and there is room for some of the title', !cut.length, cut.join(', '));
+}, { ...noon, stored: { form: 1, words: 3, room: 3, waves: 3, sky: 4, ends: true, places: true } });
+
+part('large words on close lines', async ({ page, check }) => {
+  const met = [];
+  for (const [w, h] of [[320, 568], [390, 844], [1024, 768]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await sleep(400);
+    met.push(...(await page.evaluate(() => {
+      const words = (e) => {
+        const r = document.createRange();
+        r.selectNodeContents(e);
+        return r.getBoundingClientRect();
+      };
+      return [...document.querySelectorAll('.timeline .band')].flatMap((b) => {
+        const wx = words(b.querySelector('.wx'));
+        const wave = document.querySelector(`.timeline [data-day="${Number(b.dataset.day) + 1}"] .crest`)?.getBoundingClientRect();
+        const lines = [...b.querySelectorAll('.ln .name')].filter((e) => {
+          const r = e.getBoundingClientRect();
+          return wx.height && r.right > wx.left + 1 && r.top + 4 < wx.bottom && r.bottom - 4 > wx.top;
+        });
+        return [...lines.map((e) => `${e.innerText} beside the weather`), ...(wave && wx.height && wx.bottom > wave.top + 4 ? [`the weather of ${b.getAttribute('data-day')} under a wave`] : [])];
+      });
+    })).map((x) => `${w}: ${x}`));
+  }
+  check('the weather and a moon are in the way of nothing', !met.length, met.join(', '));
+}, { stored: { form: 1, words: 3, room: 0 } });
 
 /**
  * Goes through all there is to see, and calls `see` with its name at each stop. `t` gives the words of a button in the language on the page.
@@ -1753,13 +2080,15 @@ async function tour(half, page, t, see) {
       await press(x);
       await see(x);
     }
+    await page.locator('.themes .sheet-head [role=radio]').nth(1).click();
+    await sleep(700);
+    await see('how it is laid out');
+    await press('Sections of the day page');
+    await see('the parts of a day');
     await menu('Settings');
     await page.locator('.settings .fold').click();
     await sleep(300);
     await see('the settings');
-    await press('Sections of the day page');
-    await see('the parts of a day');
-    await menu('Settings');
     await press('Place');
     await see('the place');
   }
@@ -1823,7 +2152,7 @@ const larger = async (page, ctx, px) => {
   await sleep(500);
 };
 
-for (const [half, stops] of [['views', 17], ['sheets', 11]]) {
+for (const [half, stops] of [['views', 17], ['sheets', 12]]) {
   part(`in Norwegian, with large text: ${half}`, async ({ page, ctx, check }) => {
     const size = () => page.evaluate(() => innerWidth);
     const plain = await size();

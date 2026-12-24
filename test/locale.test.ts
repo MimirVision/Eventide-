@@ -43,6 +43,18 @@ describe('habits', () => {
   });
 });
 
+describe('from when to when', () => {
+  const at = (h: number, m = 0) => h * 60 + m;
+  it('is short where there is little room', () => {
+    const no = new Names('nb-NO', false);
+    expect([no.tight(at(10), at(11, 30)), no.tight(at(22), at(1)), no.tight(at(8), at(20))]).toEqual(['10:00–11:30', '22:00–01:00', '08:00–20:00']);
+  });
+  it('says am or pm once, and leaves out an end that would need both', () => {
+    const us = new Names('en-US', true);
+    expect([us.tight(at(10), at(11, 30)), us.tight(at(11), at(13)), us.tight(at(22), at(1)), us.tight(at(8), at(20))]).toEqual(['10–11:30\u202fam', '11–1\u202fpm', '10–1\u202fam', '8\u202fam']);
+  });
+});
+
 describe('a date', () => {
   const today = toDay(2026, 12, 22);
   const n = new Names('en-GB', false);

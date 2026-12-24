@@ -5,7 +5,7 @@ import { everySo } from '../core/nlp.ts';
 import { contacts, lettersOf, suggestFamily, suggestFriends, type Contact } from '../core/people.ts';
 import { plainTitle } from '../core/store.ts';
 import { tr } from '../core/words.ts';
-import { Chip } from '../ui/bits.tsx';
+import { Chip, Toggle } from '../ui/bits.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { primeKeyboard } from '../ui/keyboard.ts';
 import { clamp } from '../ui/motion.ts';
@@ -54,19 +54,20 @@ export function People({ n, leaving }: { n: number; leaving?: boolean }) {
 
 /** Who lives here. Everybody has a letter, for the dot of what has their name in its title. */
 function Home() {
-  const { family } = settings.value;
+  const { family, mark } = settings.value;
   const letters = lettersOf(family);
   const ideas = useMemo(() => suggestFamily(store, family, today.value), [family, store.version.value, today.value]);
   const [name, setName] = useState<string | null>(null);
   const add = (x: string) => {
     const v = x.trim();
-    if (v && !has(family, v)) set({ family: [...family, v] });
+    // The first name is given for its letter.
+    if (v && !has(family, v)) set({ family: [...family, v], ...(!family.length && { mark: 'letter' }) });
     setName(null);
   };
   return (
     <section class="home">
       <h3>{tr`At home`}</h3>
-      <p class="sub">{tr`With one of these names in its title, an event has their letter on its dot. Only here, not in iCloud.`}</p>
+      <p class="sub">{tr`With one of these names in its title, an event can have their letter on its dot. Only here, not in iCloud.`}</p>
       <div class="wrapchips">
         {family.map((f, i) => (
           <button key={f} class="chip on" aria-label={tr`${f}. Remove`} onClick={() => set({ family: family.filter((x) => x !== f) })}>
@@ -85,6 +86,7 @@ function Home() {
           {name.trim() && <button class="chip on">{tr`Add`}</button>}
         </form>
       )}
+      {family.length > 0 && <label class="line"><span>{tr`Letters on the dots`}</span><Toggle on={mark === 'letter'} label={tr`Letters on the dots`} onChange={(v) => set({ mark: v ? 'letter' : 'dot' })} /></label>}
     </section>
   );
 }

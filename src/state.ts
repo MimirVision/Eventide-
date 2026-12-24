@@ -22,7 +22,36 @@ export const PREVIEW: boolean = typeof __PREVIEW__ !== 'undefined' && __PREVIEW_
 // ---------------------------------------------------------------- settings
 
 export type ModuleId = 'schedule' | 'todos' | 'weather' | 'birthdays' | 'back';
-export interface Settings {
+/** How the app is laid out: what can be chosen in Appearance next to the colours. The scales count their steps from 0 (see ui/sizes.ts). */
+export interface Layout {
+  /** How much sky there is over today. */
+  sky: number;
+  /** What is in it: the day in words, sun and moon, stars, rain and snow. */
+  brief: boolean;
+  sun: boolean;
+  stars: boolean;
+  rain: boolean;
+  /** In the list of days: how large it is written, the room between its lines, the height of its waves. */
+  words: number;
+  room: number;
+  waves: number;
+  /** What stands before an event: a dot, a bar, or a dot with the letter of whom it is about. */
+  mark: 'dot' | 'bar' | 'letter';
+  /** What else there is to a day and to an event: when it ends, where it is. */
+  weather: boolean;
+  moon: boolean;
+  weekNumbers: boolean;
+  ends: boolean;
+  places: boolean;
+  /** A day with nothing planned takes one line. */
+  slim: boolean;
+  heading: 'plain' | 'serif' | 'wide';
+  /** The view the app opens with. Null: what suits the screen. */
+  start: View | 'last' | null;
+  /** The button to add something is on the left. */
+  left: boolean;
+}
+export interface Settings extends Layout {
   /** Which form of these settings is stored. */
   form: number;
   /** Null: the one of the device. */
@@ -30,7 +59,6 @@ export interface Settings {
   theme: string;
   mix: Mix;
   appearance: 'auto' | 'light' | 'dark';
-  heading: 'plain' | 'serif' | 'wide';
   place: Place | null;
   tz: string | null;
   fahrenheit: boolean | null;
@@ -38,9 +66,6 @@ export interface Settings {
   weekStart: number | null;
   phoneWords: boolean;
   holidays: string | null;
-  moon: boolean;
-  weekNumbers: boolean;
-  weather: boolean;
   dayFrom: number;
   dayTo: number;
   fullDay: boolean;
@@ -50,7 +75,7 @@ export interface Settings {
   defaultCal: string | null;
   hidden: string[];
   friends: Friend[];
-  /** Who lives here. Their letter is on the dot of what has their name in its title. */
+  /** Who lives here. Their letter can be on the dot of what has their name in its title. */
   family: string[];
   modules: ModuleId[];
   modulesOff: ModuleId[];
@@ -83,9 +108,14 @@ export interface CalSet {
   cals: string[];
 }
 
+/** The usual layout, and what "Back to the usual" leads to. */
+export const STANDARD: Layout = {
+  sky: 3, brief: true, sun: true, stars: true, rain: true, words: 0, room: 1, waves: 2, mark: 'dot', weather: true, moon: true, weekNumbers: true, ends: false, places: false, slim: false,
+  heading: 'plain', start: null, left: false,
+};
 const DEFAULTS: Settings = {
-  form: 1, lang: null, theme: 'eventide', mix: DEFAULT_MIX, appearance: 'auto', heading: 'plain', place: null, tz: null, fahrenheit: null, h12: null, weekStart: null,
-  phoneWords: false, holidays: null, moon: true, weekNumbers: true, weather: true, dayFrom: 7, dayTo: 23, fullDay: false, hourPx: 52, length: 60, alert: null,
+  ...STANDARD, form: 1, lang: null, theme: 'eventide', mix: DEFAULT_MIX, appearance: 'auto', place: null, tz: null, fahrenheit: null, h12: null, weekStart: null,
+  phoneWords: false, holidays: null, dayFrom: 7, dayTo: 23, fullDay: false, hourPx: 52, length: 60, alert: null,
   defaultCal: null, hidden: [], friends: [], family: [], modules: ['schedule', 'todos', 'weather', 'birthdays', 'back'], modulesOff: [], schedule: 'cards', week: null, month: 'swell',
   year: 'ridge', motion: 'auto', welcomed: false, looks: {}, locked: [], sets: [], set: null, told: {}, once: true, copy: { busy: false, as: '' },
 };
@@ -238,7 +268,15 @@ effect(() => {
 export const palette = computed(() => makePalette(themeById(settings.value.theme, settings.value.mix), isDark.value));
 // "12:45 pm" needs a wider column than "12:45".
 if (typeof document !== 'undefined') effect(() => void document.documentElement.toggleAttribute('data-h12', names.value.h12));
-if (typeof document !== 'undefined') effect(() => void document.documentElement.toggleAttribute('data-family', settings.value.family.length > 0));
+/** Whether dots have letters: only when that was chosen, and there is a name to take one from. */
+export const lettered = computed(() => settings.value.mark === 'letter' && settings.value.family.length > 0);
+if (typeof document !== 'undefined')
+  effect(() => {
+    const root = document.documentElement;
+    root.toggleAttribute('data-family', lettered.value);
+    root.toggleAttribute('data-flat', settings.value.waves === 0);
+    root.toggleAttribute('data-left', settings.value.left);
+  });
 if (typeof document !== 'undefined')
   effect(() => {
     const root = document.documentElement;
@@ -315,7 +353,16 @@ export async function refreshWeather(): Promise<void> {
 // ---------------------------------------------------------------- where we are
 
 export type View = 'timeline' | 'month' | 'week' | 'year';
-export const view = signal<View>(wide.peek() ? 'month' : 'timeline');
+const LAST = 'eventide.view';
+/** The one somebody wants to begin with. Where the days are always there, that is the one beside them. */
+function first(): View {
+  const { start } = settings.peek();
+  const v = start === 'last' ? local.get<View>(LAST) : start;
+  const own = v && ['timeline', 'month', 'week', 'year'].includes(v) ? v : 'timeline';
+  return wide.peek() && own === 'timeline' ? 'month' : own;
+}
+export const view = signal<View>(first());
+effect(() => local.set(LAST, view.value));
 /** The day the views agree they are looking at. */
 export const focus = signal<Day>(today.peek());
 export interface OpenDay {
@@ -364,6 +411,9 @@ effect(() => {
   if (openedDay.peek()?.day === was) openedDay.value = { day: lately, from: null, num: null };
 });
 
+/** What is being tried out in Appearance, with the app to be seen above it: the sky over today, or the days. */
+export const tuning = signal<'sky' | 'days' | null>(null);
+
 let seekN = 0;
 export function goTo(day: Day, smooth = true): void {
   batch(() => {
@@ -393,7 +443,7 @@ export type Layer =
   | { kind: 'search'; text?: string }
   | { kind: 'menu' }
   | { kind: 'settings' }
-  | { kind: 'themes' }
+  | { kind: 'themes'; part?: 'layout' }
   | { kind: 'people' }
   | { kind: 'connect' }
   | { kind: 'calendar'; id: string }

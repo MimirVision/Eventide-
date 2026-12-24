@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import { Crest } from './Crest.tsx';
 import { useFrame, useRest, useSize } from './hooks.ts';
 import { calm, clamp } from './motion.ts';
+import { wave } from './sizes.ts';
 
 interface Props {
   axis: 'x' | 'y';
@@ -207,7 +208,7 @@ export function Pager({ axis, index, min, max, keep, alone, onNear, onIndex, dee
             <div key={i} class="page" inert={i !== near} style={`${X ? 'left' : 'top'}:${(i - min) * len}px;width:${size.w}px;height:${size.h}px`}>
               {deep && (
                 <div class="tail" data-i={i} style={`height:${deep}px`}>
-                  <Crest h={9} seed={i} width={size.w} class="under" />
+                  <Crest h={wave(9, 9)} seed={i} width={size.w} class="under" />
                 </div>
               )}
               {children(i, size)}

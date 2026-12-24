@@ -36,7 +36,7 @@ function One({ l }: { l: Placed }) {
     case 'search': return <Search {...p} text={l.text} />;
     case 'menu': return <MenuSheet {...p} />;
     case 'settings': return <SettingsSheet {...p} />;
-    case 'themes': return <Themes {...p} />;
+    case 'themes': return <Themes {...p} part={l.part} />;
     case 'people': return <People {...p} />;
     case 'connect': return <Connect {...p} />;
     case 'calendar': return <CalendarSheet {...p} id={l.id} />;

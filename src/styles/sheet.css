@@ -10,10 +10,13 @@
 .typing .layer.tall .sheet { height: calc(100% - var(--st) - 34px); }
 /* What a surface is made of (ui/Tide). There is more of it than is seen, so a spring that overshoots never shows a gap. */
 .tide { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
-.water { position: absolute; inset: 0 0 -60px; background: var(--bg); transition: background-color .45s; }
+.water { position: absolute; inset: 0 0 -60px; background: var(--bg); transition: background-color .45s, border-radius .42s; }
 .tide .crest { transition: fill .45s; animation: lap 10s ease-in-out infinite alternate; animation-delay: var(--lap); }
 .tide.down .water { inset: -60px 0 0; }
-.tide.down .crest { top: auto !important; bottom: -13px; transform: scaleY(-1); animation: none; }
+.tide.down .crest { top: auto !important; bottom: calc(var(--up) * -1); transform: scaleY(-1); animation: none; }
+/* Without waves it has round corners. */
+:root[data-flat] .sheet .water { border-radius: 28px 28px 0 0; }
+:root[data-flat] .quick .water { border-radius: 0 0 28px 28px; }
 .cut { position: absolute; inset: 0; overflow: clip; }
 /* Words that float on it turn as the wave passes: soon at the top of what hangs from above, later in what stands below. */
 :is(.sheet, .quick)[data-wash], [data-wash] :is(.chip, .primary, .toggle, .box) { transition: color .05s linear var(--turn, .08s), background-color .05s linear var(--turn, .08s); }
@@ -218,14 +221,16 @@ input[type=date]::-webkit-calendar-picker-indicator, input[type=time]::-webkit-c
 .swatches [aria-checked=true] { box-shadow: 0 0 0 2.500px var(--bg), 0 0 0 5px var(--c); }
 .swatches [aria-checked=true] svg { opacity: 1; transform: none; }
 
-/* Themes: a low sheet, so the app shows its new colours above */
-.layer.themes .sheet { height: min(58%, 520px); }
+/* Appearance: a low sheet, so what is chosen shows in the app above */
+.layer.themes .sheet { height: min(58%, 520px); transition: height .5s var(--glide); }
+.layer.themes.laying .sheet { height: min(51%, 480px); }
 .layer.themes .veil { background: transparent; }
 .themes .sheet-head .seg { margin-right: 2px; }
 @media (max-width: 359px) {
   .themes .sheet-head h2 { font-size: calc(23px * var(--head-size)); }
-  .themes .sheet-head .seg button { padding: 0 7px; font-size: 13px; }
+  .themes .seg.small button { padding: 0 7px; font-size: 13px; }
 }
+@media (max-width: 305px) { .themes .sheet-head h2 { font-size: calc(20px * var(--head-size)); } }
 .tgroup h3 { padding: 12px 0 8px; }
 .tcards { display: flex; gap: 14px; overflow: auto hidden; scrollbar-width: none; margin: 0 -22px; padding: 6px 22px 6px; scroll-snap-type: x proximity; scroll-padding: 0 22px; }
 .tcards::-webkit-scrollbar { display: none; }
@@ -243,6 +248,23 @@ input[type=range]::-webkit-slider-runnable-track { height: 12px; border-radius: 
 input[type=range]::-moz-range-track { height: 12px; border-radius: 7px; background: var(--track); }
 input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; margin-top: -8px; border-radius: 50%; background: #fff; box-shadow: 0 1px 6px rgb(0 0 0 / .35); }
 input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 1px 6px rgb(0 0 0 / .35); }
+.tone { padding-top: 4px; }
+.tone .seg { display: flex; }
+/* A scale of a few steps. The marks and the knob stand where the middle of the knob comes to rest. */
+.scale, .choose { display: grid; grid-template-columns: 54px minmax(0, 1fr); align-items: center; column-gap: 8px; min-height: 46px; font-size: 16px; font-weight: 480; }
+.scale { grid-template-columns: 54px minmax(0, 1fr) 62px; }
+.scale > em { font-size: 14px; opacity: .88; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.scale > div { position: relative; height: 46px; touch-action: pan-y; cursor: pointer; border-radius: 16px; }
+.scale > div::before { content: ''; position: absolute; left: 14px; right: 14px; top: 50%; height: 4px; margin-top: -2px; border-radius: 2px; background: color-mix(in srgb, currentColor 20%, transparent); }
+.scale :is(s, b) { position: absolute; left: calc(14px + (100% - 28px) * var(--i) / var(--n)); top: 50%; translate: -50% -50%; }
+.scale s { width: 4px; height: 10px; border-radius: 2px; background: color-mix(in srgb, currentColor 38%, var(--paper)); }
+.scale s.usual { height: 20px; background: color-mix(in srgb, currentColor 62%, var(--paper)); }
+.scale b { width: 28px; height: 28px; border-radius: 50%; background: #fff; box-shadow: 0 1px 6px rgb(0 0 0 / .35); transition: left .35s var(--glide); }
+.scale input { position: absolute; inset: 0; height: 100%; opacity: 0; pointer-events: none; }
+.scale > div:has(:focus-visible) { outline: 2.500px solid currentColor; }
+.choose .seg { justify-self: end; }
+.hintline { background: color-mix(in srgb, currentColor 6.500%, transparent); border-radius: 18px; padding: 8px 16px; margin: 4px 0; }
+.themes > .sheet .reset { margin-top: 6px; }
 .fonts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .fonts button { text-align: center; padding: 10px 0 8px; border-radius: 18px; background: color-mix(in srgb, currentColor 6.500%, transparent); }
 .fonts b { display: block; font-size: 42px; line-height: 46px; letter-spacing: -.04em; }
@@ -361,7 +383,7 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bord
   .sheet-foot { padding-bottom: 16px; }
   .quick { left: 50%; right: auto; width: 540px; max-height: calc(100% - 92px); margin-left: -270px; top: 72px; padding: 20px 24px 16px; border-radius: 30px; box-shadow: 0 30px 90px rgb(0 0 0 / .4); }
   .quick .tide { overflow: clip; border-radius: inherit; }
-  .layer.themes .sheet { left: auto; right: 24px; margin: 0; height: min(700px, calc(100% - 48px)); }
+  .layer.themes .sheet, .layer.themes.laying .sheet { left: auto; right: 24px; margin: 0; height: min(700px, calc(100% - 48px)); }
 }
 
 /* Sets of calendars */

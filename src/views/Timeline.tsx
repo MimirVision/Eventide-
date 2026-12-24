@@ -17,9 +17,10 @@ import { HeadActions, Title } from '../ui/Head.tsx';
 import { outOfView, safe, useFrame, useSize } from '../ui/hooks.ts';
 import { Icon, Moon, WxIcon } from '../ui/Icon.tsx';
 import { byKeys, handTo } from '../ui/keyboard.ts';
-import { calm, clamp, EASE, nodeOf, plunge, run, wide } from '../ui/motion.ts';
+import { calm, clamp, EASE, halt as still, nodeOf, plunge, run, wide } from '../ui/motion.ts';
+import { room, row, scale, second, SETTLE, skyHigh, wave } from '../ui/sizes.ts';
 import {
-  dayBg, dayInk, dayTone, fahrenheit, focus, forecast, holidayCountry, landing, mode, names, now, openDay, openedDay, palette, place, push, seek, settings, show, store, tickTodo, tintChrome, today, view, weekStart, zone,
+  dayBg, dayInk, dayTone, fahrenheit, focus, forecast, holidayCountry, landing, mode, names, now, openDay, openedDay, palette, place, push, seek, settings, show, store, tickTodo, tintChrome, today, tuning, view, weekStart, zone,
 } from '../state.ts';
 import { carried, carriedFrom, dropDay, holdEvents } from './drop.ts';
 import { Dot } from './Dot.tsx';
@@ -28,29 +29,29 @@ import { Disc, Falling, sky, skyAt, SkyFill } from './Sky.tsx';
 import { Strip } from './strip.ts';
 
 const PAST = 600_000;
-const ROW = 32;
-const DETAIL = 19;
 const MONTH = 74;
 export const HEAD_H = 54;
-/** The sky over today, below the notch. It grows with the words in it. */
-const SKY = 164;
 
 const hasDetail = (r: Row, d: Day, next: Occ | null) => d === today.value && r.kind === 'event' && !!r.occ && (r.occ.id === next?.id || (r.occ.start <= now.value && r.occ.end > now.value));
 
 function bandHeight(d: Day): number {
   const next = d === today.value ? nextUp() : null;
   const rows = written(rowsFor(d), d);
-  let h = 0;
-  for (const r of rows) h += ROW + (hasDetail(r, d, next) ? DETAIL : 0);
   // Leave room for the next day's wave to rise without covering the last line.
-  const above = d + 1 === today.value ? 9 : crestOf(d + 1);
+  const more = (d + 1 === today.value ? wave(9) : crestOf(d + 1)) + (fromDay(d).d === 1 ? MONTH : 0);
   // In whole pixels, or there is a hair's breadth between two days that belongs to neither.
-  return Math.round(15 + Math.max(weekOf(d) ? 71 : 57, h) + 9 + above + (fromDay(d).d === 1 ? MONTH : 0));
+  if (slim(rows, d)) return Math.round(row.value + 14 + more);
+  let h = 0;
+  for (const r of rows) h += row.value + (hasDetail(r, d, next) ? second.value : 0);
+  const date = 41 + 16 * scale.value + (weekOf(d) ? 14 * scale.value : 0);
+  return Math.round(room.value.top + Math.max(date, h) + room.value.foot + more);
 }
+/** A day with nothing written on it takes one line, for those who want it so. */
+const slim = (rows: Row[], d: Day) => settings.value.slim && !rows.length && d !== today.value;
 /** The number of the week that begins on a day, for those who want to see it. */
 const weekOf = (d: Day) => (settings.value.weekNumbers && dow(d) === weekStart.value ? weekNumber(d, weekStart.value) : 0);
 /** Fuller days make higher waves. */
-const crestOf = (d: Day) => 5 + store.load(d) * 14;
+const crestOf = (d: Day) => wave(5 + store.load(d) * 14);
 
 export function Timeline() {
   const [ref, size] = useSize<HTMLDivElement>();
@@ -59,14 +60,14 @@ export function Timeline() {
   const [win, setWin] = useState<[Day, Day]>([today.value - 2, today.value + 14]);
   const [lead, setLead] = useState<Day>(today.value);
   const [need, setNeed] = useState(0);
-  const skyH = Math.round(Math.max(safe.value.top + SKY, need));
+  const skyH = skyHigh(safe.value.top, need);
   const t = today.value;
   const next = nextUp();
   const current = store.day(t).find((o) => !o.allDay && o.start <= now.value && o.end > now.value);
 
   const strip = useMemo(
     () => new Strip(t, skyH, bandHeight),
-    [t, skyH, store.version.value, store.hidden.value, next?.id, current?.id, holidayCountry.value, names.value, settings.value.weekNumbers, weekStart.value],
+    [t, skyH, store.version.value, store.hidden.value, next?.id, current?.id, holidayCountry.value, names.value, settings.value.weekNumbers, weekStart.value, room.value, scale.value, settings.value.waves, settings.value.slim],
   );
   const live = useRef(strip);
 
@@ -77,12 +78,26 @@ export function Timeline() {
     if (!el) return;
     const was = live.current;
     live.current = strip;
-    if (was !== strip) {
+    if (was !== strip && was.today === strip.today) {
       const a = anchor.current;
-      if (was.today === strip.today && a.day !== strip.today) el.scrollTop = a.day === null ? el.scrollTop + was.gap - strip.gap : PAST + strip.top(a.day) + a.off;
+      const y = el.scrollTop;
+      if (a.day !== strip.today) el.scrollTop = a.day === null ? y + was.gap - strip.gap : PAST + strip.top(a.day) + a.off;
+      if (tuning.peek()) settle(was, el.scrollTop - y);
     }
     paint();
   }, [strip]);
+  /** While the layout is tried out, the days glide to where they belong instead of being there at once. `by`: how far the list was scrolled for it. */
+  const settle = (was: Strip, by: number) => {
+    const all = [...inner.current!.children] as HTMLElement[];
+    // Another choice may come before the last one has settled: then it goes on from where they are.
+    const now = all.map((x) => (x.getAnimations().some((a) => a.constructor === Animation) ? getComputedStyle(x) : null)).map((s) => s && [parseFloat(s.top), parseFloat(s.height)]);
+    all.forEach((x, i) => {
+      const d = x.dataset.day ? Number(x.dataset.day) : null;
+      const [top, h] = now[i] ?? (d === null ? [PAST - was.gap, was.gap] : [PAST + was.top(d), was.height(d)]);
+      still(x);
+      void run(x, [{ top: `${top + by}px`, height: `${h}px` }, { top: x.style.top, height: x.style.height }], SETTLE);
+    });
+  };
 
   /** Where the list stands when a day is at its top. */
   const topOf = (d: Day) => PAST + (d === t ? -skyH : live.current.top(d) - safe.value.top - HEAD_H);
@@ -278,6 +293,18 @@ export function Timeline() {
     jump(to);
   }, [n]);
 
+  // In Appearance it shows what a choice there changes: the sky, or today with its wave right under the header.
+  const tune = tuning.value;
+  useEffect(() => {
+    const el = ref.current;
+    if (!tune || !el?.clientHeight) return;
+    const to = tune === 'sky' ? topOf(t) : PAST - safe.value.top - HEAD_H - 34;
+    if (Math.abs(to - el.scrollTop) < 2) return;
+    if (!calm.value) return travel(to);
+    halt.current();
+    jump(to);
+  }, [tune, tune === 'sky' && skyH]);
+
   // Something new landed close by, but under the dock: a little further up it can be seen arriving.
   // Beside another view the list keeps its place, and only a day already half in sight is brought up.
   const sp = landing();
@@ -326,7 +353,7 @@ export function Timeline() {
   const w = size.w || PERIOD;
   const { y: ly } = fromDay(lead);
   return (
-    <div class="timeline">
+    <div class={`timeline${settings.value.ends ? ' ends' : ''}${settings.value.room ? '' : ' tight'}${tune ? ' tuned' : ''}`} style={`--row:${row.value}px;--words:${scale.value};--pad:${room.value.top}px`}>
       <div class="scroller" ref={ref} onScroll={onScroll} onClick={click} onKeyDown={step} role="region" onFocusIn={enter} onFocusOut={(e) => !inner.current!.contains(e.relatedTarget as Node | null) && setKeyed(null)} tabIndex={keyed !== null && days.includes(keyed) ? -1 : 0} aria-label={tr`Days`}>
         <div class="strip" ref={inner} style={`height:${PAST * 2}px`}>
           {/* One flat list: a day keeps its place in the page while others come and go. */}
@@ -361,15 +388,16 @@ function SkyPanel({ top, h, width, fit }: { top: number; h: number; width: numbe
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const text = briefing({ day: today.value, today: today.value, now: now.value, store, zone: zone.value, names: names.value, wx: forecast.value, place: place.value });
+  const { brief, sun, rain } = settings.value;
+  const text = brief && briefing({ day: today.value, today: today.value, now: now.value, store, zone: zone.value, names: names.value, wx: forecast.value, place: place.value });
   return (
     <section class="skypanel" style={`top:${top}px;height:${h}px;--bg:${toHex(sky.value.top)}`}>
-      <span class="sways"><Crest h={9} seed={5} width={width} /></span>
+      <span class="sways"><Crest h={wave(9)} seed={5} width={width} /></span>
       <SkyFill h={h}>
-        <Falling />
-        <Disc h={h} from={safe.value.top + HEAD_H} />
-        <div class="skywords" ref={words} style={`padding-top:${safe.value.top + HEAD_H + 6}px`}>
-          <p class="brief">{unbroken(text)}</p>
+        {rain && <Falling h={h} />}
+        {sun && <Disc h={h} from={safe.value.top + HEAD_H} />}
+        <div class={`skywords${sun ? '' : ' alone'}`} ref={words} style={`padding-top:${safe.value.top + HEAD_H + 6}px`}>
+          {text && <p class="brief">{unbroken(text)}</p>}
           {mode.value === 'sample' && (
             <button class="sample" onClick={() => push({ kind: 'connect' })}>
               {tr`Sample calendar. Use your own`}
@@ -388,7 +416,9 @@ function Band({ d, top, h, width, next, tab }: { d: Day; top: number; h: number;
   const isToday = d === t;
   const all = rowsFor(d);
   const rows = written(all, d);
+  const thin = slim(rows, d);
   const load = store.load(d);
+  const up = crestOf(d);
   const { y, m, d: num } = fromDay(d);
   const wx = forecast.value?.days.find((x) => x.day === d);
   const moon = settings.value.moon ? moonEvent(d, zone.value.offset(d * DAY_MS)) : null;
@@ -414,7 +444,7 @@ function Band({ d, top, h, width, next, tab }: { d: Day; top: number; h: number;
         nowAt = yy;
         break;
       }
-      yy += ROW;
+      yy += row.value;
     }
     if (!rows.some((r) => r.kind === 'event' && isPast(r))) nowAt = -1;
     if (rows.some((r) => r.kind === 'event' && r.occ!.start <= now.value && r.occ!.end > now.value)) nowAt = -1;
@@ -425,8 +455,8 @@ function Band({ d, top, h, width, next, tab }: { d: Day; top: number; h: number;
   const label = [isToday && tr`Today`, n.full(d), holiday, items ? many(items, 'item') : tr`nothing planned`].filter(Boolean).join(', ');
 
   return (
-    <section ref={el} class={`band${isToday ? ' today' : ''}${drop ? ' drop' : ''}${d < t ? ' gone' : ''}`} data-day={d} style={`top:${top}px;height:${h}px;--bg:${dayBg(d)};--ink:${dayInk(d)}`}>
-      <span class="sways"><Crest h={crestOf(d)} seed={d} width={width} k={d % 2 ? 1 : -1} /></span>
+    <section ref={el} class={`band${isToday ? ' today' : ''}${thin ? ' slim' : ''}${drop ? ' drop' : ''}${d < t ? ' gone' : ''}`} data-day={d} style={`top:${top}px;height:${h}px;--bg:${dayBg(d)};--ink:${dayInk(d)}`}>
+      <span class="sways"><Crest h={up} seed={d} width={width} k={d % 2 ? 1 : -1} /></span>
       {num === 1 && (
         <div class="mh">
           <b>{n.month(d)}</b>
@@ -438,12 +468,13 @@ function Band({ d, top, h, width, next, tab }: { d: Day; top: number; h: number;
         const [i, of] = r.part!;
         // It comes up out of the water under the sky of today, and under the name of a month, which it does not cross.
         const rises = i > 1 && (isToday || num === 1);
-        const top = i === 1 ? (num === 1 ? MONTH : 0) + 20 : num === 1 ? MONTH + 6 : isToday ? 2 : -20;
+        const over = Math.max(20, Math.ceil(up) + 1);
+        const top = i === 1 ? (num === 1 ? MONTH : 0) + room.value.top + 5 : num === 1 ? MONTH + 6 : isToday ? 2 : -over;
         return (
           <span
             key={r.key}
             class={`ribbon${i === 1 ? ' first' : rises ? ' rises' : ''}${i === of ? ' last' : ''}`}
-            style={`${tint(r.occ!)};left:calc(var(--rib) + ${laneOf(r.occ!)} * var(--lane));top:${top}px${i > 1 && !rises ? `;--up:${(20 - crestOf(d) / 2).toFixed(1)}px;--p:color-mix(in srgb, ${dayInk(d - 1)} 22%, ${dayBg(d - 1)})` : ''}`}
+            style={`${tint(r.occ!)};left:calc(var(--rib) + ${laneOf(r.occ!)} * var(--lane));top:${top}px${i > 1 && !rises ? `;--up:${(over - up / 2).toFixed(1)}px;--p:color-mix(in srgb, ${dayInk(d - 1)} 22%, ${dayBg(d - 1)})` : ''}`}
           />
         );
       })}
@@ -470,7 +501,7 @@ function Band({ d, top, h, width, next, tab }: { d: Day; top: number; h: number;
         <div class="wx">
           {wx && (
             <>
-              <WxIcon sky={wx.sky} size={19} label={tr(SKY_NAME[wx.sky])} />
+              <WxIcon sky={wx.sky} size={Math.round(19 * scale.value)} label={tr(SKY_NAME[wx.sky])} />
               <span>{showTemp(wx.hi, fahrenheit.value)}</span>
             </>
           )}
@@ -491,6 +522,9 @@ const NOW_WAVE = (() => {
   return p;
 })();
 
+/** When it begins and ends. What goes on for more than a day has no end to put beside its beginning. */
+const hours = (r: Row, d: Day): string => (r.kind === 'event' && r.occ!.day === d && r.occ!.end > r.occ!.start && r.occ!.end - r.occ!.start < DAY_MS ? names.value.tight(r.occ!.startMin, r.occ!.endMin) : r.time);
+
 function Line({ r, d, next, tab }: { r: Row; d: Day; next: Occ | null; tab?: number }) {
   const n = names.value;
   const o = r.occ;
@@ -505,7 +539,7 @@ function Line({ r, d, next, tab }: { r: Row; d: Day; next: Occ | null; tab?: num
   }
   return (
     <li class={`ln ${r.kind}${past ? ' past' : ''}${r.done ? ' done' : ''}${o?.ev.free ? ' free' : ''}${o && carried.value === o.id ? ' lifted' : ''}`} data-occ={o?.id}>
-      {live ? <time>{tr`Now`}</time> : <At t={r.time} />}
+      {live ? <time>{tr`Now`}</time> : <At t={settings.value.ends ? hours(r, d) : r.time} />}
       {r.kind === 'todo' ? (
         <button class="tick" aria-label={r.done ? tr`Mark as not done: ${r.text}` : tr`Mark as done: ${r.text}`} aria-pressed={r.done} tabIndex={tab} onClick={() => tickTodo(o!)} style={tint(o!)}>
           <Icon name="check" size={11} />
@@ -519,6 +553,7 @@ function Line({ r, d, next, tab }: { r: Row; d: Day; next: Occ | null; tab?: num
         <span>{r.text}</span>
         {isBar(r) && <em>{goesOn(r)}</em>}
         {r.late && <em>{tr`from ${today.value - o!.day < 7 ? within(n.weekday(o!.day, 'short')) : n.dayMonth(o!.day, 'short')}`}</em>}
+        {settings.value.places && !detail && o?.ev.place && <em class="at">{whereOf(o, true)}</em>}
       </button>
       {detail && <small class="more">{more}</small>}
     </li>

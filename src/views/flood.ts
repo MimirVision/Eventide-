@@ -2,12 +2,13 @@
 import type { Day } from '../core/cal.ts';
 import { crest, PERIOD } from '../ui/Crest.tsx';
 import { calm, drop, EASE, halt, leave, run } from '../ui/motion.ts';
+import { wave as swell } from '../ui/sizes.ts';
 import { dayBg, numeralIn, view, type Numeral, type OpenDay, type View } from '../state.ts';
 
 const UP = 620;
 const DOWN = 460;
 /** How high the waves are where the place has none of its own. */
-const WAVE = 12;
+const high = () => swell(12, 14);
 const PAGE = '.page:not([inert])';
 type Point = [x: number, y: number];
 const to = ([x, y]: Point): Keyframe => ({ transform: `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)` });
@@ -52,7 +53,7 @@ function wave(room: HTMLElement, day: Day, own: SVGSVGElement | null, down: bool
     same.style.transform = getComputedStyle(own).transform;
     same.style.animation = 'none';
     inner.append(same);
-  } else inner.innerHTML = `<svg class="crest" width="${n * PERIOD}" height="${WAVE + 2}" style="top:${-WAVE}px"><path d="${crest(WAVE, day, n)}"/></svg>`;
+  } else inner.innerHTML = `<svg class="crest" width="${n * PERIOD}" height="${high() + 2}" style="top:${-high()}px"><path d="${crest(high(), day, n)}"/></svg>`;
   // The upper one lies below the page, and so below the next day as well, should one be opened meanwhile. The lower one is part of it: they fade as one.
   if (down) room.append(out);
   else room.before(out);
@@ -63,13 +64,13 @@ function wave(room: HTMLElement, day: Day, own: SVGSVGElement | null, down: bool
 function flood(room: HTMLElement, day: Day, box: DOMRect, r: DOMRect, place: Element | null | undefined, back: boolean): Promise<unknown> {
   const across = r.left <= box.left + 1 && r.right >= box.right - 1;
   const own = across ? (place?.querySelector<SVGSVGElement>('.crest') ?? null) : null;
-  const high = own ? own.height.baseVal.value - 2 : WAVE;
+  const up = own ? own.height.baseVal.value - 2 : high();
   const left = Math.max(0, r.left - box.left);
   const right = Math.max(0, box.right - r.right);
   const top = Math.max(0, r.top - box.top);
   const under = Math.max(0, box.bottom - r.bottom);
   // The lower wave hangs below the edge, so the edge starts that much higher.
-  const bottom = under ? Math.min(under + high, box.height - top) : 0;
+  const bottom = under ? Math.min(under + up, box.height - top) : 0;
   const shut: Point[] = [[left, top], [-left - right, -top - bottom], [right, bottom]];
   const full: Point[] = [[0, 0], [0, 0], [0, 0]];
   const [from, goal] = back ? [frames(room).map(at), shut] : [shut, full];
@@ -129,7 +130,7 @@ function echo(room: HTMLElement, place: Element, box: DOMRect, r: DOMRect): void
 }
 
 /** A day without a place in the view behind: its water comes up from the bottom, and goes back down there. */
-const below = (box: DOMRect) => new DOMRect(box.left, box.bottom + 2 * WAVE, box.width, 0);
+const below = (box: DOMRect) => new DOMRect(box.left, box.bottom + 2 * high(), box.width, 0);
 
 export function rise(room: HTMLElement, { day, from, num: small, by: place }: OpenDay): Promise<unknown> {
   if (calm.value) return run(room, [{ opacity: 0 }, { opacity: 1 }], 140);
