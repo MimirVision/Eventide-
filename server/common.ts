@@ -12,6 +12,8 @@ export interface Env {
   fetchPublic?: (url: string, headers: Record<string, string>) => Promise<Response>;
   /** Hands a message to what sends the notifications of one account (bell.ts). Missing where nothing can be kept. */
   bell?: (name: string, message: object) => Promise<unknown>;
+  /** Asks for what goes along from device to device with one account (bag.ts). 428: its password has to be tried first. Missing where nothing can be kept. */
+  bag?: (name: string, pass: string, proven: boolean, body: string) => Promise<Response>;
   /** Optional. How often calendars are read for notifications, in minutes. */
   CHECK_EVERY?: string;
   /** Optional. Other places notifications may be sent to, as origins separated by commas. The makers of phones and browsers need not be named. */

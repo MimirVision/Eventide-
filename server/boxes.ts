@@ -1,18 +1,20 @@
-/** Where the notifying part keeps its things on a computer of one's own: a folder for each account, and a timer. */
+/** Where the server keeps things on a computer of one's own: a folder for each account, and a timer. */
 import { existsSync, readdirSync } from 'node:fs';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { Bell, type Box } from './bell.ts';
+import { Bag } from './bag.ts';
+import { Bell } from './bell.ts';
+import type { Box } from './box.ts';
 import type { Env } from './common.ts';
 
-export function bells(dir: string, env: Env): NonNullable<Env['bell']> {
-  const all = new Map<string, Bell>();
-  const open = (name: string): Bell => {
-    let bell = all.get(name);
-    if (!bell) {
+function boxes<T extends { wake(): Promise<void> }>(dir: string, make: (box: Box) => T): (name: string) => T {
+  const all = new Map<string, T>();
+  const open = (name: string): T => {
+    let one = all.get(name);
+    if (!one) {
       const folder = join(dir, name);
       let timer: NodeJS.Timeout | undefined;
-      const box: Box = {
+      one = make({
         async get(key) {
           const file = await readFile(join(folder, key)).catch(() => null);
           return file ? new Uint8Array(file) : undefined;
@@ -30,15 +32,27 @@ export function bells(dir: string, env: Env): NonNullable<Env['bell']> {
         },
         async wake(at) {
           clearTimeout(timer);
-          timer = setTimeout(() => void bell!.wake(), Math.min(Math.max(0, at - Date.now()), 2 ** 31 - 1));
+          timer = setTimeout(() => void one!.wake(), Math.min(Math.max(0, at - Date.now()), 2 ** 31 - 1));
           timer.unref();
         },
-      };
-      all.set(name, (bell = new Bell(box, env)));
+      });
+      all.set(name, one);
     }
-    return bell;
+    return one;
   };
   // After a restart they go on where they were.
   if (existsSync(dir)) for (const f of readdirSync(dir, { withFileTypes: true })) if (f.isDirectory()) void open(f.name).wake();
+  return open;
+}
+
+export function bells(dir: string, env: Env): NonNullable<Env['bell']> {
+  const open = boxes(dir, (box) => new Bell(box, env));
   return (name, message) => open(name).tell(message as Record<string, unknown>);
+}
+export function bags(dir: string, env: Env): NonNullable<Env['bag']> {
+  const open = boxes(dir, (box) => new Bag(box, env));
+  return async (name, pass, proven, body) => {
+    const heard = await open(name).answer(pass, proven, body);
+    return heard ? Response.json(heard) : new Response(null, { status: 428 });
+  };
 }

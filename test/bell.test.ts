@@ -2,7 +2,8 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { Bell, type Box } from '../server/bell.ts';
+import { Bell } from '../server/bell.ts';
+import type { Box } from '../server/box.ts';
 import type { Env, Session } from '../server/common.ts';
 import { WISHES, type Signup, type Standing, type Wishes } from '../src/core/notify.ts';
 import { device } from './device.ts';

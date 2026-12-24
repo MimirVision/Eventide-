@@ -6,7 +6,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { dirname, extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { brotliCompressSync, constants } from 'node:zlib';
-import { bells } from './boxes.ts';
+import { bags, bells } from './boxes.ts';
 import { gateway, type Env } from './gateway.ts';
 import { SECURITY } from './headers.ts';
 import { fetchPublic } from './public.ts';
@@ -31,8 +31,9 @@ function secret(): string {
 
 const { ALLOWED_USERS, CALDAV_SERVERS, ALLOW_HTTP, CHECK_EVERY, PUSH_SERVERS } = process.env;
 const env: Env = { SESSION_SECRET: secret(), ALLOWED_USERS, CALDAV_SERVERS, ALLOW_HTTP, CHECK_EVERY, PUSH_SERVERS, fetchPublic };
-// Notifications: what they need is kept beside the secret, sealed with it.
+// What notifications need, and what goes along from device to device: kept beside the secret, sealed with it.
 env.bell = bells(join(dirname(secretFile), 'bell'), env);
+env.bag = bags(join(dirname(secretFile), 'bag'), env);
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png',

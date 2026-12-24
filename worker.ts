@@ -1,5 +1,7 @@
 /** The same server as in server/node.ts, for Cloudflare Workers. */
-import { Bell as Watch, type Box } from './server/bell.ts';
+import { Bag } from './server/bag.ts';
+import { Bell as Watch } from './server/bell.ts';
+import type { Box } from './server/box.ts';
 import { Problem, type Env } from './server/common.ts';
 import { gateway } from './server/gateway.ts';
 
@@ -17,10 +19,16 @@ interface Objects {
   get(id: object): { fetch(url: string, init: RequestInit): Promise<Response> };
 }
 
-/** One for each account that has turned notifications on. It sleeps until something is due. */
+/**
+ * A box for one account, asleep until something is due. There are two kinds, told apart by their names: those that send the
+ * notifications, and those with what goes along from device to device. Each only ever does the one or the other.
+ */
 export class Bell {
+  private storage: Storage;
   private watch: Watch;
+  private bag: Bag;
   constructor({ storage }: { storage: Storage }, env: Env) {
+    this.storage = storage;
     const box: Box = {
       get: (key) => storage.get(key),
       put: (key, value) => storage.put(key, value),
@@ -32,28 +40,37 @@ export class Bell {
       wake: (at) => storage.setAlarm(at),
     };
     this.watch = new Watch(box, env);
+    this.bag = new Bag(box, env);
   }
   /** Only the gateway below can call this. */
   async fetch(req: Request): Promise<Response> {
     try {
+      if (new URL(req.url).hostname === 'bag') {
+        const heard = await this.bag.answer(req.headers.get('x-pass')!, req.headers.has('x-proven'), await req.text());
+        return heard ? Response.json(heard) : new Response(null, { status: 428 });
+      }
       return Response.json(await this.watch.tell(await req.json()));
     } catch (e) {
       if (e instanceof Problem) return Response.json({ code: e.code, message: e.message }, { status: e.status });
       throw e;
     }
   }
-  alarm = (): Promise<void> => this.watch.wake();
+  async alarm(): Promise<void> {
+    await ((await this.storage.get('cover')) ? this.bag : this.watch).wake();
+  }
 }
 
 export default {
   fetch(req: Request, env: Env & { BELL?: Objects }): Promise<Response> {
     const { BELL } = env;
-    const bell = BELL && (async (name: string, message: object) => {
-      const res = await BELL.get(BELL.idFromName(name)).fetch('https://bell/', { method: 'POST', body: JSON.stringify(message) });
+    const ask = async (name: string, url: string, headers: Record<string, string>, body: string) => {
+      const res = await BELL!.get(BELL!.idFromName(name)).fetch(url, { method: 'POST', headers, body });
+      if (res.ok || res.status === 428) return res;
       const said = (await res.json()) as { code: string; message: string };
-      if (!res.ok) throw new Problem(res.status, said.code, said.message);
-      return said;
-    });
-    return gateway(req, { ...env, bell });
+      throw new Problem(res.status, said.code, said.message);
+    };
+    const bell: Env['bell'] = BELL && (async (name, message) => (await ask(name, 'https://bell/', {}, JSON.stringify(message))).json());
+    const bag: Env['bag'] = BELL && ((name, pass, proven, body) => ask(`bag ${name}`, 'https://bag/', { 'x-pass': pass, ...(proven && { 'x-proven': '1' }) }, body));
+    return gateway(req, { ...env, bell, bag });
   },
 };

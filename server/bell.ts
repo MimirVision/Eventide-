@@ -17,19 +17,11 @@ import { UTC, utcToWall, wallMinutes, zoneFor } from '../src/core/tz.ts';
 import type { Calendar, Resource } from '../src/core/types.ts';
 import { fetchForecast, placeForZone, type Forecast } from '../src/core/weather.ts';
 import { tr } from '../src/core/words.ts';
-import { basic, dav, lock, Problem, publicHost, readLink, secretOf, unlock, type Env, type Session } from './common.ts';
+import { pack, unpack, type Box } from './box.ts';
+import { basic, dav, Problem, publicHost, readLink, secretOf, type Env, type Session } from './common.ts';
 import { asked, dayIn, lasts, newsOf, plan, shelfOf, speak, summary, together, zoneOf, type Happened, type Notice } from './plan.ts';
 import { mailbox, send, type Fate, type Stamps } from './push.ts';
 import { parseXml } from './xml.ts';
-
-/** Where things are kept, and what rings the alarm clock. Cloudflare and Node each have their own. */
-export interface Box {
-  get(key: string): Promise<Uint8Array<ArrayBuffer> | undefined>;
-  put(key: string, value: Uint8Array<ArrayBuffer>): Promise<void>;
-  drop(key: string): Promise<void>;
-  empty(): Promise<void>;
-  wake(at: number): Promise<void>;
-}
 
 interface Device extends Signup {
   /** When it was last in use, and how many news it has had since. */
@@ -162,15 +154,12 @@ export class Bell {
   // ---------------------------------------------------------------- the box
 
   private async store(key: string, value: unknown): Promise<void> {
-    const packed = new Response(new Blob([JSON.stringify(value)]).stream().pipeThrough(new CompressionStream('gzip')));
-    await this.box.put(key, await lock(new Uint8Array(await packed.arrayBuffer()), `eventide-bell-1 ${key}`, this.env));
+    await this.box.put(key, await pack(value, `eventide-bell-1 ${key}`, this.env));
   }
   /** Undefined: there is nothing. Null: it cannot be read, which means that the secret is another one. */
   private async fetch<T>(key: string): Promise<T | null | undefined> {
     const sealed = await this.box.get(key);
-    if (!sealed) return undefined;
-    const packed = await unlock(sealed, `eventide-bell-1 ${key}`, this.env);
-    return packed && ((await new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))).json()) as T);
+    return sealed && unpack<T>(sealed, `eventide-bell-1 ${key}`, this.env);
   }
   private open(): Promise<Account | null> {
     return (this.opened ??= (async () => {

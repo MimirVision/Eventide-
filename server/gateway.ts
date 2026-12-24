@@ -8,10 +8,11 @@
  * It stores nothing itself. The app-specific password travels inside a cookie that is encrypted with
  * SESSION_SECRET, cannot be read by scripts, and is only ever sent back to this server. Only for those who
  * turn notifications on, a copy is handed to bell.ts, which has to ask the calendar server while the app is closed.
+ * What is to be the same on every device of an account is kept by bag.ts.
  */
 import { answers } from '../src/core/caldav.ts';
 import { asking, isBook, versionOf, type Book } from '../src/core/cards.ts';
-import { allowed, APPLE, b64, basic, dav, enc, Problem, readLink, seal, secretOf, servers, silent, timed, unseal, WHOLE, YEAR, type Env, type Session } from './common.ts';
+import { allowed, APPLE, b64, basic, dav, enc, Problem, readLink, seal, secretOf, servers, silent, timed, TIMEOUT, unseal, WHOLE, YEAR, type Env, type Session } from './common.ts';
 import { publicKey } from './push.ts';
 import { parseXml, plain } from './xml.ts';
 
@@ -126,12 +127,13 @@ async function login(req: Request, env: Env, secure: boolean, before: Session | 
 
 // ---------------------------------------------------------------- notifications
 
-/** The one who watches this account's calendars. Named so that the name tells nobody whose it is. Apple's machines count as one: accounts move between them. */
-async function bellOf(s: Session, env: Env): Promise<string> {
+/** Stands for something without telling what it is. */
+async function markOf(what: string, env: Env): Promise<string> {
   const key = await crypto.subtle.importKey('raw', enc.encode(secretOf(env)), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  const who = `${servers(env).includes(s.o) ? s.o : APPLE}\n${s.u.toLowerCase()}`;
-  return b64(new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode(`eventide-bell-1\n${who}`))));
+  return b64(new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode(what))));
 }
+/** The one who watches this account's calendars. Apple's machines count as one: accounts move between them. */
+const bellOf = (s: Session, env: Env) => markOf(`eventide-bell-1\n${servers(env).includes(s.o) ? s.o : APPLE}\n${s.u.toLowerCase()}`, env);
 /** In passing: whatever comes of it, the app gets its answer. */
 const ring = async (s: Session, env: Env, message: object): Promise<void> => {
   if (env.bell) await env.bell(await bellOf(s, env), message).catch(() => undefined);
@@ -144,6 +146,29 @@ async function talk(req: Request, s: Session, env: Env): Promise<Response> {
   if (!['on', 'off', 'look', 'test', 'seen', 'later'].includes(String(m.do))) throw new Problem(400, 'form', 'That request could not be read.');
   const say = { ...m, session: s, origin: new URL(req.url).origin };
   return json(200, await env.bell(await bellOf(s, env), say));
+}
+
+// ---------------------------------------------------------------- what goes along from device to device
+
+/** An Apple Account has several addresses to sign in with, but only one folder. Elsewhere several people may share one. */
+const bagOf = (s: Session, env: Env) => markOf(`eventide-bag-1\n${servers(env).includes(s.o) ? `${s.o}\n${s.u.toLowerCase()}` : APPLE}\n${s.h}`, env);
+
+/**
+ * The cookie alone is not enough for this: it goes on being valid when its password was taken back at Apple's. So once a day the
+ * calendar server is asked whether the password is still good.
+ */
+async function bag(req: Request, s: Session, env: Env): Promise<Response> {
+  if (!env.bag) throw new Problem(501, 'nobag', 'This server cannot keep anything.');
+  const body = await limited(req, MAX_BODY);
+  const [name, pass] = await Promise.all([bagOf(s, env), markOf(`eventide-pass-1\n${s.p}`, env)]);
+  let r = await env.bag(name, pass, false, body);
+  if (r.status === 428) {
+    await ask(new URL(s.h, s.o), basic(s.u, s.p), 'current-user-principal', who, env, Date.now() + TIMEOUT).catch((e) => {
+      throw e instanceof Problem && e.code === 'denied' ? new Problem(401, 'signin', 'The calendar server no longer accepts this password.') : e;
+    });
+    r = await env.bag(name, pass, true, body);
+  }
+  return new Response(r.body, { status: r.status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
 }
 
 async function passDav(req: Request, s: Session, env: Env, secure: boolean): Promise<Response> {
@@ -254,13 +279,14 @@ export async function gateway(req: Request, env: Env): Promise<Response> {
       // Someone who keeps using the app stays signed in.
       const renew: Record<string, string> = Date.now() - s.t > 30 * 86_400_000 ? { 'set-cookie': cookie(secure, await seal({ ...s, t: Date.now() }, env), YEAR) } : {};
       const bell = env.bell ? await publicKey(env).catch(() => undefined) : undefined;
-      return json(200, { user: s.u, home: s.h, server: servers(env).includes(s.o) ? s.o : undefined, servers: servers(env), open, bell }, renew);
+      return json(200, { user: s.u, home: s.h, server: servers(env).includes(s.o) ? s.o : undefined, servers: servers(env), open, bell, bag: !!env.bag }, renew);
     }
     if (!s) throw new Problem(401, 'signin', 'Sign in again to keep syncing.');
     if (route === 'POST /api/dav') return await passDav(req, s, env, secure);
     if (route === 'POST /api/feed') return await feed(req, env);
     if (route === 'POST /api/contacts') return await contacts(req, s, env);
     if (route === 'POST /api/bell') return await talk(req, s, env);
+    if (route === 'POST /api/bag') return await bag(req, s, env);
     throw new Problem(404, 'none', 'There is nothing at this address.');
   } catch (e) {
     if (e instanceof Problem) return json(e.status, { error: e.code, message: e.message });
