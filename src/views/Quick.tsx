@@ -3,6 +3,7 @@ import type { ComponentChild } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { DAY_MS, type Day } from '../core/cal.ts';
 import { toHex } from '../core/color.ts';
+import type { Start } from '../core/drive.ts';
 import { untilOn } from '../core/event.ts';
 import { andList, cap, distant, relativeDay, span } from '../core/locale.ts';
 import { parseQuick, type Parse } from '../core/nlp.ts';
@@ -21,6 +22,7 @@ import { Tide } from '../ui/Tide.tsx';
 import { surface } from '../ui/tone.ts';
 import { addDraft, blankDraft, defaultCalendar, gone, holidayCountry, locale, names, now, nowMin, pop, PREVIEW, push, say, store, today, writable, zone } from '../state.ts';
 import { alarmText, ruleText } from './actions.ts';
+import { tripText, useTrips } from './Drive.tsx';
 import { toneOf } from './EventSheet.tsx';
 import { Finds, PlaceField, useAddresses } from './PlaceField.tsx';
 import { onMap } from './rows.ts';
@@ -34,6 +36,8 @@ interface Manual {
   rule?: null;
   /** None after all, or one that was looked up, for what the text said at the time. */
   place?: '' | (Spot & { of: string });
+  /** From where they drive there: then it has the time that takes. */
+  from?: Start['from'];
 }
 
 /** Everything beside the text, to go on with after it was closed by a slip. */
@@ -119,7 +123,10 @@ export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: a
   // A place that was only named: where it is, for the map and the car.
   const named = !PREVIEW && !placing && !todo && !!p.place && d.place === p.place && !d.geo && p.place.length > 2 && onMap(p.place) && !placeNames(store).some((x) => x.toLowerCase() === p.place.toLowerCase());
   const { found } = useAddresses(named ? p.place : '', 500);
-  const setPlace = (w: Spot) => setMan({ ...man, place: { ...w, of: p.place } });
+  const setPlace = ({ place, geo }: Spot) => setMan({ ...man, place: { place, geo, of: p.place } });
+  const { trips } = useTrips(d.allDay ? null : d.geo, on, start);
+  const trip = trips.find((t) => t.from === man.from);
+  if (trip) d.travel = trip.min;
 
   useLayoutEffect(() => {
     const fades = wide.value || calm.value;
@@ -250,6 +257,9 @@ export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: a
               ) : (
                 !todo && <button type="button" class="chip" onClick={place}><Icon name="map-pin" size={16} />{tr`Place`}</button>
               )}
+              {trip ? <Extra icon="car" text={tripText(trip)} off={() => drop({ from: undefined })} /> : trips.slice(0, 2).map((t) => (
+                <button key={t.from} type="button" class="chip guess" aria-label={tr`Add ${tripText(t)}`} onClick={() => drop({ from: t.from })}><Icon name="car" size={16} /><span class="ell">{tripText(t)}</span></button>
+              ))}
               {d.rule && <Extra icon="repeat" text={ruleText(d.rule, d.tz)} off={() => drop({ rule: null })} />}
               {d.url && <Extra icon="link-simple" text={d.url.replace(/^https?:\/\/(?:www\.)?/i, '')} off={() => back('link')} />}
               {d.alarms.map((a) => <Extra key={a} icon="bell" text={alarmText(a, d.allDay)} off={() => drop({ alert: null })} />)}

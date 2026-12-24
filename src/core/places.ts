@@ -9,6 +9,8 @@ export interface Found {
   place: string;
   /** Nothing when the number is only known from what was typed: the address is right then, and the middle of the street is not. */
   geo: [number, number] | null;
+  /** That middle of the street, for whoever only needs to know about where it is. */
+  near?: [number, number];
 }
 
 interface Feature {
@@ -52,7 +54,7 @@ export function readPlaces(json: unknown, q: string, n = 6): Found[] {
     const rest = [...new Set([name && line, area || p.state, p.country])].filter((x) => x && x !== title) as string[];
     const detail = rest.join(', ');
     const place = name && detail ? `${title}\n${detail}` : [title, detail].filter(Boolean).join(', ');
-    if (!out.some((x) => x.place === place)) out.push({ title, detail, place, geo: guessed ? null : [lat, lon] });
+    if (!out.some((x) => x.place === place)) out.push({ title, detail, place, geo: guessed ? null : [lat, lon], ...(guessed && { near: [lat, lon] }) });
   }
   return out.slice(0, n);
 }

@@ -1,6 +1,7 @@
 /** App-wide state. Views read signals; every action lives here so all views behave alike. */
 import { batch, computed, effect, signal } from '@preact/signals';
 import { DAY_MS, dow, toDay, type Day } from './core/cal.ts';
+import type { Base } from './core/drive.ts';
 import { answerOcc, copyIcs, createIcs, draftOf, newRhythm, rebase, removeOcc, saveEdit, setHomeZone, withUid, type Change } from './core/event.ts';
 import { answerIn, partyOf, type Answer } from './core/guests.ts';
 import { andList, detectLocale, homeAfter, many, Names, type Home } from './core/locale.ts';
@@ -62,6 +63,9 @@ export interface Settings extends Layout {
   mix: Mix;
   appearance: 'auto' | 'light' | 'dark';
   place: Place | null;
+  /** Where one sets out from. With neither of them nobody is asked how long the drive is. */
+  home: Base | null;
+  work: Base | null;
   tz: string | null;
   fahrenheit: boolean | null;
   h12: boolean | null;
@@ -119,7 +123,7 @@ export const STANDARD: Layout = {
   heading: 'plain', start: null, left: false,
 };
 export const DEFAULTS: Settings = {
-  ...STANDARD, form: 1, lang: null, theme: 'eventide', mix: DEFAULT_MIX, appearance: 'auto', place: null, tz: null, fahrenheit: null, h12: null, weekStart: null,
+  ...STANDARD, form: 1, lang: null, theme: 'eventide', mix: DEFAULT_MIX, appearance: 'auto', place: null, home: null, work: null, tz: null, fahrenheit: null, h12: null, weekStart: null,
   phoneWords: false, holidays: null, dayFrom: 7, dayTo: 23, fullDay: false, hourPx: 52, length: 60, alert: null,
   defaultCal: null, hidden: [], friends: [], family: [], modules: ['schedule', 'todos', 'weather', 'birthdays', 'back'], modulesOff: [], schedule: 'cards', week: null, month: 'swell',
   year: 'ridge', motion: 'auto', welcomed: false, looks: {}, locked: [], sets: [], set: null, told: {}, notify: WISHES, quiet: [], once: true, copy: { busy: false, as: '' },
@@ -469,6 +473,7 @@ export type Layer =
   | { kind: 'connect' }
   | { kind: 'calendar'; id: string }
   | { kind: 'place' }
+  | { kind: 'bases' }
   | { kind: 'arrange' }
   | { kind: 'news' }
   | { kind: 'notify' }

@@ -16,9 +16,10 @@ import { later, on } from '../data/bell.ts';
 import { Chip } from '../ui/bits.tsx';
 import { Icon, WxIcon, type IconName } from '../ui/Icon.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
-import { answered, canEdit, deleteOcc, depthOf, fahrenheit, forecast, names, now, openDay, openedDay, palette, pop, push, reply, say, store, tickTodo, today, zone } from '../state.ts';
+import { answered, canEdit, deleteOcc, depthOf, fahrenheit, forecast, names, now, openDay, openedDay, palette, pop, push, reply, saveDraft, say, store, tickTodo, today, zone } from '../state.ts';
 import { alarmText, copy, eventText, ruleText, shareText, usualAlert, whenText } from './actions.ts';
 import { Dot } from './Dot.tsx';
+import { tripText, useTrips } from './Drive.tsx';
 import { ageOf, colorOf, MEET, onMap } from './rows.ts';
 
 export const toneOf = (day: number) => {
@@ -137,6 +138,8 @@ export function EventSheet({ n: id, leaving, occ: given, rung }: { n: number; le
   const again = !o.repeats ? echoes(o) : null;
   // Without an alert of its own it rings as was chosen for such events, unless somebody said that it should not.
   const usual = (o.allDay ? o.day > t : o.start > now.value) && todo !== 'done' ? usualAlert(ev.calId, o.allDay, ev.travel) : null;
+  // Until it begins, and as long as nobody has said how long it takes.
+  const { trips } = useTrips(cur && !o.allDay && !ev.travel && !todo && o.start > now.value ? ev.geo : null, o.day, o.startMin, ev.key);
   return (
     <Sheet
       n={id}
@@ -192,6 +195,12 @@ export function EventSheet({ n: id, leaving, occ: given, rung }: { n: number; le
             {where.split('\n').map((l, i) => (i ? <em key={i}><Linked text={l} /></em> : <span key={i}><Linked text={l} /></span>))}
           </Fact>
         )}
+        {trips.slice(0, 2).map((x) => (
+          <Fact key={x.from} icon="car" action={edit && <button class="chip" aria-label={tr`Add ${tripText(x)}`} onClick={() => void saveDraft(o, { ...draftOf(o), travel: x.min })}>{tr`Add`}</button>}>
+            {tripText(x)}
+            <em>{tr`Leave at ${n.time(o.startMin - x.min)}, without traffic`}</em>
+          </Fact>
+        ))}
         {ev.travel > 0 && <Fact icon="car">{tr`Leave at ${n.time(o.startMin - ev.travel)}, ${span(ev.travel)} on the way`}</Fact>}
         {wx && <Fact icon={<WxIcon sky={wx.sky} size={21} night={o.startMin < 360 || o.startMin > 1260} />}>{tr(SKY_NAME[wx.sky])}, {showTemp(wx.temp, fahrenheit.value)}{wx.rain > 0 ? `, ${tr`${wx.rain}\u00a0mm that hour`}` : ''}</Fact>}
         {local && <Fact icon="clock">{local}</Fact>}

@@ -6,6 +6,7 @@ import { findPlaces, knownPlaces, placeForZone, type Place } from '../core/weath
 import { lang, LANGS, langOf, tr } from '../core/words.ts';
 import { on } from '../data/bell.ts';
 import { backup } from '../data/library.ts';
+import { able } from '../data/ways.ts';
 import { Seg, Toggle } from '../ui/bits.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { through } from '../ui/keyboard.ts';
@@ -70,6 +71,7 @@ export function SettingsSheet({ n, leaving }: { n: number; leaving?: boolean }) 
             {[0, -5, -10, -15, -30, -60, -120, -1440].map((m) => <option key={m} value={m}>{alarmText(m)}</option>)}
           </select>
         </label>
+        {able.value && <button class="line" onClick={() => push({ kind: 'bases' })}><span>{tr`Home and work`}<em>{tr`for the time it takes to drive there`}</em></span><em>{(s.home ?? s.work)?.place.split(/[\n,]/)[0] ?? tr`Add`}</em><Icon name="caret-right" size={14} /></button>}
       </div>
       <p class="fine">{on.value ? tr`Alerts are saved inside the event, and Eventide rings them.` : tr`Alerts are saved inside the event. The iPhone’s own Calendar rings them, or Eventide itself once you turn on its notifications.`}</p>
 
@@ -136,7 +138,7 @@ export function SettingsSheet({ n, leaving }: { n: number; leaving?: boolean }) 
           </dl>
         </>
       )}
-      <p class="fine about">Eventide 1.5.1. {tr`Forecasts by Open-Meteo, addresses by OpenStreetMap, icons by Phosphor. Sun, moon and holidays are worked out on the device.`}</p>
+      <p class="fine about">Eventide 1.6. {tr`Forecasts by Open-Meteo, addresses and driving times by OpenStreetMap, icons by Phosphor. Sun, moon and holidays are worked out on the device.`}</p>
     </Sheet>
   );
 }

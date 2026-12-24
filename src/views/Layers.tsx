@@ -2,6 +2,7 @@ import { layers, type Placed } from '../state.ts';
 import { AskSheet, ScopeSheet } from './Ask.tsx';
 import { Connect } from './Connect.tsx';
 import { CopySheet } from './Copy.tsx';
+import { BasesSheet } from './Drive.tsx';
 import { Editor } from './Editor.tsx';
 import { EventSheet } from './EventSheet.tsx';
 import { FreeTimes } from './Free.tsx';
@@ -42,6 +43,7 @@ function One({ l }: { l: Placed }) {
     case 'connect': return <Connect {...p} />;
     case 'calendar': return <CalendarSheet {...p} id={l.id} />;
     case 'place': return <PlaceSheet {...p} />;
+    case 'bases': return <BasesSheet {...p} />;
     case 'news': return <NewsSheet {...p} />;
     case 'notify': return <NotifySheet {...p} />;
     case 'bin': return <BinSheet {...p} />;

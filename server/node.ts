@@ -29,8 +29,8 @@ function secret(): string {
   return readFileSync(file, 'utf8').trim();
 }
 
-const { ALLOWED_USERS, CALDAV_SERVERS, ALLOW_HTTP, CHECK_EVERY, PUSH_SERVERS } = process.env;
-const env: Env = { SESSION_SECRET: secret(), ALLOWED_USERS, CALDAV_SERVERS, ALLOW_HTTP, CHECK_EVERY, PUSH_SERVERS, fetchPublic };
+const { ALLOWED_USERS, CALDAV_SERVERS, ALLOW_HTTP, CHECK_EVERY, PUSH_SERVERS, ROUTE_SERVERS } = process.env;
+const env: Env = { SESSION_SECRET: secret(), ALLOWED_USERS, CALDAV_SERVERS, ALLOW_HTTP, CHECK_EVERY, PUSH_SERVERS, ROUTE_SERVERS, fetchPublic };
 // What notifications need, and what goes along from device to device: kept beside the secret, sealed with it.
 env.bell = bells(join(dirname(secretFile), 'bell'), env);
 env.bag = bags(join(dirname(secretFile), 'bag'), env);

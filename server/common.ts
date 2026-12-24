@@ -18,6 +18,8 @@ export interface Env {
   CHECK_EVERY?: string;
   /** Optional. Other places notifications may be sent to, as origins separated by commas. The makers of phones and browsers need not be named. */
   PUSH_SERVERS?: string;
+  /** Optional. Other services for driving times, as addresses separated by commas. They have to speak like OSRM. */
+  ROUTE_SERVERS?: string;
 }
 
 export interface Session {
@@ -200,7 +202,7 @@ export async function readLink(link: string, etag: string, env: Env, spend?: () 
   }
   throw new Problem(502, 'link', 'That link kept redirecting.');
 }
-async function capped(res: Response, max: number): Promise<Uint8Array<ArrayBuffer>> {
+export async function capped(res: Response, max: number): Promise<Uint8Array<ArrayBuffer>> {
   const reader = res.body?.getReader();
   const parts: Uint8Array[] = [];
   let n = 0;

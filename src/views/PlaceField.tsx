@@ -2,16 +2,19 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { searchPlaces, type Found } from '../core/places.ts';
 import { suggestPlaces, whole } from '../core/suggest.ts';
+import { knownPlaces } from '../core/weather.ts';
 import { tr, trx } from '../core/words.ts';
 import { place as home, PREVIEW, store } from '../state.ts';
 import { Chip } from '../ui/bits.tsx';
-import { Icon } from '../ui/Icon.tsx';
+import { Icon, type IconName } from '../ui/Icon.tsx';
 import { composing, entered } from '../ui/keyboard.ts';
 import { onMap } from './rows.ts';
 
-interface Where {
+export interface Where {
   place: string;
   geo: [number, number] | null;
+  /** About where it is, when the spot itself is not known. */
+  near?: [number, number];
 }
 
 /** Addresses for what is written, once somebody has stopped to look. What was found for fewer letters stays until there is something better. */
@@ -21,7 +24,11 @@ export function useAddresses(want: string, wait = 280): { found: Found[]; note: 
   useEffect(() => {
     setNote('');
     if (!want) return setFound([]);
-    if (PREVIEW) return setNote(tr`The installed app also looks up addresses here.`);
+    if (PREVIEW) {
+      const some = knownPlaces(want, home.peek()).slice(0, 4);
+      setFound(some.map((p) => ({ title: p.name, detail: p.detail, place: p.name, geo: [p.lat, p.lon] })));
+      return setNote(some.length ? '' : tr`The preview knows about sixty large cities. The installed app finds any address.`);
+    }
     const off = new AbortController();
     const t = setTimeout(async () => {
       try {
@@ -57,12 +64,12 @@ export const Finds = ({ list, pick, pins }: { list: Found[]; pick: (f: Found, by
         </li>
       ))}
     </ul>
-    <p class="fine source">{trx`Addresses © ${<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>} contributors`}</p>
+    <p class="fine source">{PREVIEW ? tr`The preview knows about sixty large cities. The installed app finds any address.` : trx`Addresses © ${<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>} contributors`}</p>
   </>
 );
 
 /** `done`: it has been opened for this one thing, and can go. True when somebody is through with it, false when they have gone elsewhere. */
-export function PlaceField({ place, set, done }: { place: string; set: (w: Where) => void; done?: (through: boolean) => void }) {
+export function PlaceField({ place, set, done, as }: { place: string; set: (w: Where) => void; done?: (through: boolean) => void; as?: { icon: IconName; label: string; hint: string } }) {
   const box = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(!!done);
@@ -88,7 +95,7 @@ export function PlaceField({ place, set, done }: { place: string; set: (w: Where
   }, [some]);
 
   const pick = (w: Where, byKey: boolean) => {
-    set({ place: w.place, geo: w.geo });
+    set({ place: w.place, geo: w.geo, ...(w.near && { near: w.near }) });
     setTyped(false);
     if (done) done(true);
     else if (byKey) field.current!.focus();
@@ -108,8 +115,8 @@ export function PlaceField({ place, set, done }: { place: string; set: (w: Where
     <div ref={box} onKeyDown={step} onFocusIn={() => setOpen(true)}
       onFocusOut={(e) => !box.current!.contains(e.relatedTarget as Node | null) && setTimeout(() => box.current && !box.current.contains(document.activeElement) && (setOpen(false), done?.(false)), 200)}>
       <label class="line text">
-        <Icon name="map-pin" size={19} />
-        <input ref={field} value={line} placeholder={tr`Place or address`} aria-label={tr`Place`} autocomplete="off" autocorrect="off" spellcheck={false} enterkeyhint="done"
+        <Icon name={as?.icon ?? 'map-pin'} size={19} />
+        <input ref={field} value={line} placeholder={as?.hint ?? tr`Place or address`} aria-label={as?.label ?? tr`Place`} autocomplete="off" autocorrect="off" spellcheck={false} enterkeyhint="done"
           onKeyDown={(e) => entered(e) && (e.preventDefault(), done ? done(true) : e.currentTarget.blur())}
           onInput={(e) => { setTyped(true); set({ place: e.currentTarget.value, geo: null }); }} />
         {done && <button type="button" class="chip" onClick={() => done(true)}>{tr`Done`}</button>}

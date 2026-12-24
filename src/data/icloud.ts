@@ -26,6 +26,7 @@ import { db, later, noRoom, type CalendarRow, type Queued } from './db.ts';
 import { came, close, reread } from './journal.ts';
 import { begin, COLORS, dressed, forgetAll, freshId, putCalendar, relay, removeCalendar, sortCals, tell, type News } from './library.ts';
 import { trail } from './trail.ts';
+import { forget as forgetWays } from './ways.ts';
 
 const DAY = 86_400_000;
 const rows = new Map<string, CalendarRow>();
@@ -884,6 +885,7 @@ async function leave(): Promise<void> {
   behind.value = null;
   close();
   part();
+  forgetWays();
   setSync({ phase: 'idle', last: null, waiting: 0, note: '' });
   const cals = store.calendars.peek();
   const { stay } = await db.leave();

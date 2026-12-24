@@ -16,6 +16,7 @@ import { PlaceField } from './PlaceField.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
 import { addDraft, blankDraft, layers, names, pop, push, saveDraft, say, store, weekStart, writable, zone } from '../state.ts';
 import { alarmText, ruleText, usualAlert } from './actions.ts';
+import { Trips } from './Drive.tsx';
 import { toneOf } from './EventSheet.tsx';
 import { colorOf } from './rows.ts';
 
@@ -183,7 +184,7 @@ export function Editor({ n: id, leaving, draft, todo: ticked, occ }: { n: number
       </div>
 
       <div class="group">
-        <PlaceField place={d.place} set={up} />
+        <PlaceField place={d.place} set={({ place, geo }) => up({ place, geo })} />
         {!d.allDay && (
           <label class="line">
             <span>{tr`Time to get there`}</span>
@@ -192,6 +193,7 @@ export function Editor({ n: id, leaving, draft, todo: ticked, occ }: { n: number
             </select>
           </label>
         )}
+        {!d.allDay && !away && <Trips to={d.geo} day={on} min={mins(d.start)} not={occ?.ev.key} travel={d.travel} set={(travel) => up({ travel })} />}
       </div>
 
       <div class="group">

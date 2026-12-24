@@ -13,6 +13,7 @@
 import { answers } from '../src/core/caldav.ts';
 import { asking, isBook, versionOf, type Book } from '../src/core/cards.ts';
 import { allowed, APPLE, b64, basic, dav, enc, Problem, readLink, seal, secretOf, servers, silent, timed, TIMEOUT, unseal, WHOLE, YEAR, type Env, type Session } from './common.ts';
+import { drives } from './drive.ts';
 import { publicKey } from './push.ts';
 import { parseXml, plain } from './xml.ts';
 
@@ -298,6 +299,7 @@ export async function gateway(req: Request, env: Env): Promise<Response> {
     if (route === 'POST /api/dav') return await passDav(req, s, env, secure);
     if (route === 'POST /api/feed') return await feed(req, env);
     if (route === 'POST /api/contacts') return await contacts(req, s, env);
+    if (route === 'POST /api/drive') return json(200, await drives(await read(req), env));
     if (route === 'POST /api/bell') return await talk(req, s, env);
     if (route === 'POST /api/bag') return await bag(req, s, env);
     throw new Problem(404, 'none', 'There is nothing at this address.');
