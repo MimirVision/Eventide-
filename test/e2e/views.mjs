@@ -1897,6 +1897,16 @@ part('laid out beside a larger view', async ({ page, check }) => {
   check('it opens with one of those beside the days', views.join() === 'The week,The month,The year,The view used last', views.join());
 }, COMPUTER);
 
+part('a notch the phone tells about late', async ({ page, check }) => {
+  const at = (css) => page.locator(css).first().evaluate((e) => Math.round(e.getBoundingClientRect().top));
+  const [name, words] = [await at('.thead .tline'), await at('.skywords > *')];
+  await sleep(600); // the app has looked for it, twice
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 59, bottom: 34 } });
+  check('the month goes down', await until(async () => (await at('.thead .tline')) === name + 59), await at('.thead .tline'));
+  check('and what is told below it with it', await until(async () => (await at('.skywords > *')) === words + 59, 1500), `${words} to ${await at('.skywords > *')}`);
+});
+
 part('the view it opens with', async ({ page, check }) => {
   const opens = async () => {
     await page.reload();

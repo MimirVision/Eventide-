@@ -29,10 +29,11 @@ export function watchSafeArea(): void {
     const v = safe.value;
     if (top !== v.top || bottom !== v.bottom || left !== v.left || right !== v.right) safe.value = { top, bottom, left, right };
   };
-  // iOS sometimes updates these only after the turn has finished.
+  // iOS tells these late now and then: a while after the start, or when a turn has long finished.
   const soon = () => (read(), setTimeout(read, 400));
   soon();
   addEventListener('resize', soon);
+  new ResizeObserver(read).observe(probe, { box: 'border-box' });
 }
 
 /**
