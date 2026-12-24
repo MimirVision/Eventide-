@@ -787,13 +787,14 @@ async function round(byHand: boolean): Promise<void> {
   clearTimeout(timer);
   began = Date.now();
   setSync({ phase: 'working', note: '' });
+  let along: boolean | undefined;
   try {
     await align();
     await push(false);
     const found = await look(acc.home);
     if (!found.list.length && [...rows.keys()].some((k) => k.startsWith('ic:'))) throw new Trouble('server', 'The calendar server sent no calendars.');
     await take(found);
-    const along = await trade(byHand);
+    along = await trade(byHand);
     await pullAll(found.list, byHand);
     await feeds(byHand);
     await birthdays(byHand);
@@ -809,6 +810,8 @@ async function round(byHand: boolean): Promise<void> {
     trail(`sync stopped: ${t.kind}${t.status ? ` ${t.status}` : ''}. ${t.message}${e instanceof Trouble ? '' : place(e)}`, true);
     if (t.kind === 'signin') setSync({ phase: 'signin', note: t.message });
     else {
+      // What goes along from device to device does not need the calendar server.
+      if (along === undefined && t.kind !== 'offline') await trade(byHand).catch(() => undefined);
       trouble++;
       const alive = t.kind === 'offline' && navigator.onLine; // the phone is online, and only the server is silent
       setSync(t.kind === 'offline' ? { phase: 'offline', note: alive ? 'Your server does not answer' : '' } : { phase: 'problem', note: t.message });

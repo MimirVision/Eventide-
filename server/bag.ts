@@ -6,7 +6,7 @@
  * have changed the same thing work it out themselves (src/core/bag.ts, src/data/bag.ts). What was taken out leaves a note, so
  * that every device hears of it.
  */
-import { said, type Heard, type Say, type Thing } from '../src/core/bag.ts';
+import { said, type Heard, type Mate, type Say, type Thing } from '../src/core/bag.ts';
 import { pack, unpack, type Box } from './box.ts';
 import { b64, Problem, secretOf, type Env } from './common.ts';
 
@@ -25,6 +25,8 @@ interface Cover {
   good: Record<string, number>;
   /** The day it was last in use. */
   used: number;
+  /** The devices that take part, by the numbers they have made up. */
+  with?: Record<string, Mate>;
 }
 
 const DAY = 86_400_000;
@@ -35,6 +37,8 @@ const PAGE = 1_900_000;
 const ALL = 12_000_000;
 /** So much in one answer. The rest comes when it is asked for. */
 const ANSWER = 900_000;
+/** A device that has not been here for so long is not named any more. */
+const AWAY = 60 * DAY;
 /** The page for everything that is no event. */
 const FRONT = 'things';
 
@@ -110,11 +114,27 @@ export class Bag {
     if (typeof say.on === 'boolean' && say.on !== c.on) {
       await this.box.empty();
       this.pages.clear();
-      c = { ...c, id: newId(), on: say.on, seq: 0, pages: {}, sizes: {}, used: 0 };
+      c = { ...c, id: newId(), on: say.on, seq: 0, pages: {}, sizes: {}, used: 0, with: {} };
+      write = true;
+    }
+    if (typeof say.bye === 'string' && c.with?.[say.bye]) {
+      delete c.with[say.bye];
       write = true;
     }
 
     const heard: Heard = { id: c.id, on: c.on, seq: c.seq, things: [], done: {}, held: [], lost: [] };
+    const { me } = say;
+    if (c.on && me && typeof me.n === 'string' && /^[\w-]{8,60}$/.test(String(me.id))) {
+      const n = me.n.slice(0, 40);
+      const old = c.with?.[me.id];
+      if (!old || old.n !== n || now - old.at > 60_000) {
+        const all = Object.entries({ ...c.with, [me.id]: { n, at: now } }).filter(([, x]) => now - x.at < AWAY);
+        c.with = Object.fromEntries(all.sort(([, a], [, b]) => b.at - a.at).slice(0, 20));
+        write = true;
+      }
+      const { [me.id]: own, ...others } = c.with!;
+      heard.with = [{ ...own, me: true }, ...Object.values(others).sort((a, b) => b.at - a.at)];
+    }
     const changed = new Set<string>();
     const gone = new Set<string>();
     if (c.on && say.id === c.id) {

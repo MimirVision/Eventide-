@@ -4,6 +4,7 @@ import { many } from '../core/locale.ts';
 import { heard, tr, trx } from '../core/words.ts';
 import { account, behind, house, remote, servers, sync } from '../data/account.ts';
 import { former, goBack, known, possible, together } from '../data/bag.ts';
+import { called, standalone } from '../data/device.ts';
 import { forgetAll, importFiles, lock } from '../data/library.ts';
 import { report } from '../data/report.ts';
 import { Toggle } from '../ui/bits.tsx';
@@ -12,9 +13,8 @@ import { run } from '../ui/motion.ts';
 import { Sheet } from '../ui/Sheet.tsx';
 import { goTo, local, mode, pop, popAll, PREVIEW, push, say, set, store, today } from '../state.ts';
 import { copyText } from './actions.ts';
-import { Stuck, SyncLine } from './MenuSheet.tsx';
+import { ago, Stuck, SyncLine } from './MenuSheet.tsx';
 
-const standalone = () => matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
 export const inPhoneBrowser = () => /iPhone|iPad|Android/i.test(navigator.userAgent) && !standalone();
 
 /** While someone fetches a password elsewhere, the phone may close the app behind their back. Then it opens where they were. */
@@ -183,7 +183,7 @@ function Along() {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
   if (!possible.value) return null;
-  const { on } = known.value;
+  const { on, with: all = [] } = known.value;
   const turn = async (v: boolean) => {
     if (busy) return;
     setBusy(true);
@@ -205,8 +205,10 @@ function Along() {
           <span>{tr`The same on all your devices`}<em>{tr`settings, links and your own calendars`}</em></span>
           <Toggle on={on} onChange={(v) => void turn(v)} label={tr`The same on all your devices`} />
         </label>
+        {on && all.map((d) => <div class="line mate"><span>{called(d)}</span><em>{d.me ? tr`this device` : ago(d.at)}</em></div>)}
       </div>
       {wrong && <p class="oops" role="alert"><Icon name="warning-circle" size={17} />{wrong}</p>}
+      {on && all.length === 1 && <p>{tr`No other device has reported in yet. Open Eventide on the others, and sign in the same way as here.`}</p>}
       <p class="fine">{on ? tr`Sign in the same way on another device, and they are there. Your server keeps them, encrypted. What is shown, how, and what you are notified of is up to each device.` : tr`Each device has its own, and your server keeps nothing of it.`}</p>
       {former.value && <button class="linkish" onClick={goBack}>{tr`Use the settings this device had before`}</button>}
     </>

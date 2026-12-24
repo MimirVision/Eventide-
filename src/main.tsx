@@ -11,6 +11,7 @@ import { watchSafeArea } from './ui/hooks.ts';
 import { keepPlace } from './ui/hot.ts';
 import { watchKeys, watchViewport } from './ui/keyboard.ts';
 import { watchTextSize } from './ui/textsize.ts';
+import { resumeSpot, stayFresh } from './ui/fresh.ts';
 import { arrive } from './views/arrive.ts';
 import { keepFirst, reveal } from './views/first.ts';
 import { resume } from './views/Connect.tsx';
@@ -21,6 +22,7 @@ async function start() {
   watchSafeArea();
   watchViewport();
   watchKeys();
+  if (!__PREVIEW__) resumeSpot();
   render(<App />, document.getElementById('app')!);
   shortcut();
   resume();
@@ -36,25 +38,12 @@ async function start() {
       return true;
     });
   }
-  if (!PREVIEW && import.meta.env.PROD && 'serviceWorker' in navigator) stayFresh(navigator.serviceWorker);
-}
-/** The app opens from the copy on the device. A newer version arrives behind it and is there the next time, or at once if asked. */
-function stayFresh(sw: ServiceWorkerContainer) {
-  let had = !!sw.controller;
-  sw.addEventListener('controllerchange', () => {
-    if (had) say(tr`There is a new version of Eventide`, { label: tr`Use it`, run: () => location.reload() }, 12_000);
-    had = true;
-  });
-  // A tap on a notification, with the app already open.
-  sw.addEventListener('message', (e: MessageEvent<{ open?: string }>) => void (e.data?.open !== undefined && arrive(e.data.open)));
-  let looked = Date.now();
-  void sw.register('/sw.js').then((r) =>
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState !== 'visible' || Date.now() - looked < 3_600_000) return;
-      looked = Date.now();
-      void r.update().catch(() => undefined);
-    }),
-  ).catch(() => undefined);
+  if (!PREVIEW && import.meta.env.PROD && 'serviceWorker' in navigator) {
+    const sw = navigator.serviceWorker;
+    stayFresh(sw);
+    // A tap on a notification, with the app already open.
+    sw.addEventListener('message', (e: MessageEvent<{ open?: string }>) => void (e.data?.open !== undefined && arrive(e.data.open)));
+  }
 }
 /** The icon's own menu (hold it) opens "/?new" or "/?search". `?new=Lunch tomorrow at 1` starts with that text. A notification says what it is about. */
 function shortcut() {

@@ -207,6 +207,37 @@ describe('the bag on the server', () => {
     // What it knew of the versions before is worth nothing now: it hears everything, and has nothing taken from it.
     expect(await say({ since: 3, put: [thing('set:theme', 'forest', 1)] })).toMatchObject({ id: on.id, done: {}, things: [], seq: 0 });
   });
+  it('names the devices that take part: the one that asks, and the others by when they were here', async () => {
+    const here = async (id: string, n: string, more: Say = {}) => (await say({ since: 0, me: { id, n }, ...more })).with;
+    expect(await here('phone-1234', 'iphone')).toEqual([{ n: 'iphone', at: T0, me: true }]);
+    clock += 300_000;
+    expect(await here('computer-1', 'windows web')).toEqual([{ n: 'windows web', at: clock, me: true }, { n: 'iphone', at: T0 }]);
+    // It is not written down each time, and what is written down lasts.
+    const writes = box.writes.length;
+    await here('computer-1', 'windows web');
+    expect(box.writes.length).toBe(writes);
+    bag = new Bag(box, env, () => clock);
+    clock += 60_001;
+    expect((await here('phone-1234', 'iphone'))!.map((d) => d.n)).toEqual(['iphone', 'windows web']);
+    // Whoever does not say who they are is not counted, and hears nothing of the others.
+    expect(await say({ since: 0 })).not.toHaveProperty('with');
+    for (const id of ['', 'short', 'x'.repeat(61), '../../cover', 7 as unknown as string]) expect(await here(id, 'mac')).toBeUndefined();
+    expect((await here('phone-1234', 'x'.repeat(99)))![0].n).toHaveLength(40);
+  });
+  it('forgets a device that has signed out, or has not been here for two months', async () => {
+    const here = async (id: string, n: string) => (await say({ since: 0, me: { id, n } })).with!.map((d) => d.n);
+    await here('phone-1234', 'iphone');
+    await here('tablet-1234', 'ipad');
+    await say({ bye: 'tablet-1234' });
+    await say({ bye: 'nobody-knows' });
+    expect(await here('computer-1', 'mac web')).toEqual(['mac web', 'iphone']);
+    clock += 60 * DAY;
+    expect((await bag.answer('p1', true, JSON.stringify({ id, since: 0, me: { id: 'computer-1', n: 'mac web' } })))!.with!.map((d) => d.n)).toEqual(['mac web']);
+    // Turned off, nothing is kept of this, either.
+    expect((await say({ on: false, me: { id: 'computer-1', n: 'mac web' } })).with).toBeUndefined();
+    await say({ on: true });
+    expect(await here('phone-1234', 'iphone')).toEqual(['iphone']);
+  });
   it('answers in parts when there is much', async () => {
     const big = 'x'.repeat(200_000);
     await put(thing('cal:own-1', { name: 'Cabin' }), ...Array.from({ length: 7 }, (_, i) => thing(`/own-1/${i}.ics`, big + i)));
@@ -297,6 +328,34 @@ describe('asking for it', () => {
     expect((await ask({ p: 'yyyy-yyyy-yyyy-yyyy' })).status).toBe(503);
     // The one that is known to be good goes on.
     expect((await ask()).status).toBe(200);
+  });
+  it('asks as when somebody signs in, should the calendar server not want to say so about the folder', async () => {
+    const answers = (folder: number, root: number) => {
+      calls.length = 0;
+      vi.stubGlobal('fetch', async (url: URL) => (calls.push(url.href), new Response('<multistatus xmlns="DAV:"/>', { status: url.pathname === '/' ? root : folder })));
+    };
+    answers(403, 207);
+    expect((await ask()).status).toBe(200);
+    expect(calls).toEqual(['https://p42-caldav.icloud.com/1001/calendars/', 'https://caldav.icloud.com/']);
+    answers(403, 401);
+    expect((await ask({ p: 'zzzz-zzzz-zzzz-zzzz' })).status).toBe(401);
+    answers(403, 403);
+    expect((await ask({ p: 'yyyy-yyyy-yyyy-yyyy' })).status).toBe(403);
+    answers(400, 401);
+    expect((await ask({ p: 'xxxx-xxxx-xxxx-xxxx' })).status).toBe(200);
+    expect(calls).toHaveLength(1);
+  });
+  it('hears of a sign-out, and never keeps anybody from it', async () => {
+    const cookie = `__Host-eventide=${await seal(session, env)}`;
+    const out = (device: string, e = env) => gateway(new Request('https://tide.example/api/logout', { method: 'POST', headers: { 'x-eventide': '1', cookie }, body: JSON.stringify({ device }) }), e);
+    const here = async (id: string) => ((await (await ask({}, { since: 0, me: { id, n: id } })).json()) as Heard).with!.map((d) => d.n).sort();
+    await here('phone-1234');
+    expect(await here('computer-1')).toEqual(['computer-1', 'phone-1234']);
+    expect((await out('phone-1234')).status).toBe(200);
+    expect(await here('computer-1')).toEqual(['computer-1']);
+    const broken: Env = { ...env, bag: () => Promise.reject(new Error('no')) };
+    const r = await out('computer-1', broken);
+    expect([r.status, r.headers.get('set-cookie')]).toEqual([200, expect.stringContaining('Max-Age=0')]);
   });
   it('answers only the app, somebody who has signed in, and a server that can keep things', async () => {
     expect((await ask({}, {}, env, { 'sec-fetch-site': 'cross-site' })).status).toBe(403);

@@ -153,6 +153,11 @@ async function talk(req: Request, s: Session, env: Env): Promise<Response> {
 /** An Apple Account has several addresses to sign in with, but only one folder. Elsewhere several people may share one. */
 const bagOf = (s: Session, env: Env) => markOf(`eventide-bag-1\n${servers(env).includes(s.o) ? `${s.o}\n${s.u.toLowerCase()}` : APPLE}\n${s.h}`, env);
 
+const keysOf = (s: Session, env: Env) => Promise.all([bagOf(s, env), markOf(`eventide-pass-1\n${s.p}`, env)]);
+/** This device takes no part any more. In passing: the others only see it for a while longer if that does not work. */
+async function leave(s: Session, env: Env, device: string): Promise<void> {
+  if (env.bag) await env.bag(...(await keysOf(s, env)), false, JSON.stringify({ bye: device })).then((r) => r.body?.cancel()).catch(() => undefined);
+}
 /**
  * The cookie alone is not enough for this: it goes on being valid when its password was taken back at Apple's. So once a day the
  * calendar server is asked whether the password is still good.
@@ -160,12 +165,20 @@ const bagOf = (s: Session, env: Env) => markOf(`eventide-bag-1\n${servers(env).i
 async function bag(req: Request, s: Session, env: Env): Promise<Response> {
   if (!env.bag) throw new Problem(501, 'nobag', 'This server cannot keep anything.');
   const body = await limited(req, MAX_BODY);
-  const [name, pass] = await Promise.all([bagOf(s, env), markOf(`eventide-pass-1\n${s.p}`, env)]);
+  const [name, pass] = await keysOf(s, env);
   let r = await env.bag(name, pass, false, body);
   if (r.status === 428) {
-    await ask(new URL(s.h, s.o), basic(s.u, s.p), 'current-user-principal', who, env, Date.now() + TIMEOUT).catch((e) => {
-      throw e instanceof Problem && e.code === 'denied' ? new Problem(401, 'signin', 'The calendar server no longer accepts this password.') : e;
-    });
+    const until = Date.now() + TIMEOUT;
+    const good = (at: URL) => ask(at, basic(s.u, s.p), 'current-user-principal', who, env, until);
+    await good(new URL(s.h, s.o))
+      // Should it not want to say so about the folder, it is asked as when somebody signs in, which is known to work.
+      .catch((e) => {
+        if (e instanceof Problem && e.code === 'refused') return good(new URL('/', servers(env).includes(s.o) ? s.o : APPLE));
+        throw e;
+      })
+      .catch((e) => {
+        throw e instanceof Problem && e.code === 'denied' ? new Problem(401, 'signin', 'The calendar server no longer accepts this password.') : e;
+      });
     r = await env.bag(name, pass, true, body);
   }
   return new Response(r.body, { status: r.status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
@@ -265,10 +278,10 @@ export async function gateway(req: Request, env: Env): Promise<Response> {
     const route = `${req.method} ${url.pathname}`;
     const token = readCookie(req, cookieName(secure));
     if (route === 'POST /api/login') return await login(req, env, secure, token && env.bell ? await unseal(token, env).catch(() => null) : null);
-    const s = token && (route !== 'POST /api/logout' || env.bell) ? await unseal(token, env) : null;
+    const s = token && (route !== 'POST /api/logout' || env.bell || env.bag) ? await unseal(token, env) : null;
     if (route === 'POST /api/logout') {
       const { device } = await fields(req).catch(() => ({ device: '' }));
-      if (s && device) await ring(s, env, { do: 'off', device });
+      if (s && device) await Promise.all([ring(s, env, { do: 'off', device }), leave(s, env, device)]);
       return json(200, {}, { 'set-cookie': cookie(secure, '', 0) });
     }
     if (route === 'GET /api/me') {

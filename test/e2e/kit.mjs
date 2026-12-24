@@ -145,12 +145,16 @@ export async function front(port, to) {
     const headers = { ...req.headers, 'accept-encoding': 'identity' };
     if (f.mode === 'next') for (const h of ['if-none-match', 'if-modified-since']) delete headers[h]; // or the server says that nothing has changed
     const up = request({ port: to, host: 'localhost', path: req.url, method: req.method, headers }, (r) => {
-      const change = f.mode === 'next' && r.statusCode === 200 && { '/': [/<title>.*?</, '<title>Eventide, next<'], '/sw.js': [/V='eventide-\w+'/, "V='eventide-next'"] }[req.url];
+      // Its script has another address, as that of a new version has.
+      const change = f.mode === 'next' && r.statusCode === 200 && {
+        '/': (t) => t.replace(/<title>.*?</, '<title>Eventide, next<').replace(/(\/assets\/index-[\w-]+\.js)"/, '$1?next"'),
+        '/sw.js': (t) => t.replace(/V='eventide-\w+'/, "V='eventide-next'"),
+      }[req.url];
       if (!change) return void r.pipe(res.writeHead(r.statusCode, r.headers));
       const parts = [];
       r.on('data', (d) => parts.push(d)).on('end', () => {
         const { 'content-length': _, etag: __, ...headers } = r.headers;
-        res.writeHead(200, headers).end(Buffer.concat(parts).toString().replace(...change));
+        res.writeHead(200, headers).end(change(Buffer.concat(parts).toString()));
       });
     });
     up.on('error', () => res.destroy());

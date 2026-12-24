@@ -31,6 +31,11 @@ const keep = (p: Partial<Mine>) => {
   mine.value = { ...mine.peek(), ...p };
   local.set(KEY, mine.value);
 };
+/** The same number from now on, also for what goes along from device to device. */
+export function myself(): string {
+  if (!local.get(KEY)) keep({});
+  return mine.peek().device;
+}
 if (typeof window !== 'undefined') addEventListener('storage', (e) => void (e.key === KEY && e.newValue && (mine.value = local.get<Mine>(KEY) ?? mine.peek())));
 
 /** What the server last said: whether it reads the calendars, and what comes next. */

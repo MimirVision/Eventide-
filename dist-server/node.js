@@ -232,6 +232,8 @@ var PAGE = 19e5;
 var ALL = 12e6;
 /** So much in one answer. The rest comes when it is asked for. */
 var ANSWER = 9e5;
+/** A device that has not been here for so long is not named any more. */
+var AWAY = 60 * DAY;
 /** The page for everything that is no event. */
 var FRONT = "things";
 var newId = () => b64(crypto.getRandomValues(/* @__PURE__ */ new Uint8Array(12)));
@@ -315,8 +317,13 @@ var Bag = class {
 				seq: 0,
 				pages: {},
 				sizes: {},
-				used: 0
+				used: 0,
+				with: {}
 			};
+			write = true;
+		}
+		if (typeof say.bye === "string" && c.with?.[say.bye]) {
+			delete c.with[say.bye];
 			write = true;
 		}
 		const heard = {
@@ -328,6 +335,27 @@ var Bag = class {
 			held: [],
 			lost: []
 		};
+		const { me } = say;
+		if (c.on && me && typeof me.n === "string" && /^[\w-]{8,60}$/.test(String(me.id))) {
+			const n = me.n.slice(0, 40);
+			const old = c.with?.[me.id];
+			if (!old || old.n !== n || now - old.at > 6e4) {
+				const all = Object.entries({
+					...c.with,
+					[me.id]: {
+						n,
+						at: now
+					}
+				}).filter(([, x]) => now - x.at < AWAY);
+				c.with = Object.fromEntries(all.sort(([, a], [, b]) => b.at - a.at).slice(0, 20));
+				write = true;
+			}
+			const { [me.id]: own, ...others } = c.with;
+			heard.with = [{
+				...own,
+				me: true
+			}, ...Object.values(others).sort((a, b) => b.at - a.at)];
+		}
 		const changed = /* @__PURE__ */ new Set();
 		const gone = /* @__PURE__ */ new Set();
 		if (c.on && say.id === c.id) {
@@ -1670,6 +1698,7 @@ var NB = {
 	Close: "Lukk",
 	"There is a new version of Eventide": "Det finnes en ny versjon av Eventide",
 	"Use it": "Bruk den",
+	"Eventide is up to date": "Eventide er oppdatert",
 	"Key {0}": "Tast {0}",
 	Untitled: "Uten tittel",
 	"Nothing to undo": "Ingenting å angre",
@@ -2348,6 +2377,12 @@ var NB = {
 	"Your settings, links and own calendars are on your server, and come back when you sign in again.": "Innstillingene, lenkene og de egne kalenderne dine ligger på serveren din, og kommer tilbake når du logger inn igjen.",
 	"Do you use Eventide on another device? Sign in the same way here, and your settings, links and own calendars come along.": "Bruker du Eventide på en annen enhet? Logg inn på samme måte her, så kommer innstillingene, lenkene og de egne kalenderne dine med.",
 	"The same on all your devices": "Likt på alle enhetene dine",
+	"The calendars are up to date, but settings and links do not go along": "Kalenderne er oppdatert, men innstillinger og lenker følger ikke med",
+	"this device": "denne enheten",
+	"Windows PC": "Windows-PC",
+	"Another device": "En annen enhet",
+	"{0}, in the browser": "{0}, i nettleseren",
+	"No other device has reported in yet. Open Eventide on the others, and sign in the same way as here.": "Ingen andre enheter har meldt seg ennå. Åpne Eventide på dem, og logg inn på samme måte som her.",
 	"settings, links and your own calendars": "innstillinger, lenker og egne kalendere",
 	"Sign in the same way on another device, and they are there. Your server keeps them, encrypted. What is shown, how, and what you are notified of is up to each device.": "Logg inn på samme måte på en annen enhet, så er de der også. Serveren din oppbevarer dem kryptert. Hva som vises, hvordan, og hva du får varsler om, velger du på hver enhet.",
 	"Each device has its own, and your server keeps nothing of it.": "Hver enhet har sitt eget, og serveren din oppbevarer ingenting av det.",
@@ -7298,6 +7333,11 @@ async function talk(req, s, env) {
 }
 /** An Apple Account has several addresses to sign in with, but only one folder. Elsewhere several people may share one. */
 var bagOf = (s, env) => markOf(`eventide-bag-1\n${servers(env).includes(s.o) ? `${s.o}\n${s.u.toLowerCase()}` : APPLE}\n${s.h}`, env);
+var keysOf = (s, env) => Promise.all([bagOf(s, env), markOf(`eventide-pass-1\n${s.p}`, env)]);
+/** This device takes no part any more. In passing: the others only see it for a while longer if that does not work. */
+async function leave(s, env, device) {
+	if (env.bag) await env.bag(...await keysOf(s, env), false, JSON.stringify({ bye: device })).then((r) => r.body?.cancel()).catch(() => void 0);
+}
 /**
 * The cookie alone is not enough for this: it goes on being valid when its password was taken back at Apple's. So once a day the
 * calendar server is asked whether the password is still good.
@@ -7305,10 +7345,15 @@ var bagOf = (s, env) => markOf(`eventide-bag-1\n${servers(env).includes(s.o) ? `
 async function bag(req, s, env) {
 	if (!env.bag) throw new Problem(501, "nobag", "This server cannot keep anything.");
 	const body = await limited(req, MAX_BODY);
-	const [name, pass] = await Promise.all([bagOf(s, env), markOf(`eventide-pass-1\n${s.p}`, env)]);
+	const [name, pass] = await keysOf(s, env);
 	let r = await env.bag(name, pass, false, body);
 	if (r.status === 428) {
-		await ask(new URL(s.h, s.o), basic(s.u, s.p), "current-user-principal", who, env, Date.now() + TIMEOUT).catch((e) => {
+		const until = Date.now() + TIMEOUT;
+		const good = (at) => ask(at, basic(s.u, s.p), "current-user-principal", who, env, until);
+		await good(new URL(s.h, s.o)).catch((e) => {
+			if (e instanceof Problem && e.code === "refused") return good(new URL("/", servers(env).includes(s.o) ? s.o : APPLE));
+			throw e;
+		}).catch((e) => {
 			throw e instanceof Problem && e.code === "denied" ? new Problem(401, "signin", "The calendar server no longer accepts this password.") : e;
 		});
 		r = await env.bag(name, pass, true, body);
@@ -7465,13 +7510,13 @@ async function gateway(req, env) {
 		const route = `${req.method} ${url.pathname}`;
 		const token = readCookie(req, cookieName(secure));
 		if (route === "POST /api/login") return await login(req, env, secure, token && env.bell ? await unseal(token, env).catch(() => null) : null);
-		const s = token && (route !== "POST /api/logout" || env.bell) ? await unseal(token, env) : null;
+		const s = token && (route !== "POST /api/logout" || env.bell || env.bag) ? await unseal(token, env) : null;
 		if (route === "POST /api/logout") {
 			const { device } = await fields(req).catch(() => ({ device: "" }));
-			if (s && device) await ring(s, env, {
+			if (s && device) await Promise.all([ring(s, env, {
 				do: "off",
 				device
-			});
+			}), leave(s, env, device)]);
 			return json(200, {}, { "set-cookie": cookie(secure, "", 0) });
 		}
 		if (route === "GET /api/me") {

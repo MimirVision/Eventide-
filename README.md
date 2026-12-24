@@ -59,7 +59,9 @@ Connect with the same Apple Account on each of your devices. On a computer, open
 
 Each device decides for itself which calendars are shown, how a week and the hours are laid out, whether it may only look, and what it notifies you of. If two devices were in use before they knew of each other, both keep all their links and calendars, the settings are those of the one you open first, and the other one offers *Keep the settings from here*.
 
-To have each device by itself, open *Calendars*, *iCloud*, and turn off *The same on all your devices*. Nothing disappears from them, and your server deletes its copy.
+*Calendars*, *iCloud* shows which devices take part, and when each of them was last there. If one is missing, open Eventide on it, and see to it that it is signed in to the same Apple Account.
+
+To have each device by itself, turn off *The same on all your devices* in the same place. Nothing disappears from them, and your server deletes its copy.
 
 ### A work calendar from Outlook
 
@@ -182,7 +184,7 @@ npm install
 npm run dev
 ```
 
-`npm run build` makes a new version of what `npm start` and `npm run deploy` use. The app always opens from the copy on the device, so after a deploy the old version shows first; a few seconds later it offers the new one. `npm test` runs the unit tests. `npm run test:sync` and `npm run test:views` drive the real app in a browser and need Playwright.
+`npm run build` makes a new version of what `npm start` and `npm run deploy` use. The app always opens from the copy on the device, so after a deploy the old version shows first. The new one takes over by itself a few seconds later and says so, but never while somebody is in the middle of something: then there is a message, and it waits until they come back to the app. An app that stays open looks for a new version whenever somebody comes back to it, and every half hour. `npm test` runs the unit tests. `npm run test:sync` and `npm run test:views` drive the real app in a browser and need Playwright.
 
 | Folder | What is in it |
 | --- | --- |

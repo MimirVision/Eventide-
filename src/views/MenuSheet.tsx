@@ -4,8 +4,8 @@ import { toHex } from '../core/color.ts';
 import { many, relativeDay } from '../core/locale.ts';
 import { contacts } from '../core/people.ts';
 import { heard, tr } from '../core/words.ts';
-import { account, alone, links, remote, stuck, sync } from '../data/account.ts';
-import { together } from '../data/bag.ts';
+import { account, alone, behind, links, remote, stuck, sync } from '../data/account.ts';
+import { known, together } from '../data/bag.ts';
 import { on } from '../data/bell.ts';
 import { bin, told, unread } from '../data/journal.ts';
 import { COLORS, discard, dress, freshColor, lock, newCalendar } from '../data/library.ts';
@@ -41,7 +41,8 @@ export function SyncLine() {
       : s.phase === 'offline' ? [heard(s.note) || tr`Offline`, wait || (s.last ? tr`last checked ${ago(s.last)}` : '')].filter(Boolean).join(', ')
         : s.phase === 'problem' ? heard(s.note) || tr`Could not reach iCloud`
           : s.phase === 'working' ? heard(s.note) || tr`Checking iCloud`
-            : s.last ? tr`Up to date, ${ago(s.last)}` : tr`Connected`;
+            : s.last && known.value.on && behind.value ? tr`The calendars are up to date, but settings and links do not go along`
+              : s.last ? tr`Up to date, ${ago(s.last)}` : tr`Connected`;
   const icon: IconName = s.phase === 'signin' || s.phase === 'problem' ? 'cloud-x' : s.phase === 'offline' ? 'cloud-slash' : s.phase === 'working' ? 'cloud-arrow-up' : 'cloud-check';
   return (
     <div class="syncline">

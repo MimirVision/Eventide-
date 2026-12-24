@@ -9,7 +9,7 @@ import { beginsWith, focus, layers, local, menu, mode, openedDay, toast, today, 
 import { welcoming } from './Welcome.tsx';
 
 interface Kept {
-  /** Which build drew it, on what screen and on which day. */
+  /** Which build drew it, on what screen and on which day. Empty: it is for the one that takes over in a moment, and only for that. */
   v: string;
   w: number;
   h: number;
@@ -68,17 +68,21 @@ function fresh(): boolean {
   return !!sky && Math.abs(sky.getBoundingClientRect().top) < 2;
 }
 
+function take(v = document.querySelector<HTMLScriptElement>('script[type=module]')?.src ?? ''): void {
+  const top = topColor();
+  if (!top) return;
+  const root = Object.fromEntries([...document.documentElement.attributes].filter((a) => a.name === 'style' || a.name === 'lang' || /^data-(?!swap)/.test(a.name)).map((a) => [a.name, a.value]));
+  const kept: Kept = { v, w: innerWidth, h: innerHeight, day: new Date().toDateString(), root, port: meta('viewport')?.content ?? '', top, html: picture() };
+  local.set(key(prefersDark.peek()), kept);
+}
+/** A new version takes over in a moment, and begins where somebody is now. */
+export const keepNow = (): void => void (!welcoming() && !layers.peek().length && !menu.peek() && !toast.peek() && take(''));
+
 export function keepFirst(): void {
-  const take = () => {
-    const top = topColor();
-    if (!top || !fresh()) return;
-    const root = Object.fromEntries([...document.documentElement.attributes].filter((a) => a.name === 'style' || a.name === 'lang' || /^data-(?!swap)/.test(a.name)).map((a) => [a.name, a.value]));
-    const kept: Kept = { v: document.querySelector<HTMLScriptElement>('script[type=module]')?.src ?? '', w: innerWidth, h: innerHeight, day: new Date().toDateString(), root, port: meta('viewport')?.content ?? '', top, html: picture() };
-    local.set(key(prefersDark.peek()), kept);
-  };
+  const look = () => void (fresh() && take());
   // Once everything has come to rest, and each time the app is left as it was found.
-  setTimeout(take, 1500);
-  document.addEventListener('visibilitychange', () => document.hidden && take());
+  setTimeout(look, 1500);
+  document.addEventListener('visibilitychange', () => document.hidden && look());
   // Nothing of it stays behind when somebody signs out.
   let was = mode.peek();
   effect(() => {

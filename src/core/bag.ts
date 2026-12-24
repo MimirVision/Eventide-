@@ -26,6 +26,18 @@ export interface Say {
   get?: string[];
   /** Turns it off, for all devices, or on again. */
   on?: boolean;
+  /** Which device this is: a number it has made up, and what kind it is. */
+  me?: { id: string; n: string };
+  /** This device takes no part any more. */
+  bye?: string;
+}
+/** A device that takes part. */
+export interface Mate {
+  n: string;
+  /** When it last asked, ms. */
+  at: number;
+  /** It is the one that asks now. */
+  me?: boolean;
 }
 export interface Heard {
   id: string;
@@ -40,6 +52,8 @@ export interface Heard {
   held: Thing[];
   /** Events of a calendar that is not there. */
   lost: string[];
+  /** Who takes part: first the one that asks, then the one that was last here. For those who say who they are. */
+  with?: Mate[];
 }
 
 type Dict = Record<string, unknown>;

@@ -628,15 +628,60 @@ part('a new version', async ({ w, check }) => {
     await a.getByRole('button', { name: 'Connect my calendar' }).waitFor();
     await cached(a);
     check('the first visit says nothing about versions', !/new version/.test(await toast(a)));
+    const next = (p, ms = 9000) => until(async () => (await p.title().catch(() => '')) === 'Eventide, next', ms);
+    // Two more devices, which have the old one open, like the first.
+    const [{ page: b }, { page: c }] = await Promise.all(['b', 'c'].map((n) => w.phone(`ada ${n}`, { at: f.url })));
+    for (const p of [b, c]) {
+      await connect(p, ...ADA);
+      await until(async () => (await stored(p, 'resources')).length >= 5);
+      await calmPage(p);
+      await cached(p);
+      await p.reload();
+      await p.locator('.timeline [data-occ]').first().waitFor();
+      await p.waitForLoadState('networkidle');
+      await sleep(1500); // the browser has looked for a newer one by now
+    }
+    // What stands there before anything of the app has been read.
+    await b.addInitScript(() => addEventListener('readystatechange', () => { const x = document.getElementById('first'); if (x) window.drawn ??= x.querySelector('.month .head-title')?.textContent ?? ''; }, { capture: true }));
     f.mode = 'next';
-    await a.reload();
-    check('the app still opens at once, from its own copy', (await a.title()) === 'Eventide');
-    check('then says there is a new one', await says(a, /There is a new version/, 9000));
-    await a.locator('.toast button').click();
-    check('which is there when asked for', await until(async () => (await a.title().catch(() => '')) === 'Eventide, next'));
+    await a.goto(f.url, { waitUntil: 'commit' });
+    check('the app still opens at once, from its own copy', await until(async () => (await a.title().catch(() => '')) === 'Eventide', 2000));
+    check('then the new one takes over by itself', await next(a));
+    check('and says so', await says(a, /Eventide is up to date/));
     await a.reload();
     await sleep(1500);
-    check('and is not announced twice', !/new version/.test(await toast(a)), await toast(a));
+    check('once', !/new version|up to date/.test(await toast(a)), await toast(a));
+
+    // Left open since before there was a new one, and somebody comes back to it.
+    const leave = (p, minutes) => p.evaluate(async (m) => {
+      const real = Date.now;
+      const go = (v) => (Object.defineProperty(document, 'visibilityState', { value: v, configurable: true }), document.dispatchEvent(new Event('visibilitychange')));
+      go('hidden');
+      await new Promise((r) => setTimeout(r, 50));
+      Date.now = () => real() + m * 60_000;
+      go('visible');
+    }, minutes);
+    await b.getByRole('button', { name: 'Month', exact: true }).click();
+    const place = () => b.evaluate(() => [document.querySelector('.dock [aria-current]')?.textContent, document.querySelector('.month .head-title')?.getAttribute('aria-label')].join());
+    const first = await until(async () => { const t = await place(); return /^Month,\w/.test(t) && t; });
+    await b.keyboard.press('ArrowRight');
+    const was = await until(async () => { const t = await place(); return /^Month,\w/.test(t) && t !== first && t; });
+    check('somebody looks at another month', !!was, `${first} / ${await place()}`);
+    await leave(b, 3);
+    check('an app that was left open looks for a new one when somebody comes back, and has it', await next(b));
+    await b.locator('#app .dock').waitFor();
+    check('in the same place', await until(async () => (await place()) === was), `${was} / ${await place()}`);
+    const drawn = await b.evaluate(() => window.drawn);
+    check('without an empty page in between', !!drawn && drawn === (await b.locator('#app .month .head-title').first().textContent()), drawn);
+
+    // In the middle of something, nobody is interrupted.
+    await c.keyboard.press('n');
+    await c.locator('.quick textarea').first().fill('Tea with Kari on Fri');
+    await leave(c, 3);
+    check('somebody who is writing is only told', await says(c, /There is a new version of Eventide/, 9000));
+    check('and what they write stays', (await c.title()) === 'Eventide' && (await c.locator('.quick textarea').first().inputValue()) === 'Tea with Kari on Fri');
+    await c.locator('.toast button').first().click();
+    check('also when they ask for it', (await next(c)) && (await until(async () => (await c.locator('.quick textarea').first().inputValue().catch(() => '')) === 'Tea with Kari on Fri')));
   } finally {
     await f.close();
   }
@@ -1011,7 +1056,9 @@ const linked = async (d, asked = []) => {
   return asked;
 };
 const bins = () => ({ name: 'Bins.ics', mimeType: 'text/calendar', buffer: Buffer.from(event({ uid: 'BIN', title: 'Bins out', start: ymd(1), end: ymd(2) })) });
-const PC = { viewport: { width: 1280, height: 860 }, hasTouch: false, isMobile: false };
+const PC = { viewport: { width: 1280, height: 860 }, hasTouch: false, isMobile: false, userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36' };
+/** Who takes part, as the sheet about the account says. */
+const mates = async (p) => { await toggle(p); const t = (await p.locator('.connect .mate').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ')); const alone = await p.getByText('No other device has reported in yet').count(); await clear(p); return `${t.join(', ')}${alone ? ', alone' : ''}`; };
 const subscribe = async (p, link) => {
   await menu(p);
   await p.getByRole('button', { name: 'Connect or import' }).click();
@@ -1096,6 +1143,7 @@ part('the same on every device', async ({ w, check }) => {
   await make(p, 'Allotment');
   await quick(p, 'Dig the beds tomorrow at 10 in Allotment');
   check('what is chosen on one device is sent off by itself', await along(p), JSON.stringify(await bag(p)));
+  check('it says that no other device has reported in', (await mates(p)) === 'Windows PC this device, alone', await mates(p));
 
   const phone = await w.phone('ada on the phone');
   const m = phone.page;
@@ -1110,9 +1158,11 @@ part('the same on every device', async ({ w, check }) => {
   check('none of it counts as news', !/new/.test(dot), dot);
   check('it looks the same', (await chosen(m)).theme === 'boathouse' && (await m.locator('.timeline').count()) === 1, (await chosen(m)).theme);
   check('nothing is different any more', await alike(p, m));
+  check('each says who takes part', (await mates(m)) === 'Linux this device, Windows PC just now', await mates(m));
 
   await theme(m, 'Kelp');
   await over(m, p);
+  check('the first one, too', (await mates(p)) === 'Windows PC this device, Linux just now', await mates(p));
   check('and the other way', (await chosen(p)).theme === 'kelp');
   const job = await calendar(p, 'My job');
   await job.getByRole('button', { name: 'Unsubscribe' }).click();
@@ -1124,6 +1174,13 @@ part('the same on every device', async ({ w, check }) => {
   await m.locator('.dock').waitFor();
   await over(m, p);
   check('and stays away', (await names(m)) === (await names(p)) && (await names(p)) === 'Allotment,Club,Family,Home & away' && (await alike(p, m)), await names(p));
+
+  await toggle(m);
+  await m.getByRole('button', { name: 'Sign out' }).click();
+  await m.getByRole('button', { name: 'Yes, sign out' }).click();
+  await says(m, /Signed out/);
+  await syncNow(p);
+  check('a device that has signed out takes part no more', await until(async () => (await syncNow(p), (await mates(p)) === 'Windows PC this device, alone')), await mates(p));
 }, 'none');
 
 part('a calendar of one\'s own on two devices', async ({ w, check }) => {
@@ -1362,7 +1419,7 @@ part('trouble with what goes along', async ({ w, cloud, family, check }) => {
   await make(m, 'Allotment');
   cloud.save(family, 'NEW.ics', event({ uid: 'NEW', title: 'From the other phone', start: `${ymd(1)}T120000`, end: `${ymd(1)}T130000` }), '1002');
   await syncNow(m);
-  check('without an answer about it, the calendars still come in', (await found(m, 'from the other phone')).length === 1 && /^Up to date/.test(await line(m)), await line(m));
+  check('without an answer about it, the calendars still come in, and it says so', (await found(m, 'from the other phone')).length === 1 && (await line(m)) === 'The calendars are up to date, but settings and links do not go along', await line(m));
   const wrong = async () => (await toggle(m), (await m.locator('.connect .oops').allInnerTexts()).join());
   check('and it says what is wrong, beside the switch', /could not be reached/.test(await wrong()), await wrong());
   await phone.ctx.unroute('**/api/bag');
@@ -1374,7 +1431,16 @@ part('trouble with what goes along', async ({ w, cloud, family, check }) => {
   await clear(m);
   await syncNow(m);
   await over(m, p);
-  check('once that is over, everything goes along', !(await wrong()) && (await names(p)) === 'Allotment,Club,Diary,Family,Home & away' && (await alike(p, m)), `${await names(p)} ${await alike(p, m)}`);
+  check('once that is over, everything goes along', /^Up to date/.test(await line(m)) && !(await wrong()) && (await names(p)) === 'Allotment,Club,Diary,Family,Home & away' && (await alike(p, m)), `${await names(p)} ${await alike(p, m)}`);
+
+  // The other way round: the calendar server has trouble, and Eventide's own does not.
+  await clear(m);
+  cloud.tricks.fail.push({ method: 'PROPFIND', status: 500, times: 1e9 });
+  await make(p, 'Choir');
+  await until(async () => (await stored(p, 'calendars')).some((c) => c.name === 'Choir'));
+  for (const d of [p, m]) await syncNow(d);
+  check('what goes along does so while iCloud has trouble', (await until(async () => (await syncNow(m), (await names(m)) === 'Allotment,Choir,Club,Diary,Family,Home & away'))) && !/^Up to date/.test(await line(m)), `${await names(m)} / ${await line(m)}`);
+  cloud.tricks.fail.length = 0;
 }, 'none');
 
 part('a calendar that is too large to have everywhere', async ({ w, check }) => {

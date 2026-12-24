@@ -128,6 +128,7 @@ export const NB: Record<string, string> = {
   Close: 'Lukk',
   'There is a new version of Eventide': 'Det finnes en ny versjon av Eventide',
   'Use it': 'Bruk den',
+  'Eventide is up to date': 'Eventide er oppdatert',
   'Key {0}': 'Tast {0}',
 
   // ---------------------------------------------------------------- what is said after a change
@@ -751,6 +752,12 @@ export const NB: Record<string, string> = {
   'Do you use Eventide on another device? Sign in the same way here, and your settings, links and own calendars come along.': 'Bruker du Eventide på en annen enhet? Logg inn på samme måte her, så kommer innstillingene, lenkene og de egne kalenderne dine med.',
 
   'The same on all your devices': 'Likt på alle enhetene dine',
+  'The calendars are up to date, but settings and links do not go along': 'Kalenderne er oppdatert, men innstillinger og lenker følger ikke med',
+  'this device': 'denne enheten',
+  'Windows PC': 'Windows-PC',
+  'Another device': 'En annen enhet',
+  '{0}, in the browser': '{0}, i nettleseren',
+  'No other device has reported in yet. Open Eventide on the others, and sign in the same way as here.': 'Ingen andre enheter har meldt seg ennå. Åpne Eventide på dem, og logg inn på samme måte som her.',
   'settings, links and your own calendars': 'innstillinger, lenker og egne kalendere',
   'Sign in the same way on another device, and they are there. Your server keeps them, encrypted. What is shown, how, and what you are notified of is up to each device.': 'Logg inn på samme måte på en annen enhet, så er de der også. Serveren din oppbevarer dem kryptert. Hva som vises, hvordan, og hva du får varsler om, velger du på hver enhet.',
   'Each device has its own, and your server keeps nothing of it.': 'Hver enhet har sitt eget, og serveren din oppbevarer ingenting av det.',

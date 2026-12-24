@@ -6,7 +6,7 @@
  * Nothing is taken out because it is missing here: only what somebody removed by hand is (`gone`).
  */
 import { computed, signal } from '@preact/signals';
-import { blend, same, type Heard, type Say, type Thing } from '../core/bag.ts';
+import { blend, same, type Heard, type Mate, type Say, type Thing } from '../core/bag.ts';
 import type { Remote } from '../core/caldav.ts';
 import { BORN } from '../core/cards.ts';
 import { mark } from '../core/news.ts';
@@ -14,8 +14,10 @@ import type { Calendar, Resource } from '../core/types.ts';
 import { tr } from '../core/words.ts';
 import { DEFAULTS, local, say, set, settings, SHARED, type Settings } from '../state.ts';
 import { account, house } from './account.ts';
+import { myself } from './bell.ts';
 import { api, bodyOf, isJson, small, Trouble, type Answer, type Fetched } from './dav.ts';
 import type { CalendarRow } from './db.ts';
+import { kind } from './device.ts';
 
 const KEY = 'eventide.bag';
 interface Known {
@@ -39,6 +41,8 @@ interface Known {
   gone: string[];
   /** What was chosen here before this device took over what the others had, and when that was. */
   before?: { at: number; was: Partial<Settings> };
+  /** The devices that take part, as the server last said. */
+  with?: Mate[];
 }
 const NEW: Known = { home: '', id: '', on: true, met: false, since: 0, has: {}, late: {}, sent: {}, gone: [] };
 export const known = signal<Known>(local.get<Known>(KEY) ?? NEW);
@@ -344,7 +348,7 @@ export async function exchange(h: Hands, whole = false): Promise<Arrived | null>
       keep({ sent: { ...was, ...Object.fromEntries(choices.map(({ k, v, t }) => [k, [...(was[k] ?? []).filter((x) => x.t !== t), { v, t }].slice(-8)])) } });
     }
     try {
-      r = await call({ since, ...(put.length && { put }) });
+      r = await call({ since, me: { id: myself(), n: kind() }, ...(put.length && { put }) });
     } catch (e) {
       if (!(e instanceof Trouble) || e.status !== 413 || !cal) throw e;
       // Too much to have on every device. It stays on this one, and the rest goes on.
@@ -355,6 +359,7 @@ export async function exchange(h: Hands, whole = false): Promise<Arrived | null>
     }
     if (account.peek()?.home !== home) return null; // signed out in the meantime
     if (r.id !== id || r.on !== on) await renew(h, r);
+    if (!same(read().with, r.with)) keep({ with: r.with });
     if (!r.on) return null;
     const first = !read().met;
     idle = r.things.length || Object.keys(r.done).length ? 0 : idle + 1;
