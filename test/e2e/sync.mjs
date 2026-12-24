@@ -1000,6 +1000,273 @@ part('birthdays from the contacts', async ({ ada, a, check, cloud }) => {
   check('signing out takes them along', await until(async () => !(await stored(a, 'resources')).length));
 }, 'ada');
 
+/** A link from work, read by a server of our own making: real sites are out of reach here. */
+const work = (at, title) => event({ uid: `W-${title}`, title, start: `${ymd(at)}T100000`, end: `${ymd(at)}T110000` }).replace(/^BEGIN:VCALENDAR\r?\n|END:VCALENDAR\r?\n?$/g, '').replace(/^(VERSION|PRODID).*\r?\n/gm, '');
+const linked = async (d, asked = []) => {
+  await d.ctx.route('**/api/feed', (r) => {
+    const { url } = r.request().postDataJSON();
+    asked.push(url);
+    const name = /work/.test(url) ? 'Work' : 'Choir';
+    return r.fulfill({ contentType: 'text/calendar; charset=utf-8', headers: { 'x-feed-etag': '"1"' }, body: `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//x//EN\r\nX-WR-CALNAME:${name}\r\n${work(2, name === 'Work' ? 'Budget meeting' : 'Singing')}${work(4, name === 'Work' ? 'Quarterly review' : 'Concert')}END:VCALENDAR\r\n` });
+  });
+  return asked;
+};
+const PC = { viewport: { width: 1280, height: 860 }, hasTouch: false, isMobile: false };
+const subscribe = async (p, link) => {
+  await menu(p);
+  await p.getByRole('button', { name: 'Connect or import' }).click();
+  await p.getByLabel('Link to a public calendar').fill(link);
+  await p.getByRole('button', { name: 'Subscribe', exact: true }).click();
+  await says(p, /Subscribed/);
+  await clear(p);
+};
+const chosen = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('eventide.settings')));
+const bag = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('eventide.bag') ?? 'null'));
+/** Nothing on this device is still on its way to the others. */
+const along = (p) => until(async () => { const b = await bag(p); return b?.met && !b.gone.length && !Object.keys(b.late).length && !(await stored(p, 'queue')).length; }, 9000);
+const cals = async (p) => (await stored(p, 'calendars')).filter((c) => c.source !== 'icloud');
+const names = async (p) => { await menu(p); const t = (await p.locator('.cals .cname b').allInnerTexts()).sort(); await clear(p); return t.join(); };
+const theme = async (p, name) => {
+  await menu(p);
+  await p.locator('.menusheet').getByRole('button', { name: 'Appearance' }).click();
+  await atRest(p);
+  await p.locator('.themes').getByRole('radio', { name }).click();
+  await clear(p);
+  await sleep(500); // the page moves back to where it was
+};
+const calendar = async (p, name) => {
+  await menu(p);
+  await p.getByRole('button', { name: `Options for ${name}` }).click();
+  await atRest(p);
+  return p.getByRole('dialog', { name: 'Calendar', exact: true });
+};
+const make = async (p, name) => {
+  await menu(p);
+  await p.getByRole('button', { name: /^New calendar/ }).click();
+  await p.getByLabel('Name of the calendar').fill(name);
+  await p.keyboard.press('Enter');
+  await until(async () => (await stored(p, 'calendars')).some((c) => c.name === name));
+  await clear(p);
+};
+
+/** Ada has a computer as well. Both know of the same things when this is through. */
+const signInAt = async (w, name, more = {}, who = ADA) => {
+  const d = await w.phone(name, more);
+  d.asked = await linked(d);
+  await connect(d.page, ...who);
+  await until(async () => (await stored(d.page, 'resources')).length >= (who === ADA ? 7 : 5));
+  await calmPage(d.page);
+  await along(d.page);
+  return d;
+};
+const pair = async (w) => {
+  const pc = await signInAt(w, 'ada at her desk', PC);
+  const phone = await signInAt(w, 'ada on the phone');
+  return { pc, phone, p: pc.page, m: phone.page };
+};
+/** What was done on the first is sent, and the second asks for it. */
+const over = async (from, to) => (await along(from), await syncNow(to), await along(to));
+const alike = async (p, m) => {
+  const [a, b] = await Promise.all([p, m].map(async (d) => [await chosen(d), (await cals(d)).map((c) => c.id).sort(), (await stored(d, 'resources')).map((r) => `${r.href} ${r.ics}`).sort()]));
+  const here = ['form', 'welcomed', 'hidden', 'set', 'locked', 'start', 'week', 'month', 'year', 'schedule', 'fullDay', 'hourPx', 'motion', 'notify', 'quiet'];
+  for (const [s] of [a, b]) for (const k of here) delete s[k];
+  const sorted = (x) => JSON.stringify(x, (_, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([i], [j]) => (i < j ? -1 : 1))) : v));
+  const at = [...sorted(a)].findIndex((x, i) => x !== sorted(b)[i]);
+  return sorted(a) === sorted(b) || `${sorted(a).slice(Math.max(0, at - 150), at + 250)}\n   ${sorted(b).slice(Math.max(0, at - 150), at + 250)}`;
+};
+const toggle = async (p) => {
+  await menu(p);
+  await p.locator('.syncline button').first().click();
+  await atRest(p);
+  return p.getByRole('switch', { name: 'The same on all your devices' });
+};
+
+part('the same on every device', async ({ w, check }) => {
+  const pc = await signInAt(w, 'ada at her desk', PC);
+  const p = pc.page;
+  await subscribe(p, 'webcal://work.example/me.ics');
+  const s = await calendar(p, 'Work');
+  await s.getByLabel('Name', { exact: true }).fill('My job');
+  await s.getByLabel('Name', { exact: true }).press('Enter');
+  await s.getByRole('radio', { name: '#9b6df2' }).click();
+  await clear(p);
+  await theme(p, 'Boathouse');
+  await make(p, 'Allotment');
+  await quick(p, 'Dig the beds tomorrow at 10 in Allotment');
+  check('what is chosen on one device is sent off by itself', await along(p), JSON.stringify(await bag(p)));
+
+  const phone = await w.phone('ada on the phone');
+  const m = phone.page;
+  const asked = await linked(phone);
+  await connect(m, ...ADA);
+  check('another device hears of it with the sign-in', await says(m, /My job and Allotment came along from your other devices|Allotment and My job came along from your other devices/, 9000));
+  await calmPage(m);
+  check('the work calendar is there, by the name it was given', await until(async () => (await names(m)) === 'Allotment,Club,Family,Home & away,My job'), await names(m));
+  check('with what is in it', (await until(async () => (await found(m, 'budget')).length === 1)) && asked.join() === 'webcal://work.example/me.ics', asked.join());
+  check('and a calendar that is only in Eventide', (await found(m, 'dig the beds')).length === 1);
+  check('it looks the same', (await chosen(m)).theme === 'boathouse' && (await m.locator('.timeline').count()) === 1, (await chosen(m)).theme);
+  check('nothing is different any more', await alike(p, m));
+
+  await theme(m, 'Kelp');
+  await over(m, p);
+  check('and the other way', (await chosen(p)).theme === 'kelp');
+  const job = await calendar(p, 'My job');
+  await job.getByRole('button', { name: 'Unsubscribe' }).click();
+  check('it says that a link is dropped everywhere', await job.getByRole('button', { name: /^Yes, remove it everywhere \(2 entries\)/ }).count());
+  await job.getByRole('button', { name: /^Yes, remove it everywhere/ }).click();
+  await over(p, m);
+  check('and it is', (await names(m)) === 'Allotment,Club,Family,Home & away' && (await found(m, 'budget')).length === 0, await names(m));
+  await m.reload();
+  await m.locator('.dock').waitFor();
+  await over(m, p);
+  check('and stays away', (await names(m)) === (await names(p)) && (await names(p)) === 'Allotment,Club,Family,Home & away' && (await alike(p, m)), await names(p));
+}, 'none');
+
+part('a calendar of one\'s own on two devices', async ({ w, check }) => {
+  const { phone, p, m } = await pair(w);
+  await make(m, 'Allotment');
+  await quick(m, 'Dig the beds tomorrow at 10 in Allotment');
+  await quick(m, 'Water the peas every day at 8 in Allotment');
+  await over(m, p);
+  check('it is there on the other one', (await names(p)) === 'Allotment,Club,Family,Home & away' && (await found(p, 'dig the beds')).length === 1, await names(p));
+
+  // The same event on both, while one of them has no connection.
+  await phone.ctx.setOffline(true);
+  await edit(m, 'Dig the beds', { Place: 'Behind the shed' });
+  await edit(p, 'Dig the beds', { Notes: 'Bring the fork' });
+  await along(p);
+  const told = says(m, /was also changed on another device\. Both changes are in/, 9000);
+  await phone.ctx.setOffline(false);
+  check('somebody who changed it on both is told', await told);
+  await over(m, p);
+  const dig = async (d) => (await stored(d, 'resources')).find((r) => r.ics.includes('Dig the beds'))?.ics ?? '';
+  check('and both changes are in', (await Promise.all([dig(p), dig(m)])).every((t) => /Behind the shed/.test(t) && /Bring the fork/.test(t)), await dig(p));
+
+  // One in a series, then all of it.
+  await remove(p, 'Water the peas', 'Only this one');
+  await over(p, m);
+  const peas = async (d) => (await stored(d, 'resources')).find((r) => r.ics.includes('Water the peas'))?.ics ?? '';
+  check('one left out of a series is left out on both', /EXDATE/.test(await peas(m)) && (await peas(m)) === (await peas(p)), await peas(m));
+  await remove(m, 'Water the peas', 'All of them');
+  await over(m, p);
+  check('what is deleted on one is gone on the other', (await found(p, 'peas')).length === 0);
+  await menu(p);
+  await p.getByRole('button', { name: /^Recently deleted/ }).click();
+  await atRest(p);
+  await p.locator('.layer').last().getByRole('button', { name: 'Put Water the peas back' }).first().click();
+  await clear(p);
+  await over(p, m);
+  check('and can be put back from there', (await found(m, 'peas')).length > 3 && (await alike(p, m)), String(await alike(p, m)));
+
+  // Opened from a file on one of them.
+  await menu(p);
+  await p.getByRole('button', { name: 'Connect or import' }).click();
+  await p.locator('input[type=file]').setInputFiles({ name: 'Bins.ics', mimeType: 'text/calendar', buffer: Buffer.from(event({ uid: 'BIN', title: 'Bins out', start: ymd(1), end: ymd(2) })) });
+  await until(async () => (await cals(p)).length === 2);
+  await clear(p);
+  await over(p, m);
+  check('a file opened on one is there on the other', (await found(m, 'bins')).length === 1 && (await alike(p, m)), String(await alike(p, m)));
+  const s = await calendar(m, 'Bins');
+  await s.getByRole('button', { name: 'Remove from all your devices' }).click();
+  await s.getByRole('button', { name: /^Yes, remove it everywhere \(1 entry\)/ }).click();
+  await over(m, p);
+  check('and removed on one, it is removed on both', (await names(p)) === 'Allotment,Club,Family,Home & away' && (await alike(p, m)), await names(p));
+}, 'none');
+
+part('each device for itself', async ({ w, check }) => {
+  const { p, m } = await pair(w);
+  await make(p, 'Allotment');
+  await quick(p, 'Dig the beds tomorrow at 10 in Allotment');
+  await over(p, m);
+  await menu(m);
+  await m.getByRole('checkbox', { name: 'Show Club' }).uncheck();
+  await clear(m);
+  await sleep(1700);
+  await over(m, p);
+  check('what is shown is up to each device', (await chosen(m)).hidden.length === 1 && (await chosen(p)).hidden.length === 0);
+
+  const sw = await toggle(p);
+  check('there is a switch for it, and it is on', await sw.isChecked());
+  await sw.click();
+  check('it can be turned off', await says(p, /each device has its own/));
+  await clear(p);
+  await syncNow(m);
+  check('for all of them', !(await (await toggle(m)).isChecked()));
+  await clear(m);
+  await theme(m, 'Buoy');
+  await quick(m, 'Only on the phone in 2 days at 9 in Allotment');
+  await sleep(1700);
+  await syncNow(m);
+  await syncNow(p);
+  check('then each goes on with what it has', (await found(m, 'only on the phone')).length === 1 && (await found(p, 'only on the phone')).length === 0 && (await found(p, 'dig the beds')).length === 1 && (await chosen(p)).theme !== 'buoy' && (await names(m)) === (await names(p)), await names(p));
+  await menu(p);
+  check('and the words are those of one device', await p.getByRole('button', { name: 'New calendar, on this device only' }).count());
+  await (await toggle(p)).click();
+  check('it can be turned on again', await says(p, /the same on all your devices/));
+  await clear(p);
+  await over(p, m);
+  await over(m, p);
+  check('which brings together what they have', (await found(p, 'only on the phone')).length === 1 && (await found(m, 'dig the beds')).length === 1 && (await alike(p, m)), String(await alike(p, m)));
+}, 'none');
+
+part('two devices that were set up apart', async ({ w, check }) => {
+  // As it was before the server could keep anything.
+  const [pc, phone] = await Promise.all([w.phone('ada at her desk', PC), w.phone('ada on the phone')]);
+  const [p, m] = [pc.page, phone.page];
+  let old = true;
+  for (const d of [pc, phone]) {
+    d.asked = await linked(d);
+    await d.ctx.route('**/api/me', async (r) => {
+      if (!old) return r.continue();
+      const a = await r.fetch();
+      const { bag: _, ...me } = await a.json();
+      return r.fulfill({ response: a, json: me });
+    });
+    await d.ctx.route('**/api/bag', (r) => (old ? r.fulfill({ status: 404, contentType: 'application/json', body: '{"error":"nothing","message":"There is nothing here."}' }) : r.continue()));
+    await connect(d.page, ...ADA);
+    await until(async () => (await stored(d.page, 'resources')).length === 7);
+    await calmPage(d.page);
+    await menu(d.page);
+    await d.page.getByRole('button', { name: 'Connect or import' }).click();
+    await d.page.locator('input[type=file]').setInputFiles({ name: 'Bins.ics', mimeType: 'text/calendar', buffer: Buffer.from(event({ uid: 'BIN', title: 'Bins out', start: ymd(1), end: ymd(2) })) });
+    await until(async () => (await cals(d.page)).length === 1);
+    await clear(d.page);
+  }
+  const none = await toggle(p);
+  check('a server that keeps nothing: there is no switch, and nothing is wrong', (await none.count()) === 0 && !(await bag(p))?.id && !(await p.locator('.connect .oops').count()));
+  await subscribe(p, 'webcal://work.example/me.ics');
+  await subscribe(p, 'webcal://choir.example/all.ics');
+  await subscribe(m, 'webcal://choir.example/all.ics');
+  for (const [d, name] of [[p, 'Our choir'], [m, 'Singing']]) {
+    const s = await calendar(d, 'Choir');
+    await s.getByLabel('Name', { exact: true }).fill(name);
+    await s.getByLabel('Name', { exact: true }).press('Enter');
+    await clear(d);
+  }
+  await theme(p, 'Boathouse');
+  await theme(m, 'Kelp');
+  await quick(m, 'Only on the phone in 2 days at 9 in Bins');
+  await menu(m);
+  await m.getByRole('checkbox', { name: 'Show Singing' }).uncheck();
+  await clear(m);
+
+  old = false;
+  await p.reload();
+  await p.locator('.dock').waitFor();
+  check('the first one brings what it has, and says nothing', (await along(p)) && (await toast(p)) === '' && (await chosen(p)).theme === 'boathouse', await toast(p));
+  await m.reload();
+  const told = await says(m, /and the settings came along from your other devices/, 9000);
+  check('the second one says what came along', told === true && /^Work and the settings/.test(await toast(m)), `${told} ${await toast(m)}`);
+  check('it has the look of the first', (await chosen(m)).theme === 'boathouse');
+  await along(m);
+  check('a link that both had is there once, by its first name, and still not shown here', (await until(async () => (await names(m)) === 'Bins,Club,Family,Home & away,Our choir,Work')) && (await chosen(m)).hidden.join() === (await cals(p)).find((c) => /choir/.test(c.url))?.id, `${await names(m)} ${JSON.stringify((await chosen(m)).hidden)}`);
+  await m.getByRole('button', { name: 'Keep those from here' }).click({ timeout: 9000 }).then(() => undefined, () => check('there is a way back', false));
+  await over(m, p);
+  check('what was chosen here can be kept, and is the same on the other', (await chosen(m)).theme === 'kelp' && (await chosen(p)).theme === 'kelp', `${(await chosen(m)).theme} ${(await chosen(p)).theme}`);
+  check('nothing is there twice', (await cals(p)).length === (await cals(m)).length && (await found(p, 'bins out')).length === 1 && (await found(p, 'only on the phone')).length === 1 && (await found(m, 'bins out')).length === 1, `${await names(p)} / ${await names(m)}`);
+  check('nothing is different any more', await alike(p, m));
+}, 'none');
+
 part('a link in an older alphabet', async ({ ada, a, check }) => {
   const asked = [];
   await ada.ctx.route('**/api/feed', (r) => {

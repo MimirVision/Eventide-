@@ -88,7 +88,7 @@ export interface Settings extends Layout {
   year: 'ridge' | 'dates';
   motion: 'auto' | 'full' | 'less';
   welcomed: boolean;
-  /** Own name or colour for a calendar, kept on this device only. */
+  /** Own name or colour for a calendar, in Eventide only. */
   looks: Record<string, { name?: string; color?: string }>;
   /** Calendars that are only looked at from here, though they could be changed. */
   locked: string[];
@@ -118,12 +118,19 @@ export const STANDARD: Layout = {
   sky: 3, brief: true, sun: true, stars: true, rain: true, words: 0, room: 1, waves: 2, mark: 'dot', weather: true, moon: true, weekNumbers: true, ends: false, places: false, slim: false,
   heading: 'plain', start: null, left: false,
 };
-const DEFAULTS: Settings = {
+export const DEFAULTS: Settings = {
   ...STANDARD, form: 1, lang: null, theme: 'eventide', mix: DEFAULT_MIX, appearance: 'auto', place: null, tz: null, fahrenheit: null, h12: null, weekStart: null,
   phoneWords: false, holidays: null, dayFrom: 7, dayTo: 23, fullDay: false, hourPx: 52, length: 60, alert: null,
   defaultCal: null, hidden: [], friends: [], family: [], modules: ['schedule', 'todos', 'weather', 'birthdays', 'back'], modulesOff: [], schedule: 'cards', week: null, month: 'swell',
   year: 'ridge', motion: 'auto', welcomed: false, looks: {}, locked: [], sets: [], set: null, told: {}, notify: WISHES, quiet: [], once: true, copy: { busy: false, as: '' },
 };
+
+/**
+ * What every device has for itself: what it shows and how, whether things may move, what can be changed from it, and what it
+ * wants notifications of. All the other settings belong to the person, and go along from device to device (data/bag.ts).
+ */
+const HERE: ReadonlySet<keyof Settings> = new Set(['form', 'welcomed', 'hidden', 'set', 'locked', 'start', 'week', 'month', 'year', 'schedule', 'fullDay', 'hourPx', 'motion', 'notify', 'quiet']);
+export const SHARED = (Object.keys(DEFAULTS) as (keyof Settings)[]).filter((k) => !HERE.has(k));
 
 const KEY = 'eventide.settings';
 export const local = {
@@ -163,9 +170,13 @@ function read(): Settings {
   return { ...DEFAULTS, ...was, notify: { ...WISHES, ...was.notify }, form: 1 };
 }
 export const settings = signal<Settings>(read());
+/** Hears of what is chosen here, and how it was before (data/icloud.ts). */
+export const chosen: { tell?: (was: Settings, now: Settings) => void } = {};
 export function set(patch: Partial<Settings>): void {
-  settings.value = { ...settings.value, ...patch };
+  const was = settings.value;
+  settings.value = { ...was, ...patch };
   local.set(KEY, settings.value);
+  chosen.tell?.(was, settings.peek());
 }
 // Changed in another open window: without this, the next change made here would undo that one.
 if (typeof window !== 'undefined') addEventListener('storage', (e) => void (e.key === KEY && e.newValue && (settings.value = read())));

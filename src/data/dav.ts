@@ -110,6 +110,7 @@ export interface Who {
   server?: string;
   servers?: string[];
   bell?: string;
+  bag?: boolean;
 }
 let feeling: Promise<Who> | null = null;
 /**
@@ -132,7 +133,7 @@ async function knock(): Promise<Who> {
       const who = (await r.json()) as Who;
       sure = true;
       servers.value = who.servers ?? [];
-      house.value = { at: Date.now(), open: !!who.open, user: !!who.user, bell: who.bell };
+      house.value = { at: Date.now(), open: !!who.open, user: !!who.user, bell: who.bell, bag: who.bag };
       return who;
     } catch (e) {
       if (e instanceof Trouble) throw e;
@@ -182,7 +183,7 @@ export const icsOf = (r: Response): Promise<string> =>
     },
   );
 
-interface Answer {
+export interface Answer {
   status: number;
   etag?: string;
   /** Whoever carried the answer here may have packed it anew: the version is right, but it need not be word for word what was sent. */

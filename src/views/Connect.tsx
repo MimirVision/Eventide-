@@ -2,7 +2,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { many } from '../core/locale.ts';
 import { heard, tr, trx } from '../core/words.ts';
-import { account, house, remote, servers, sync } from '../data/account.ts';
+import { account, behind, house, remote, servers, sync } from '../data/account.ts';
+import { known, possible, together } from '../data/bag.ts';
 import { forgetAll, importFiles, lock } from '../data/library.ts';
 import { report } from '../data/report.ts';
 import { Toggle } from '../ui/bits.tsx';
@@ -177,6 +178,40 @@ function Subscribe() {
   );
 }
 
+/** The sign-in is the user: what is chosen on one device is there on the others. */
+function Along() {
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState('');
+  if (!possible.value) return null;
+  const { on } = known.value;
+  const turn = async (v: boolean) => {
+    if (busy) return;
+    setBusy(true);
+    setNote('');
+    try {
+      await remote.together!(v);
+      say(v ? tr`From now on they are the same on all your devices` : tr`From now on each device has its own`);
+    } catch (e) {
+      setNote(said(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const wrong = note || (on && behind.value ? heard(behind.value) : '');
+  return (
+    <>
+      <div class="group">
+        <label class="line">
+          <span>{tr`The same on all your devices`}<em>{tr`settings, links and your own calendars`}</em></span>
+          <Toggle on={on} onChange={(v) => void turn(v)} label={tr`The same on all your devices`} />
+        </label>
+      </div>
+      {wrong && <p class="oops" role="alert"><Icon name="warning-circle" size={17} />{wrong}</p>}
+      <p class="fine">{on ? tr`Sign in the same way on another device, and they are there. Your server keeps them, encrypted. What is shown, how, and what you are notified of is up to each device.` : tr`Each device has its own, and your server keeps nothing of it.`}</p>
+    </>
+  );
+}
+
 /** For whoever is asked for help: what happened, and nothing about whom or what. */
 const Report = () => (
   <>
@@ -211,13 +246,15 @@ export function Connect({ n, leaving }: { n: number; leaving?: boolean }) {
           <Stuck />
           {house.value?.open && <p class="callout">{tr`Anyone who finds this address can connect an Apple account of their own here. They do not see your calendars, but they use your server. To keep it for yourself, add ALLOWED_USERS in Cloudflare with your email address.`}</p>}
           <p class="sub">{tr`${acc.user}. ${many(store.calendars.value.filter((c) => c.source === 'icloud').length, 'calendar')}, ${many(store.resources().length, 'entry', 'entries')} on this device.`}</p>
+          <Along />
           <button class="danger wide" onClick={() => {
             if (!sure) return setSure(true);
-            void (remote.disconnect?.() ?? forgetAll()).then(() => { popAll(); say(mode.value === 'sample' ? tr`Signed out. This device is cleared` : tr`Signed out. Calendars from files are still here`); });
+            void (remote.disconnect?.() ?? forgetAll()).then(() => { popAll(); say(mode.value === 'sample' ? tr`Signed out. This device is cleared` : tr`Signed out. Calendars that are only on this device are still here`); });
           }}>
             <Icon name="sign-out" size={18} />
             {sure ? (sync.value.waiting ? tr`Yes, sign out and lose ${many(sync.value.waiting, 'unsent change')}` : tr`Yes, sign out`) : tr`Sign out`}
           </button>
+          {sure && together.value && <p class="fine">{tr`Your settings, links and own calendars are on your server, and come back when you sign in again.`}</p>}
         </>
       ) : (
         <>
@@ -225,13 +262,14 @@ export function Connect({ n, leaving }: { n: number; leaving?: boolean }) {
             <p class="callout">{tr`Add Eventide to your Home Screen first, and connect from there: tap Share (behind the ••• button on newer iPhones), then Add to Home Screen. Safari and the Home Screen app do not share sign-ins.`}</p>
           )}
           <h3>iCloud</h3>
+          {!acc && <p>{tr`Do you use Eventide on another device? Sign in the same way here, and your settings, links and own calendars come along.`}</p>}
           <SignIn done={() => pop(n)} />
         </>
       )}
       <h3>{tr`Other calendars`}</h3>
       {(acc || mode.value === 'local') && remote.subscribe && <Subscribe />}
       <FileButton />
-      <p class="fine">{tr`Files are copied into this device once. They do not follow later changes.`}</p>
+      <p class="fine">{tr`Files are copied in once. They do not follow later changes.`}</p>
       <Report />
     </Sheet>
   );

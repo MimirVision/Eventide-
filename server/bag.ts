@@ -19,6 +19,8 @@ interface Cover {
   on: boolean;
   /** The latest version on each page: one for the choices, and one for the events of each calendar. */
   pages: Record<string, number>;
+  /** How much room each of them takes. */
+  sizes: Record<string, number>;
   /** The passwords that the calendar server has accepted, by a mark that does not give them away, and when. */
   good: Record<string, number>;
   /** The day it was last in use. */
@@ -30,7 +32,7 @@ const DAY = 86_400_000;
 const KEEP = 400 * DAY;
 /** How much fits under one name at Cloudflare, with a little to spare. */
 const PAGE = 1_900_000;
-const PAGES = 200;
+const ALL = 12_000_000;
 /** So much in one answer. The rest comes when it is asked for. */
 const ANSWER = 900_000;
 /** The page for everything that is no event. */
@@ -102,13 +104,13 @@ export class Bag {
     }
     const was = await this.open();
     if (!proven && !(now - (was?.good[pass] ?? 0) < DAY)) return null;
-    let c: Cover = was ?? { id: newId(), seq: 0, on: true, pages: {}, good: {}, used: 0 };
+    let c: Cover = was ?? { id: newId(), seq: 0, on: true, pages: {}, sizes: {}, good: {}, used: 0 };
     let write = !was || proven;
     if (proven) c.good = Object.fromEntries([...Object.entries(c.good).filter(([k]) => k !== pass), [pass, now] as const].slice(-20));
     if (typeof say.on === 'boolean' && say.on !== c.on) {
       await this.box.empty();
       this.pages.clear();
-      c = { ...c, id: newId(), on: say.on, seq: 0, pages: {}, used: 0 };
+      c = { ...c, id: newId(), on: say.on, seq: 0, pages: {}, sizes: {}, used: 0 };
       write = true;
     }
 
@@ -126,7 +128,7 @@ export class Bag {
         const page = await this.page(name);
         const old = page.get(x.k);
         if (old ? said(old.v) === said(v) : v === null) heard.done[x.k] = old?.rev ?? 0; // it is like that already
-        else if (there(old) ? old!.rev !== x.rev : x.rev) heard.held.push({ k: x.k, v: null, rev: 0, t: 0, ...old });
+        else if (there(old) || x.rev ? (old?.rev ?? 0) !== x.rev : false) heard.held.push({ k: x.k, v: null, rev: 0, t: 0, ...old });
         else {
           page.set(x.k, { v, rev: ++c.seq, t: Math.min(Number(x.t) || now, now) });
           heard.done[x.k] = c.pages[name] = c.seq;
@@ -134,6 +136,7 @@ export class Bag {
           if (v !== null || !x.k.startsWith('cal:')) continue;
           const id = x.k.slice(4);
           delete c.pages[id];
+          delete c.sizes[id];
           changed.delete(id);
           this.pages.delete(id);
           gone.add(id);
@@ -162,11 +165,11 @@ export class Bag {
       }
     }
 
-    if (Object.keys(c.pages).length > PAGES) throw new Problem(413, 'large', 'There are too many calendars to keep them the same on every device.');
     const out: [string, Uint8Array<ArrayBuffer>][] = [];
     for (const name of changed) {
       const sealed = await pack([...(await this.page(name))].map(([k, x]) => ({ k, ...x })), this.about(name), this.env);
-      if (sealed.length > PAGE) throw new Problem(413, 'large', 'That is too large to be kept the same on every device.');
+      c.sizes[name] = sealed.length;
+      if (sealed.length > PAGE || Object.values(c.sizes).reduce((a, b) => a + b, 0) > ALL) throw new Problem(413, 'large', 'That is too much to have on every device.');
       out.push([`page.${name}`, sealed]);
     }
     const rest = now - c.used > DAY;

@@ -53,11 +53,13 @@ const byName = (l: unknown[]): Dict => Object.fromEntries(l.map((x) => [nameOf(x
 
 /**
  * Both have changed something since they last agreed. Lists and collections take over what was added and what was taken out on
- * either side; what cannot be both is as `mine` or as it was said elsewhere, whichever is newer.
+ * either side; what cannot be both is as `mine` or as it was said elsewhere, whichever is newer. `whole`: its parts only make
+ * sense together, as with a place and where it is.
  */
-export function blend(base: unknown, mine: unknown, theirs: unknown, newer: boolean): unknown {
+export function blend(base: unknown, mine: unknown, theirs: unknown, newer: boolean, whole = false): unknown {
   if (same(mine, theirs) || same(mine, base)) return theirs;
   if (same(theirs, base)) return mine;
+  if (whole) return newer ? mine : theirs;
   if (Array.isArray(mine) && Array.isArray(theirs)) {
     const all = blend(byName(Array.isArray(base) ? base : []), byName(mine), byName(theirs), newer) as Dict;
     const order = [...new Set([...theirs, ...mine].map(nameOf))];

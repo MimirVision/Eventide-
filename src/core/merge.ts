@@ -36,6 +36,8 @@ function times(c: Comp | undefined): string {
   const end = !w ? s.ms + (prop(c, 'DURATION') ? parseDuration(prop(c, 'DURATION')!.value) * 60_000 : s.allDay ? DAY_MS : 0) : w.tz === s.tz ? w.ms : here && there ? utcToWall(here, wallToUtc(there, w.ms)) : `${w.ms} ${w.tz}`;
   return `${s.allDay ? 'days' : (here?.id ?? s.tz ?? '')} ${s.ms} ${end}`;
 }
+/** When a file was last changed by somebody, in a form that sorts by itself. */
+export const touched = (ics: string): string => [...ics.matchAll(/^(?:LAST-MODIFIED|DTSTAMP)[^:]*:(\d{8}T\d{6})/gm)].map((m) => m[1]).sort().at(-1) ?? '';
 /** What a person would call the event: everything except bookkeeping. */
 export const essence = (c: Comp): string => [times(c), lines(c.props.filter((p) => !HOUSEKEEPING.has(p.name) && GROUP[p.name] !== 'time')), ...c.comps.filter((x) => x.name === 'VALARM').map(alarm).sort()].join('\n');
 const alarm = (a: Comp): string => lines(a.props.filter((p) => ['TRIGGER', 'ACTION'].includes(p.name)));

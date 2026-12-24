@@ -137,13 +137,15 @@ const sweep = (gone: Partial<Record<StoreName, string[] | 'all'>>): Promise<void
 export const later = (p: Promise<unknown>): void => void p.catch((e) => console.warn('Not stored:', e));
 export const noRoom = (e: unknown): boolean => (e as DOMException | null)?.name === 'QuotaExceededError';
 
-const row = (r: Resource): Row => ({ key: resKey(r.calId, r.href), ...r });
+const row = (r: Resource): Row => ({ ...r, key: resKey(r.calId, r.href) });
 
 export interface CalendarRow extends Calendar {
   key: string;
-  /** Collection version markers from the server. */
+  /** Collection version markers from the server. For a calendar of Eventide's own, `token` says which bag it is in (bag.ts). */
   ctag?: string;
   token?: string;
+  /** One of Eventide's own that is too large to go along to other devices. */
+  alone?: boolean;
   /** Everything in it has been fetched at least once. */
   full?: boolean;
   /** Last time the whole list was compared, ms. */
@@ -202,12 +204,16 @@ export const db = {
       },
     ),
   wipe: () => sweep({ resources: 'all', calendars: 'all', queue: 'all', meta: 'all' }),
-  /** Deletes everything that came from a server; calendars made from files stay. Says whether there was any. */
-  async leave(): Promise<boolean> {
-    const [cals, res] = await Promise.all([all<CalendarRow>('calendars'), all<Row & Resource>('resources')]);
-    const own = new Set(cals.filter((c) => c.source === 'local').map((c) => c.id));
+  /** Deletes everything that a server has as well. What is only on this device stays, and is told; `any` says whether something went. */
+  async leave(): Promise<{ any: boolean; stay: string[] }> {
+    const [cals, res, queue] = await Promise.all([all<CalendarRow>('calendars'), all<Row & Resource>('resources'), all<Queued>('queue')]);
+    const only = new Set([...res.filter((r) => !r.etag), ...queue].map((x) => x.calId));
+    const own = new Set(cals.filter((c) => c.source === 'local' && (!c.token || only.has(c.id))).map((c) => c.id));
     const theirs = cals.filter((c) => !own.has(c.id));
+    // What the server said about their versions was said to somebody who has gone.
+    await write('resources', res.filter((r) => own.has(r.calId) && r.etag).map(({ etag: _, ...r }) => r));
+    await write('calendars', cals.filter((c) => own.has(c.id) && c.token).map(({ token: _, ...c }) => c as CalendarRow & Row));
     await sweep({ resources: res.filter((r) => !own.has(r.calId)).map((r) => r.key), calendars: theirs.map((c) => c.key), queue: 'all', meta: 'all' });
-    return theirs.length > 0;
+    return { any: theirs.length > 0, stay: [...own] };
   },
 };

@@ -7,6 +7,7 @@ import { resKey, type Calendar, type Resource } from '../core/types.ts';
 import { lang, tr } from '../core/words.ts';
 import { layers, local, mode, outbox, PREVIEW, say, set, settings, store, today, zone } from '../state.ts';
 import { account, LEAVING, type Account } from './account.ts';
+import { part } from './bag.ts';
 import { db, later, type CalendarRow, type Queued } from './db.ts';
 import { DEMO_FAMILY, DEMO_FRIENDS, demoCalendars, demoNews, demoResources } from './demo.ts';
 import { close, journal, look, open, spread } from './journal.ts';
@@ -19,7 +20,7 @@ export const freshColor = (): string => {
   return [7, 4, 1, 9, 5, 0, 11, 6, 3, 8, 10, 2, 12, 13].map((i) => COLORS[i]).find((c) => !used.has(c)) ?? COLORS[store.calendars.value.length % COLORS.length];
 };
 
-/** Own names and colours win over what the server says, on this device only. */
+/** Own names and colours win over what the server says, in Eventide only. */
 export function dressed(c: Calendar): Calendar {
   const { looks, locked } = settings.peek();
   const l = looks[c.id];
@@ -77,8 +78,8 @@ export interface News {
   /** Something was added to the journal. */
   noted?: boolean;
 }
-/** The queue for what also has to reach a server. It is icloud.ts that fills this in; the preview goes without. */
-export const relay: { queue?: (c: Change[], before: Change[]) => void; heard?: (n: News) => void } = {};
+/** What also has to reach a server: edits, and calendars that were removed by hand. It is icloud.ts that fills this in; the preview goes without. */
+export const relay: { queue?: (c: Change[], before: Change[]) => void; heard?: (n: News) => void; removed?: (id: string) => void } = {};
 
 /** When calendars come or go, the others start over: 'anew'. */
 let others: BroadcastChannel | undefined;
@@ -121,7 +122,10 @@ export async function boot(ready?: (rows: CalendarRow[], waiting: Queued[]) => v
   let cut = false;
   try {
     // Signed out, but closed before everything was gone: that comes first, so that nothing of it is shown again.
-    cut = !!local.get<boolean>(LEAVING) && (await db.leave());
+    if (local.get<boolean>(LEAVING)) {
+      part();
+      cut = (await db.leave()).any;
+    }
     [cals, res, waiting, acc] = await Promise.all([db.calendars(), db.resources(), db.queue(), db.meta<Account>('account')]);
   } catch {
     /* storage is blocked: start clean */
@@ -223,6 +227,12 @@ export async function removeCalendar(id: string): Promise<void> {
   await db.deleteCalendar(id, keys);
   tell('anew');
   if (!store.calendars.value.length && !account.peek()) showSample();
+}
+
+/** Removed by hand: on every device, if it is the same on all of them. */
+export function discard(id: string): Promise<void> {
+  relay.removed?.(id);
+  return removeCalendar(id);
 }
 
 /** Clears this device. The server is not touched. */

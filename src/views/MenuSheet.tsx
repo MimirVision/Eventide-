@@ -4,10 +4,11 @@ import { toHex } from '../core/color.ts';
 import { many, relativeDay } from '../core/locale.ts';
 import { contacts } from '../core/people.ts';
 import { heard, tr } from '../core/words.ts';
-import { account, links, remote, stuck, sync } from '../data/account.ts';
+import { account, alone, links, remote, stuck, sync } from '../data/account.ts';
+import { together } from '../data/bag.ts';
 import { on } from '../data/bell.ts';
 import { bin, told, unread } from '../data/journal.ts';
-import { COLORS, dress, freshColor, lock, newCalendar, removeCalendar } from '../data/library.ts';
+import { COLORS, discard, dress, freshColor, lock, newCalendar } from '../data/library.ts';
 import { Chip, Toggle } from '../ui/bits.tsx';
 import { Icon, type IconName } from '../ui/Icon.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
@@ -176,7 +177,7 @@ export function MenuSheet({ n, leaving }: { n: number; leaving?: boolean }) {
                 </span>
                 <span class="cname">
                   <b>{c.name}</b>
-                  <em>{sentence([c.shared ? (c.owner ? tr`shared with ${c.owner}` : tr`shared`) : '', c.source === 'birthdays' ? tr`from your contacts` : c.source === 'feed' ? silent(c.id) || tr`subscribed` : c.locked ? tr`only looked at from here` : c.readOnly ? tr`view only` : '', c.id === defaultCalendar.value?.id ? tr`new events go here` : ''])}</em>
+                  <em>{sentence([c.shared ? (c.owner ? tr`shared with ${c.owner}` : tr`shared`) : '', alone.value.includes(c.id) ? tr`only on this device, too large for the others` : c.source === 'birthdays' ? tr`from your contacts` : c.source === 'feed' ? silent(c.id) || tr`subscribed` : c.locked ? tr`only looked at from here` : c.readOnly ? tr`view only` : '', c.id === defaultCalendar.value?.id ? tr`new events go here` : ''])}</em>
                 </span>
               </label>
               <button class="round" onClick={() => go({ kind: 'calendar', id: c.id })} aria-label={tr`Options for ${c.name}`}>
@@ -198,7 +199,7 @@ export function MenuSheet({ n, leaving }: { n: number; leaving?: boolean }) {
               {naming === null ? (
                 <button onClick={() => setNaming('')}>
                   <span class="box plus"><Icon name="plus" size={15} /></span>
-                  {tr`New calendar, on this device only`}
+                  {together.value ? tr`New calendar, only in Eventide` : tr`New calendar, on this device only`}
                 </button>
               ) : (
                 <form onSubmit={(e) => { e.preventDefault(); if (naming.trim()) void newCalendar(naming.trim(), freshColor()); setNaming(null); }}>
@@ -231,6 +232,7 @@ export function CalendarSheet({ n, leaving, id }: { n: number; leaving?: boolean
   const s = settings.value;
   const count = store.resources().filter((r) => r.calId === id).length;
   const own = c.source !== 'icloud';
+  const everywhere = together.value && !alone.value.includes(id);
   return (
     <Sheet n={n} leaving={leaving} title={tr`Calendar`} class="calsheet">
       <input class="bigname" value={c.name} aria-label={tr`Name`} onChange={(e) => dress(id, { name: e.currentTarget.value.trim() || c.name })} />
@@ -244,10 +246,10 @@ export function CalendarSheet({ n, leaving, id }: { n: number; leaving?: boolean
           </button>
         ))}
       </div>
-      {c.source === 'icloud' && <p class="fine">{tr`Name and colour change here only. In Apple Calendar they stay as they are.`}</p>}
+      {c.source === 'icloud' && <p class="fine">{tr`Name and colour change in Eventide only. In Apple Calendar they stay as they are.`}</p>}
       <div class="group">
         <label class="line">
-          <span>{tr`Show`}</span>
+          <span>{tr`Show`}{together.value && <em>{tr`on this device`}</em>}</span>
           <Toggle on={!s.hidden.includes(id)} onChange={() => toggleCalendar(id)} label={tr`Show this calendar`} />
         </label>
         {writable.value.some((x) => x.id === id) && (
@@ -279,10 +281,10 @@ export function CalendarSheet({ n, leaving, id }: { n: number; leaving?: boolean
         <button class="danger wide" onClick={() => {
           if (!sure) return setSure(true);
           pop(n);
-          void removeCalendar(id).then(() => say(tr`${c.name} removed`));
+          void discard(id).then(() => say(tr`${c.name} removed`));
         }}>
           <Icon name="trash" size={18} />
-          {sure ? tr`Yes, remove it and its ${many(count, 'entry', 'entries')}` : c.source === 'feed' ? tr`Unsubscribe` : tr`Remove from this device`}
+          {sure ? (everywhere ? tr`Yes, remove it everywhere (${many(count, 'entry', 'entries')})` : tr`Yes, remove it and its ${many(count, 'entry', 'entries')}`) : c.source === 'feed' ? tr`Unsubscribe` : everywhere ? tr`Remove from all your devices` : tr`Remove from this device`}
         </button>
       )}
     </Sheet>

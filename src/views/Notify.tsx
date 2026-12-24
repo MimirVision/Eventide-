@@ -197,7 +197,7 @@ function Which() {
           </label>
         ))}
       </div>
-      {here.length > 0 && <p class="fine">{tr`${andList(here.map((c) => c.name))}: only on this device, where your server cannot see it.`}</p>}
+      {here.length > 0 && <p class="fine">{tr`${andList(here.map((c) => c.name))}: only in Eventide, and without notifications.`}</p>}
     </>
   );
 }

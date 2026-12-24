@@ -34,6 +34,11 @@ describe('two devices that have changed the same thing', () => {
     expect(blend({ a: { name: 'A' } }, { a: { name: 'A', color: '#111111' }, b: { name: 'B' } }, { a: { name: 'AA' } }, true)).toEqual({ a: { name: 'AA', color: '#111111' }, b: { name: 'B' } });
     expect(blend({ a: true, b: false }, { a: true }, { a: true, b: false, c: true }, false)).toEqual({ a: true, c: true });
   });
+  it('does not take apart what belongs together', () => {
+    const [oslo, bergen, home] = [{ name: 'Oslo', lat: 59.91, lon: 10.75 }, { name: 'Bergen', lat: 60.39, lon: 5.32 }, { name: 'Oslo', lat: 59.95, lon: 10.75 }];
+    expect(blend(oslo, bergen, home, false, true)).toEqual(home);
+    expect(blend(oslo, bergen, home, true, true)).toEqual(bergen);
+  });
   it('comes to the same whichever of them asks first', () => {
     const base = { a: 1, b: { x: ['p', 'q'] }, c: [1, 2] };
     const [one, two] = [{ a: 2, b: { x: ['p'] }, c: [1, 2, 3] }, { a: 3, b: { x: ['p', 'q', 'r'], y: 1 }, c: [2] }];
@@ -104,6 +109,13 @@ describe('the bag on the server', () => {
     // Sent twice, because the answer got lost: it is like that already.
     expect(await put(thing('set:theme', 'forest', 1))).toMatchObject({ done: { 'set:theme': 2 }, held: [] });
     expect(await say({ since: 0 })).toMatchObject({ seq: 2 });
+  });
+  it('can keep that nothing was chosen, and something again after that', async () => {
+    await put(thing('set:tz', 'Europe/Oslo'));
+    expect(await put(thing('set:tz', null, 1))).toMatchObject({ done: { 'set:tz': 2 } });
+    expect(await say({ since: 1 })).toMatchObject({ things: [{ k: 'set:tz', v: null, rev: 2 }] });
+    expect(await put(thing('set:tz', 'Asia/Tokyo', 1))).toMatchObject({ done: {}, held: [{ k: 'set:tz', v: null, rev: 2 }] });
+    expect(await put(thing('set:tz', 'Asia/Tokyo', 2))).toMatchObject({ done: { 'set:tz': 3 }, held: [] });
   });
   it('believes no clock that is ahead of its own', async () => {
     await put(thing('set:theme', 'dusk', 0, T0 + 9 * DAY), thing('set:sky', 2, 0, T0 - DAY));

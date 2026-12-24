@@ -12,13 +12,14 @@ import { BORN, yearly } from '../core/cards.ts';
 import { calendarLink, isOutlook, newUid, withUid, type Change } from '../core/event.ts';
 import { parseICS, text } from '../core/ics.ts';
 import { andList, many } from '../core/locale.ts';
-import { merge3, sameEvent } from '../core/merge.ts';
+import { merge3, sameEvent, touched } from '../core/merge.ts';
 import { mark } from '../core/news.ts';
 import { plainTitle } from '../core/store.ts';
 import { resKey, type Calendar, type Resource } from '../core/types.ts';
 import { lang, tr } from '../core/words.ts';
-import { local, mode, outbox, say, store } from '../state.ts';
-import { account, LEAVING, links, remote, setSync, stuck, sync } from './account.ts';
+import { chosen, local, mode, outbox, say, set, store } from '../state.ts';
+import { account, alone, behind, LEAVING, links, remote, setSync, stuck, sync } from './account.ts';
+import { anew, exchange, fetchOwn, isOwn, noted, part, putOwn, removed, together, turn, type Arrived, type Hands } from './bag.ts';
 import { mine, quit } from './bell.ts';
 import { api, bodyOf, changesSince, del, feel, fetchBetween, fetchBorn, fetchEvents, icsOf, listAll, listCalendars, put, stop, Trouble } from './dav.ts';
 import { db, later, noRoom, type CalendarRow, type Queued } from './db.ts';
@@ -43,7 +44,12 @@ const titleOf = (ics: string | null | undefined): string => {
   return (ev && plainTitle(text(ev, 'SUMMARY'))) || tr`An event`;
 };
 const quoted = (ics: string | null | undefined) => tr`“${titleOf(ics)}”`;
-const isRemote = (calId: string) => store.calendar(calId)?.source === 'icloud';
+/** Whether changes in this calendar have to go anywhere. Those of Eventide's own go to its own server, when they are to be the same on every device. */
+function isRemote(calId: string): boolean {
+  const source = store.calendar(calId)?.source;
+  const row = rows.get(calId);
+  return source === 'icloud' || (source === 'local' && !!account.peek() && !row?.alone && (together.peek() || !!row?.token));
+}
 const dir = (href: string) => href.slice(0, href.lastIndexOf('/') + 1);
 
 // ---------------------------------------------------------------- the queue of edits
@@ -108,8 +114,8 @@ function heard({ put: got = [], wait = [], done = [] }: News): void {
   clearTimeout(watch);
   watch = setTimeout(() => void (queue.size && now()), 6000);
 }
-/** The oldest edit that can go now. One that waits for another stays back until that one is through. */
-const next = (): Queued | undefined => [...queue.values()].sort((a, b) => a.at - b.at).find((x) => !x.error && !(x.after && queue.has(x.after)) && !((x.hold ?? 0) > Date.now()));
+/** The oldest edit that can go now, to iCloud or to the own server. One that waits for another stays back until that one is through. */
+const next = (own: boolean): Queued | undefined => [...queue.values()].sort((a, b) => a.at - b.at).find((x) => isOwn(x.href) === own && !x.error && !(x.after && queue.has(x.after)) && !((x.hold ?? 0) > Date.now()));
 
 /** The calendar server writes to guests the moment it hears of a change, and that cannot be unsent. So it hears of it when "Undo" has gone from the screen. */
 const REGRET = 7_000;
@@ -145,7 +151,7 @@ function enqueue(changes: Change[], before: Change[]): void {
     }
     const rev = tick();
     const q: Queued = { key, calId: c.calId, href: c.href, ics: c.ics, etag, base, sent: old?.sent, tries: old?.tries ?? 0, at: old?.at ?? rev, rev };
-    if (guests(c.ics) || guests(base)) q.hold = Date.now() + REGRET;
+    if (!isOwn(c.href) && (guests(c.ics) || guests(base))) q.hold = Date.now() + REGRET;
     // When an event moves between calendars, the original goes only once the copy has arrived.
     if (between && copy && c.ics === null) q.after = copy;
     if (between && c.ics !== null) copy ??= key;
@@ -197,9 +203,10 @@ function reason(q: Queued, status: number): string {
   return tr`${name} could not be saved: the calendar server said no (${status})`;
 }
 
+const read = (href: string) => (isOwn(href) ? fetchOwn([href]) : fetchEvents(dir(href), [href]));
 /** What the server has at this address now, or null for nothing. */
 async function theirsAt(href: string): Promise<Remote | null> {
-  const { got, unclear } = await fetchEvents(dir(href), [href]);
+  const { got, unclear } = await read(href);
   if (unclear.length) throw new Trouble('server', 'The calendar server could not say.', unclear[0].status); // no reason to take it for deleted
   return got[0] ?? null;
 }
@@ -212,7 +219,7 @@ async function send(q: Queued): Promise<void> {
   const cur = queue.get(q.key) ?? q;
   if (navigator.onLine) hold([{ ...cur, tries: cur.tries + 1, sent: [...(cur.sent ?? []), q.ics].slice(-6) }]);
   if (q.ics === null) {
-    const r = await del(q.href, q.etag);
+    const r = await (isOwn(q.href) ? putOwn(q.href, null, q.etag) : del(q.href, q.etag));
     if (r.status < 300 || r.status === 404 || r.status === 410) return settle(q, null);
     if (r.status !== 412) return refuse(q, reason(q, r.status), r.status);
     const theirs = await theirsAt(q.href);
@@ -235,11 +242,11 @@ async function send(q: Queued): Promise<void> {
     return theirs?.etag === q.etag ? settle(q, theirs) : reconcile(q, theirs);
   }
 
-  const r = await put(q.href, q.ics, q.etag);
+  const r = await (isOwn(q.href) ? putOwn : put)(q.href, q.ics, q.etag);
   if (r.status < 300) {
     if (r.etag && !r.weak) return settle(q, { etag: r.etag });
     // No version number back means the server may have changed something: read what it made of it.
-    const { got } = await fetchEvents(dir(q.href), [q.href]);
+    const { got } = await read(q.href);
     return settle(q, got[0] ?? { etag: r.etag });
   }
   const taken = !q.etag && (r.status === 409 || /no-uid-conflict/.test(r.text));
@@ -298,9 +305,9 @@ async function rename(q: Queued): Promise<void> {
   return send({ ...entry });
 }
 
-async function push(): Promise<void> {
+async function push(own: boolean): Promise<void> {
   // Oldest first, for as long as there are any: more may arrive while this runs.
-  for (let q = next(), guard = 0; q && guard < 1000; q = next(), guard++) {
+  for (let q = next(own), guard = 0; q && guard < 1000; q = next(own), guard++) {
     try {
       await send({ ...q, rounds: 0 });
     } catch (e) {
@@ -312,7 +319,8 @@ async function push(): Promise<void> {
 
 // ---------------------------------------------------------------- reading the server
 
-function keep(calId: string, got: Remote[], gone: string[] = []): void {
+/** Takes over what the server has. Done when it is stored here. */
+async function keep(calId: string, got: Remote[], gone: string[] = []): Promise<void> {
   if (!rows.has(calId)) return; // signed out in the meantime
   // Whatever is waiting to be sent is left alone; sending sorts it out.
   const fresh: Resource[] = got.map((g) => ({ calId, ...g })).filter((r) => !queue.has(resKey(r.calId, r.href)));
@@ -329,8 +337,7 @@ function keep(calId: string, got: Remote[], gone: string[] = []): void {
     store.remove(away.filter((k) => store.resource(k)));
     store.add(fresh);
   });
-  later(db.putResources(fresh));
-  later(db.deleteResources(away));
+  await Promise.all([db.putResources(fresh), db.deleteResources(away)]);
 }
 
 const BATCH = 60;
@@ -345,7 +352,7 @@ async function collect(row: CalendarRow, hrefs: string[]): Promise<number> {
     while (at < parts.length) {
       const p = parts[at++];
       const { got, gone } = await fetchEvents(row.url!, p);
-      keep(row.id, got, gone);
+      later(keep(row.id, got, gone));
       const told = new Set([...gone, ...got.map((g) => g.href)]);
       open += p.filter((h) => !told.has(h)).length;
       done += p.length;
@@ -366,13 +373,13 @@ async function pull(row: CalendarRow, seen: Listed, thorough: boolean): Promise<
   let odd: boolean;
   if (quick) {
     odd = (await collect(row, news(quick.changed))) > 0;
-    keep(row.id, [], quick.gone);
+    later(keep(row.id, [], quick.gone));
   } else {
-    if (!row.full) keep(row.id, (await fetchBetween(url, Date.now() - 45 * DAY, Date.now() + 120 * DAY)) ?? []);
+    if (!row.full) later(keep(row.id, (await fetchBetween(url, Date.now() - 45 * DAY, Date.now() + 120 * DAY)) ?? []));
     const all = await listAll(url);
     const lost = known(row.id).filter((h) => !all.has(h));
     const bare = !all.size && lost.length > 0;
-    if (!bare || row.doubt) keep(row.id, [], lost);
+    if (!bare || row.doubt) later(keep(row.id, [], lost));
     odd = (await collect(row, news(all))) > 0 || bare;
   }
   // The markers are saved last: if anything above failed, the next round starts from the old ones. In doubt there are none, and it compares everything.
@@ -395,16 +402,22 @@ async function take({ list: found, unclear }: Shelf): Promise<void> {
     await db.putCalendars([row]);
     changed = true;
   }
-  for (const id of [...rows.keys()].filter((k) => k.startsWith('ic:') && !found.some((f) => f.cal.id === k) && !unclear.includes(k.slice(3)))) {
-    // Deleted, or no longer shared with this person.
-    const lost = [...queue.keys()].filter((k) => k.startsWith(`${id}\n`));
-    if (lost.length) say(tr`${store.calendar(id)?.name ?? tr`A calendar`} is no longer there. ${many(lost.length, 'change')} could not be sent`, undefined, 6500);
-    drop(lost);
-    for (const h of known(id)) etags.delete(resKey(id, h));
-    rows.delete(id);
-    await removeCalendar(id);
-  }
+  // Deleted, or no longer shared with this person.
+  for (const id of [...rows.keys()].filter((k) => k.startsWith('ic:') && !found.some((f) => f.cal.id === k) && !unclear.includes(k.slice(3)))) await lose(id);
   if (changed) show();
+}
+const waiting = (calId: string) => [...queue.keys()].filter((k) => k.startsWith(`${calId}\n`));
+/** It is not there any more, and neither is anything that still waited to be sent to it. */
+function forget(id: string): void {
+  drop(waiting(id));
+  for (const h of known(id)) etags.delete(resKey(id, h));
+  rows.delete(id);
+}
+async function lose(id: string): Promise<void> {
+  const lost = waiting(id).length;
+  if (lost) say(tr`${store.calendar(id)?.name ?? tr`A calendar`} is no longer there. ${many(lost, 'change')} could not be sent`, undefined, 6500);
+  forget(id);
+  await removeCalendar(id);
 }
 const look = (home: string) => listCalendars(home, (n) => COLORS[(n * 5) % COLORS.length]);
 
@@ -519,8 +532,8 @@ async function readBorn(): Promise<number> {
 async function birthdays(byHand: boolean): Promise<void> {
   const row = rows.get(BORN);
   if (!row || (!byHand && (Date.now() - looked < 600_000 || (Date.now() - (row.checked ?? 0) < DAY && row.ctag?.startsWith(`${lang.peek()} `))))) return;
+  // The calendars are what matters: only a dead line stops everything.
   await readBorn().catch((e) => {
-    // The calendars are what matters: only a dead line stops everything.
     if (e instanceof Trouble && e.kind === 'offline') throw e;
   });
 }
@@ -530,12 +543,157 @@ async function wantBirthdays(): Promise<number> {
   return n;
 }
 
+// ---------------------------------------------------------------- what goes along from device to device
+
+const inside = (calId: string): Resource[] => store.resources().filter((r) => r.calId === calId);
+/** Both devices had this event before they knew of each other. The one that was changed last is what is meant: from here, it goes out as an edit. */
+function insist(calId: string, ics: string, { href, etag, ics: base }: Remote): boolean {
+  if (touched(ics) <= touched(base) || sameEvent(ics, base)) return false;
+  const rev = tick();
+  hold([{ key: resKey(calId, href), calId, href, ics, etag, base, tries: 0, at: rev, rev }]);
+  return true;
+}
+const hands: Hands = {
+  rows,
+  async bring(row) {
+    rows.set(row.id, row);
+    show();
+    await db.putCalendars([row]);
+    tell('anew');
+  },
+  async born() {
+    if (Date.now() - looked > 600_000) await readBorn().catch(calm);
+  },
+  away: lose,
+  async adopt(from, to) {
+    const row: CalendarRow = { ...rows.get(from), ...to };
+    const old = inside(from);
+    const stored = batch(() => {
+      store.calendars.value = store.calendars.value.filter((c) => c.id !== from);
+      store.removeCalendar(from);
+      rows.set(row.id, row);
+      return putCalendar(plain(row), old.map((r) => ({ ...r, calId: row.id, href: r.href.replace(`/${from}/`, `/${row.id}/`) })), row);
+    });
+    heardOf(row);
+    await stored;
+    rows.delete(from);
+    await db.deleteCalendar(from, old.map((r) => resKey(from, r.href)));
+    tell('anew');
+  },
+  async join(from, to) {
+    const put: Resource[] = [];
+    for (const { href: old, ics } of inside(from)) {
+      const href = old.replace(`/${from}/`, `/${to}/`);
+      const have = store.resource(resKey(to, href));
+      if (!have || insist(to, ics, { href, etag: have.etag!, ics: have.ics })) put.push({ calId: to, href, etag: have?.etag, ics });
+    }
+    store.add(put);
+    await db.putResources(put);
+    drop(waiting(from)); // what they say is in the other one now
+    await lose(from);
+  },
+  all: inside,
+  fresh: (id) => inside(id).filter((r) => !etags.has(resKey(id, r.href)) && !queue.has(resKey(id, r.href))),
+  async sent(id, list) {
+    const put: Resource[] = [];
+    for (const { href, etag, ics } of list) {
+      etags.set(resKey(id, href), etag);
+      const have = store.resource(resKey(id, href));
+      // Changed in the meantime, it waits in the queue, which finds out by itself.
+      if (have?.ics === ics) put.push(Object.assign(have, { etag }));
+    }
+    await db.putResources(put);
+    tell({ put });
+  },
+  async events(id, got, gone) {
+    const take: Remote[] = [];
+    for (const g of got) {
+      const key = resKey(id, g.href);
+      const have = store.resource(key);
+      if (have && etags.get(key) === g.etag) continue; // it was sent from here
+      if (!have || etags.has(key) || queue.has(key) || !insist(id, have.ics, g)) take.push(g);
+    }
+    await keep(id, take, gone);
+    const free = (key: string) => !queue.has(key);
+    tell({ put: take.map((g) => ({ calId: id, ...g })).filter((r) => free(resKey(id, r.href))), gone: gone.map((h) => resKey(id, h)).filter(free) });
+  },
+  async unmark(row) {
+    row.token = undefined;
+    drop(waiting(row.id)); // what they say is here already
+    const list = inside(row.id);
+    for (const r of list) {
+      etags.delete(resKey(row.id, r.href));
+      r.etag = undefined;
+    }
+    await db.putResources(list);
+    await db.putCalendars([row]);
+  },
+  save: (row) => db.putCalendars([row]),
+  dress: show,
+};
+/** Goes on in spite of an error, unless the line is dead or somebody has to sign in. */
+function calm(e: unknown): void {
+  if (e instanceof Trouble && (e.kind === 'offline' || e.kind === 'signin')) throw e;
+}
+
+/** Settings, links and own calendars. What goes wrong here is no reason to hold up the calendars. Says whether all went well. */
+async function trade(byHand = false): Promise<boolean> {
+  try {
+    // Made or imported since the last time.
+    for (const r of await db.calendars()) if (r.source === 'local' && !rows.has(r.id) && store.calendar(r.id)) rows.set(r.id, r);
+    const got = await exchange(hands, byHand);
+    if (together.peek()) {
+      await push(true);
+      for (const row of rows.values())
+        if (row.source === 'local' && row.token && !row.full) {
+          row.full = true; // from now on, what others change in it is news
+          await db.putCalendars([row]);
+        }
+    }
+    behind.value = null;
+    big();
+    if (got) greet(got);
+    if (got?.calendars.length) whole = again = true; // the links are still to be read
+    return true;
+  } catch (e) {
+    calm(e);
+    if (!(e instanceof Trouble) && !noRoom(e)) console.error(e);
+    behind.value = e instanceof Trouble ? e.message : noRoom(e) ? 'This device has no room left for the calendars.' : 'Something went wrong while syncing.';
+    trail(`along: ${behind.value}${e instanceof Trouble ? '' : place(e)}`, true);
+    return false;
+  }
+}
+const big = () => void (alone.value = [...rows.values()].filter((r) => r.alone).map((r) => r.id));
+/** Says what came along with the account, and offers the way back for what was chosen here. */
+function greet({ calendars, before }: Arrived): void {
+  const names = calendars.length > 3 ? [many(calendars.length, 'calendar')] : calendars;
+  if (!Object.keys(before).length) return void (names.length && say(tr`${andList(names)} came along from your other devices`, undefined, 5000));
+  const what = names.length ? tr`${andList([...names, tr`the settings`])} came along from your other devices` : tr`Your settings came along from your other devices`;
+  say(what, { label: tr`Keep those from here`, run: () => set(before) }, 15_000);
+}
+async function share(on: boolean): Promise<void> {
+  await locked(() => turn(hands, on));
+  behind.value = null;
+  if (on) await now();
+}
+/** Removed by hand. */
+function discarded(id: string): void {
+  const row = rows.get(id);
+  if (!row) return;
+  removed(row);
+  forget(id);
+  briefly(100);
+}
+
 // ---------------------------------------------------------------- when to do it
 
 let running: Promise<void> | null = null;
 let again = false;
+/** Everything is to be compared, not only what goes along from device to device. */
+let whole = false;
 let hand = false;
 let timer: ReturnType<typeof setTimeout> | undefined;
+let brief: ReturnType<typeof setTimeout> | undefined;
 let trouble = 0;
 /** When the round under way began. */
 let began = 0;
@@ -545,7 +703,16 @@ function soon(ms: number): void {
   timer = setTimeout(() => void now(), ms);
 }
 
-function now(byHand = false): Promise<void> {
+/** Something was chosen, made or removed that is to be the same on every device. More of it may follow. */
+function briefly(ms: number): void {
+  clearTimeout(brief);
+  brief = setTimeout(() => {
+    brief = undefined;
+    void now(false, true);
+  }, ms);
+}
+
+function now(byHand = false, light = false): Promise<void> {
   if (!account.peek() || local.get<boolean>(LEAVING)) return Promise.resolve();
   if (byHand) {
     hand = true;
@@ -554,12 +721,12 @@ function now(byHand = false): Promise<void> {
     setSync({ phase: 'working', note: '' }); // at once, even if another window has its turn first
   }
   again = true;
+  if (!light) whole = true;
   running ??= (async () => {
     while (again && account.peek()) {
-      again = false;
-      const h = hand;
-      hand = false;
-      await locked(() => round(h));
+      const [all, h] = [whole, hand];
+      again = whole = hand = false;
+      await locked(() => (all ? round(h) : trade().then(() => undefined, () => undefined))); // without a line, the next round will say so
     }
   })().finally(() => (running = null));
   return running;
@@ -567,6 +734,9 @@ function now(byHand = false): Promise<void> {
 
 /** Two open windows take turns. */
 const locked = (job: () => Promise<void>): Promise<void> => (navigator.locks ? navigator.locks.request('eventide-sync', job) : job()) as Promise<void>;
+
+/** What kind of error it was, and where. */
+const place = (e: unknown): string => ` ${(e as Error)?.name ?? ''} ${(e as Error)?.stack?.split('\n').find((l) => /assets|src/.test(l))?.trim().replace(/https?:\/\/[^/\s]+/g, '') ?? ''}`;
 
 async function round(byHand: boolean): Promise<void> {
   const acc = account.peek();
@@ -576,23 +746,24 @@ async function round(byHand: boolean): Promise<void> {
   setSync({ phase: 'working', note: '' });
   try {
     await align();
-    await push();
+    await push(false);
     const found = await look(acc.home);
     if (!found.list.length && [...rows.keys()].some((k) => k.startsWith('ic:'))) throw new Trouble('server', 'The calendar server sent no calendars.');
     await take(found);
+    const along = await trade(byHand);
     await pullAll(found.list, byHand);
     await feeds(byHand);
     await birthdays(byHand);
     trouble = 0;
     const last = Date.now();
-    if (next()) again = true;
+    if (next(false) || (along && next(true))) again = whole = true;
     else rouse();
     setSync({ phase: again ? 'working' : 'idle', last, note: '' });
     later(db.setMeta('last', last));
   } catch (e) {
     const t = e instanceof Trouble ? e : new Trouble('server', noRoom(e) ? 'This device has no room left for the calendars.' : 'Something went wrong while syncing.');
     if (!(e instanceof Trouble) && !noRoom(e)) console.error(e);
-    trail(`sync stopped: ${t.kind}${t.status ? ` ${t.status}` : ''}. ${t.message}${e instanceof Trouble ? '' : ` ${(e as Error)?.name ?? ''} ${(e as Error)?.stack?.split('\n').find((l) => /assets|src/.test(l))?.trim().replace(/https?:\/\/[^/\s]+/g, '') ?? ''}`}`, true);
+    trail(`sync stopped: ${t.kind}${t.status ? ` ${t.status}` : ''}. ${t.message}${e instanceof Trouble ? '' : place(e)}`, true);
     if (t.kind === 'signin') setSync({ phase: 'signin', note: t.message });
     else {
       trouble++;
@@ -638,10 +809,12 @@ async function connect(user: string, password: string, server?: string): Promise
   return n;
 }
 
-/** Takes everything that came from the server off this device. Calendars made from files stay. */
+/** Takes everything off this device that a server has as well. */
 async function leave(): Promise<void> {
   const drop = () => {
     clearTimeout(timer);
+    clearTimeout(brief);
+    brief = undefined;
     rows.clear();
     etags.clear();
     queue.clear();
@@ -654,12 +827,15 @@ async function leave(): Promise<void> {
   await running?.catch(() => undefined);
   drop(); // what a round under way still put there would pass for a calendar already fetched at the next sign-in
   stuck.value = [];
+  behind.value = null;
   close();
+  part();
   setSync({ phase: 'idle', last: null, waiting: 0, note: '' });
   const cals = store.calendars.peek();
-  if (!cals.some((c) => c.source === 'local')) return forgetAll();
-  await db.leave();
-  for (const c of cals.filter((x) => x.source !== 'local')) await removeCalendar(c.id);
+  const { stay } = await db.leave();
+  if (!stay.length) return forgetAll();
+  for (const c of cals.filter((x) => !stay.includes(x.id))) await removeCalendar(c.id);
+  for (const r of store.resources()) r.etag = undefined;
   batch(() => {
     account.value = null;
     mode.value = 'local';
@@ -697,7 +873,8 @@ function putBack(key: string): void {
   // News about these events was set aside while the edits waited, so compare everything once.
   for (const q of all) {
     const row = rows.get(q.calId);
-    if (row) row.ctag = row.token = undefined;
+    if (isOwn(q.href)) anew();
+    else if (row) row.ctag = row.token = undefined;
   }
   later(db.putResources(put));
   later(db.deleteResources(gone));
@@ -707,13 +884,16 @@ function putBack(key: string): void {
 
 /** What was on this device when the app was opened: which calendars come from where, and which edits still have to go. */
 export function ready(saved: CalendarRow[], waiting: Queued[]): void {
-  Object.assign(remote, { connect, disconnect, now, subscribe, birthdays: wantBirthdays, retry, putBack });
-  for (const r of saved) if (r.source === 'icloud' || r.source === 'feed' || r.source === 'birthdays') rows.set(r.id, r);
+  Object.assign(remote, { connect, disconnect, now, subscribe, birthdays: wantBirthdays, together: share, retry, putBack });
+  for (const r of saved) rows.set(r.id, r);
+  big();
   for (const r of store.resources()) if (r.etag) etags.set(resKey(r.calId, r.href), r.etag);
   // The queue is saved before the calendar, so after a sudden stop it knows best.
   adopt(waiting);
   relay.queue = enqueue;
   relay.heard = heard;
+  relay.removed = discarded;
+  chosen.tell = (was, now) => void (noted(was, now) && briefly(1500));
 }
 
 export async function start(): Promise<void> {
@@ -721,10 +901,12 @@ export async function start(): Promise<void> {
   if (last && !sync.peek().last) setSync({ last });
 
   for (const r of rows.values()) if (r.source === 'feed') heardOf(r);
-  // A subscription that is removed elsewhere in the app is not refreshed again. Nor are the birthdays.
+  // What is removed elsewhere in the app is not refreshed again, and what is made there comes along.
   effect(() => {
-    const ids = new Set(store.calendars.value.map((c) => c.id));
-    for (const id of [...rows.keys()]) if ((id.startsWith('feed-') || id === BORN) && !ids.has(id)) rows.delete(id);
+    const cals = store.calendars.value;
+    const ids = new Set(cals.map((c) => c.id));
+    for (const id of [...rows.keys()]) if (!id.startsWith('ic:') && !ids.has(id)) rows.delete(id);
+    if (together.peek() && cals.some((c) => c.source === 'local' && !rows.has(c.id))) briefly(300);
   });
 
   // Back on the network, or back from the background: what was asked before that will hardly be answered. An edit that did
@@ -741,6 +923,10 @@ export async function start(): Promise<void> {
     else if (queue.size) {
       release();
       void now(); // last chance before the phone suspends the app
+    } else if (brief) {
+      clearTimeout(brief);
+      brief = undefined;
+      void now(false, true);
     }
   });
   setInterval(() => void (document.visibilityState === 'visible' && sync.peek().phase !== 'signin' && now()), 90_000);

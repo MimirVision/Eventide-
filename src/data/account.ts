@@ -37,6 +37,11 @@ export const stuck = signal<Stuck[]>([]);
 /** For each subscribed calendar when its link last answered, and whether it still does. */
 export const links = signal<Record<string, { read: number; mute: boolean }>>({});
 
+/** Why what goes along to other devices is not up to date, in words for heard(). */
+export const behind = signal<string | null>(null);
+/** Calendars of Eventide's own that are too large to go along. */
+export const alone = signal<readonly string[]>([]);
+
 /** Calendar servers besides Apple's that this installation accepts. */
 export const servers = signal<string[]>([]);
 
@@ -49,6 +54,8 @@ export interface House {
   user: boolean;
   /** The key it signs notifications with, if it can send any. */
   bell?: string;
+  /** It can keep what goes along from device to device. */
+  bag?: boolean;
 }
 export const house = signal<House | null>(null);
 
@@ -62,4 +69,6 @@ export const remote: {
   subscribe?: (url: string) => Promise<string>;
   /** Makes a calendar of the birthdays in the contacts, and says how many there are. */
   birthdays?: () => Promise<number>;
+  /** Whether links, own calendars and settings are the same on every device. */
+  together?: (on: boolean) => Promise<void>;
 } = {};
