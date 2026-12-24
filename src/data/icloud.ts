@@ -19,7 +19,7 @@ import { resKey, type Calendar, type Resource } from '../core/types.ts';
 import { lang, tr } from '../core/words.ts';
 import { chosen, local, mode, outbox, say, set, store } from '../state.ts';
 import { account, alone, behind, LEAVING, links, remote, setSync, stuck, sync } from './account.ts';
-import { anew, exchange, fetchOwn, holds, isOwn, noted, part, putOwn, removed, together, turn, type Arrived, type Hands } from './bag.ts';
+import { anew, exchange, fetchOwn, holds, isOwn, joined, noted, part, putOwn, removed, together, turn, type Arrived, type Hands } from './bag.ts';
 import { mine, quit } from './bell.ts';
 import { api, bodyOf, changesSince, del, feel, fetchBetween, fetchBorn, fetchEvents, icsOf, listAll, listCalendars, put, stop, Trouble } from './dav.ts';
 import { db, later, noRoom, type CalendarRow, type Queued } from './db.ts';
@@ -53,7 +53,7 @@ const quoted = (ics: string | null | undefined) => tr`“${titleOf(ics)}”`;
 function isRemote(calId: string): boolean {
   const source = store.calendar(calId)?.source;
   const row = rows.get(calId);
-  return source === 'icloud' || (source === 'local' && !!account.peek() && !row?.alone && (together.peek() || !!row?.token));
+  return source === 'icloud' || (source === 'local' && !!account.peek() && !row?.alone && (joined() || !!row?.token));
 }
 const dir = (href: string) => href.slice(0, href.lastIndexOf('/') + 1);
 
@@ -530,6 +530,7 @@ async function readBorn(): Promise<number> {
   const row = rows.get(BORN);
   const same = row?.ctag?.startsWith(`${lang.peek()} `);
   const got = await fetchBorn(same ? row?.token : undefined);
+  if (row && !rows.has(BORN)) return 0; // taken off the list in the meantime
   if (!got) {
     row!.checked = looked;
     await db.putCalendars([row!]);
@@ -640,6 +641,7 @@ const hands: Hands = {
     tell({ put: take.map((g) => ({ calId: id, ...g })).filter((r) => free(resKey(id, r.href))), gone: gone.map((h) => resKey(id, h)).filter(free) });
   },
   async unmark(row) {
+    if (!rows.has(row.id)) return;
     row.token = undefined;
     drop(waiting(row.id)); // what they say is here already
     const list = inside(row.id);
@@ -647,10 +649,9 @@ const hands: Hands = {
       etags.delete(resKey(row.id, r.href));
       r.etag = undefined;
     }
-    await db.putResources(list);
-    await db.putCalendars([row]);
+    await Promise.all([db.putResources(list), db.putCalendars([row])]);
   },
-  save: (row) => db.putCalendars([row]),
+  save: async (row) => void (rows.has(row.id) && (await db.putCalendars([row]))),
   dress: show,
 };
 /** Goes on in spite of an error, unless the line is dead or somebody has to sign in. */

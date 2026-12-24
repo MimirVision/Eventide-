@@ -9,6 +9,7 @@ import { computed, signal } from '@preact/signals';
 import { blend, same, type Heard, type Say, type Thing } from '../core/bag.ts';
 import type { Remote } from '../core/caldav.ts';
 import { BORN } from '../core/cards.ts';
+import { mark } from '../core/news.ts';
 import type { Calendar, Resource } from '../core/types.ts';
 import { DEFAULTS, local, set, settings, SHARED, type Settings } from '../state.ts';
 import { account, house } from './account.ts';
@@ -47,8 +48,11 @@ const keep = (p: Partial<Known>): void => {
 };
 const there = (key: string): boolean => (read().has[key]?.v ?? null) !== null;
 
+const shared = (k: Known, home: string | undefined): boolean => !!home && k.home === home && !!k.id && k.on;
 /** Whether settings, links and own calendars are the same on every device. */
-export const together = computed(() => !!account.value && known.value.home === account.value.home && !!known.value.id && known.value.on);
+export const together = computed(() => shared(known.value, account.value?.home));
+/** The same at this very moment: another window may have found out just now. */
+export const joined = (): boolean => shared(read(), account.peek()?.home);
 /** Whether they could be: somebody has signed in, and the server can keep things. */
 export const possible = computed(() => !!account.value && (house.value?.bag ?? !!known.value.id));
 
@@ -58,26 +62,31 @@ export const isOwn = (href: string): boolean => /^\/(?:own|file)-/.test(href);
 export const holds = (calId: string): boolean => there(`cal:${calId}`);
 const nameOf = ({ id, source }: Calendar): string | null => (source === 'feed' ? `link:${id}` : source === 'birthdays' ? 'born' : source === 'local' ? `cal:${id}` : null);
 
-/** While settings from elsewhere are put in place, nobody has chosen anything here. */
+/** While settings are put in place from elsewhere, nobody has chosen anything here. */
 let quiet = false;
+function settle(p: Partial<Settings>): void {
+  quiet = true;
+  set(p);
+  quiet = false;
+}
 /** Something was chosen here. Says whether any of it goes along. */
 export function noted(was: Settings, now: Settings): boolean {
-  const changed = quiet || !together.peek() ? [] : SHARED.filter((f) => !same(was[f], now[f]));
+  const changed = quiet || !account.peek() ? [] : SHARED.filter((f) => !same(was[f], now[f]));
   if (changed.length) keep({ late: { ...read().late, ...Object.fromEntries(changed.map((f) => [f, Date.now()])) } });
-  return changed.length > 0;
+  return changed.length > 0 && joined();
 }
 const drop = (key: string): void => keep({ gone: [...new Set([...read().gone, key])] });
 /** Removed by hand, so it goes everywhere. */
 export function removed(cal: Calendar): void {
   const key = nameOf(cal);
-  if (key && together.peek()) drop(key);
+  if (key && joined()) drop(key);
 }
 /** Everything is to be asked for once more. */
 export const anew = (): void => keep({ since: 0 });
 /** On signing out. What belongs to the account is there again with the next sign-in, and nobody else should find it here. */
 export function part(): void {
   const { id, on } = read();
-  if (id && on) set(Object.fromEntries(SHARED.map((f) => [f, DEFAULTS[f]])));
+  if (id && on) settle(Object.fromEntries(SHARED.map((f) => [f, DEFAULTS[f]])));
   known.value = NEW;
   local.drop(KEY);
 }
@@ -156,6 +165,8 @@ const card = ({ url, name, color, order }: CalendarRow): Card => ({ ...(url && {
 
 /** Whether a setting is another one here than it was there the last time. */
 const differs = (f: keyof Settings, has: Known['has']): boolean => !same(settings.peek()[f], has[`set:${f}`] ? has[`set:${f}`].v : DEFAULTS[f]);
+/** For what is made once: the same number each time it is sent, so that the server knows whether it was there before (`by`). */
+const always = (what: string): number => parseInt(mark(what), 36);
 /** What is different here from what the server has. `cal`: the calendar whose events are among it. */
 function pack(h: Hands): { put: Thing[]; cal?: CalendarRow } {
   const { has, late, sent, gone } = read();
@@ -170,14 +181,14 @@ function pack(h: Hands): { put: Thing[]; cal?: CalendarRow } {
     const k = nameOf(row);
     if (!k || row.alone || gone.includes(k)) continue;
     if (has[k]?.v === null && k !== 'born') continue; // removed on another device, and in a moment here
-    if (!has[k]?.v) add(k, k === 'born' ? true : card(row));
+    if (!has[k]?.v) add(k, k === 'born' ? true : card(row), k === 'born' ? undefined : always(k));
     if (row.source !== 'local' || cal) continue;
     let size = 0;
     for (const { href, ics } of h.fresh(row.id)) {
       if (never.has(href)) continue;
       if (size && size + ics.length > LOAD) break;
       size += ics.length;
-      add(href, ics);
+      add(href, ics, always(href + ics));
       cal = row;
     }
   }
@@ -214,11 +225,7 @@ function takeSettings(things: Thing[], first: boolean): Partial<Settings> {
     patch[f] = now;
     if (first && single && !same(mine, usual)) before[f] = mine;
   }
-  if (Object.keys(patch).length) {
-    quiet = true;
-    set(patch as Partial<Settings>);
-    quiet = false;
-  }
+  if (Object.keys(patch).length) settle(patch as Partial<Settings>);
   keep({ has, late: Object.fromEntries(Object.entries(read().late).filter(([f]) => differs(f as keyof Settings, has))) });
   return before as Partial<Settings>;
 }
@@ -297,7 +304,8 @@ async function twins(h: Hands): Promise<string[]> {
 /** It is another bag, or there is none any more: what was known of the versions means nothing now. */
 async function renew(h: Hands, { id, on }: Heard): Promise<void> {
   for (const row of [...h.rows.values()]) if (row.source === 'local' && row.token && (!on || row.token !== id)) await h.unmark(row);
-  keep({ id, on, met: false, since: 0, has: {}, late: {}, sent: {}, gone: [] });
+  // What was chosen since the sign-in is newer than anything in a bag that this device has only just found.
+  keep({ id, on, met: false, since: 0, has: {}, late: read().id ? {} : read().late, sent: {}, gone: [] });
 }
 /** For all devices. Off, the server keeps nothing any more, and each device goes on with what it has. */
 export const turn = async (h: Hands, on: boolean): Promise<void> => renew(h, await say({ on }));
@@ -306,7 +314,7 @@ export const turn = async (h: Hands, on: boolean): Promise<void> => renew(h, awa
 export async function exchange(h: Hands, whole = false): Promise<Arrived | null> {
   const home = account.peek()?.home;
   if (!home || house.peek()?.bag === false) return null;
-  if (read().home !== home) keep({ ...NEW, home });
+  if (read().home !== home) keep({ ...NEW, home, late: read().home ? {} : read().late });
   if (whole) anew();
   const arrived: Arrived = { calendars: [], before: {} };
   for (let idle = 0, n = 0; idle < 3 && n < 300; n++) {

@@ -185,6 +185,7 @@ export async function putCalendar(c: Calendar, resources: Resource[], extra: Par
   await db.deleteResources(old.filter((k) => !now.has(k)));
   await db.putResources(resources);
   await db.putCalendars([{ ...c, ...extra }]);
+  if (!store.calendar(c.id)) await db.deleteCalendar(c.id, [...now]); // removed while it was being stored
 }
 
 /** Two devices may make a calendar at the same moment. */
