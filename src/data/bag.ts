@@ -14,7 +14,7 @@ import type { Calendar, Resource } from '../core/types.ts';
 import { tr } from '../core/words.ts';
 import { DEFAULTS, local, say, set, settings, SHARED, type Settings } from '../state.ts';
 import { account, house } from './account.ts';
-import { api, bodyOf, Trouble, type Answer, type Fetched } from './dav.ts';
+import { api, bodyOf, isJson, small, Trouble, type Answer, type Fetched } from './dav.ts';
 import type { CalendarRow } from './db.ts';
 
 const KEY = 'eventide.bag';
@@ -108,7 +108,9 @@ export function part(): void {
 
 async function call(m: Say): Promise<Heard> {
   const body = JSON.stringify({ id: read().id, ...m });
-  return JSON.parse(await bodyOf(await api('bag', { method: 'POST', body, headers: { 'content-type': 'application/json' }, keepalive: body.length < 60_000 }))) as Heard;
+  const r = await api('bag', { method: 'POST', body, headers: { 'content-type': 'application/json' }, keepalive: small(body) });
+  if (!r.ok || !isJson(r)) throw new Trouble('server', `Something other than your Eventide server answered at this address (${r.status}).`, r.status);
+  return JSON.parse(await bodyOf(r)) as Heard;
 }
 /** The same for a question in between. If it is another bag by now, everything has to be compared first. */
 async function ask(m: Say): Promise<Heard> {

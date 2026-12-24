@@ -32,7 +32,8 @@ export async function runAll(parts, { only = [], lanes = 5, ...setup } = {}) {
         const fine = ok === true || (typeof ok !== 'string' && !!ok);
         if (fine) good++;
         else bad++;
-        lines.push(`${fine ? '  ok  ' : ' FAIL '} ${what}${fine ? '' : `   ${typeof ok === 'string' ? ok : extra}`}`);
+        // CLOCK=1 says when each of them was through, to see what takes long.
+        lines.push(`${process.env.CLOCK ? `${((Date.now() - t) / 1000).toFixed(1).padStart(5)} s` : ''}${fine ? '  ok  ' : ' FAIL '} ${what}${fine ? '' : `   ${typeof ok === 'string' ? ok : extra}`}`);
       };
       const t = Date.now();
       let w;

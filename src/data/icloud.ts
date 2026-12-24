@@ -697,7 +697,8 @@ async function trade(byHand = false): Promise<boolean> {
     if (got?.calendars.length) whole = again = true; // the links are still to be read
     return true;
   } catch (e) {
-    calm(e);
+    // Even without an answer here, the calendars have their turn. If it is the line, they will find out themselves.
+    if (e instanceof Trouble && e.kind === 'signin') throw e;
     if (!(e instanceof Trouble) && !noRoom(e)) console.error(e);
     behind.value = e instanceof Trouble ? e.message : noRoom(e) ? 'This device has no room left for the calendars.' : 'Something went wrong while syncing.';
     trail(`along: ${behind.value}${e instanceof Trouble ? '' : place(e)}`, true);
@@ -710,7 +711,7 @@ function greet({ calendars, before }: Arrived): void {
   const names = calendars.length > 3 ? [many(calendars.length, 'calendar')] : calendars;
   if (!Object.keys(before).length) return void (names.length && say(tr`${andList(names)} came along from your other devices`, undefined, 5000));
   const what = names.length ? tr`${andList([...names, tr`the settings`])} came along from your other devices` : tr`Your settings came along from your other devices`;
-  say(what, { label: tr`Keep those from here`, run: goBack }, 15_000);
+  say(what, { label: tr`Keep the settings from here`, run: goBack }, 15_000);
 }
 async function share(on: boolean): Promise<void> {
   await locked(() => turn(hands, on));

@@ -1071,8 +1071,10 @@ const alike = async (p, m) => {
   const here = ['form', 'welcomed', 'hidden', 'set', 'locked', 'start', 'week', 'month', 'year', 'schedule', 'fullDay', 'hourPx', 'motion', 'notify', 'quiet'];
   for (const [s] of [a, b]) for (const k of here) delete s[k];
   const sorted = (x) => JSON.stringify(x, (_, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([i], [j]) => (i < j ? -1 : 1))) : v));
-  const at = [...sorted(a)].findIndex((x, i) => x !== sorted(b)[i]);
-  return sorted(a) === sorted(b) || `${sorted(a).slice(Math.max(0, at - 150), at + 250)}\n   ${sorted(b).slice(Math.max(0, at - 150), at + 250)}`;
+  const [x, y] = [sorted(a), sorted(b)];
+  let at = 0;
+  while (at < x.length && x[at] === y[at]) at++;
+  return x === y || `${x.slice(Math.max(0, at - 150), at + 250)}\n   ${y.slice(Math.max(0, at - 150), at + 250)}`;
 };
 const toggle = async (p) => {
   await menu(p);
@@ -1265,7 +1267,7 @@ part('two devices that were set up apart', async ({ w, check }) => {
   const back = async () => (await toggle(m), m.getByRole('button', { name: 'Use the settings this device had before' }));
   check('there is a way back, also later on', await (await back()).count());
   await clear(m);
-  await m.getByRole('button', { name: 'Keep those from here' }).click({ timeout: 9000 }).then(() => undefined, () => check('there is a way back', false));
+  await m.getByRole('button', { name: 'Keep the settings from here' }).click({ timeout: 9000 }).then(() => undefined, () => check('there is a way back', false));
   check('and one is enough', !(await (await back()).count()));
   await clear(m);
   await over(m, p);
@@ -1342,6 +1344,35 @@ part('two windows and another device', async ({ w, check }) => {
   await s.getByRole('button', { name: /^Yes, remove it everywhere \(2 entries\)/ }).click();
   await over(m, two);
   check('and what is removed there goes from both', (await until(async () => (await names(p)) === 'Club,Family,Home & away' && (await names(two)) === 'Club,Family,Home & away')) && (await alike(p, m)), `${await names(p)} / ${await names(two)}`);
+}, 'none');
+
+part('trouble with what goes along', async ({ w, cloud, family, check }) => {
+  const { phone, p, m } = await pair(w);
+  await menu(m);
+  await m.getByRole('button', { name: 'Connect or import' }).click();
+  await m.locator('input[type=file]').setInputFiles({ name: 'Diary.ics', mimeType: 'text/calendar', buffer: Buffer.from(event({ uid: 'LONG', title: 'Long read', start: ymd(1), end: ymd(2), more: `DESCRIPTION:${'Blåbærsyltetøy '.repeat(3750)}\r\n` })) });
+  await until(async () => (await cals(m)).length === 1);
+  await clear(m);
+  await over(m, p);
+  check('a long text whose letters take more room than they seem to goes along', (await found(p, 'long read')).length === 1 && (await alike(p, m)));
+
+  await phone.ctx.route('**/api/bag', (r) => r.abort());
+  await make(m, 'Allotment');
+  cloud.save(family, 'NEW.ics', event({ uid: 'NEW', title: 'From the other phone', start: `${ymd(1)}T120000`, end: `${ymd(1)}T130000` }), '1002');
+  await syncNow(m);
+  check('without an answer about it, the calendars still come in', (await found(m, 'from the other phone')).length === 1 && /^Up to date/.test(await line(m)), await line(m));
+  const wrong = async () => (await toggle(m), (await m.locator('.connect .oops').allInnerTexts()).join());
+  check('and it says what is wrong, beside the switch', /could not be reached/.test(await wrong()), await wrong());
+  await phone.ctx.unroute('**/api/bag');
+  await phone.ctx.route('**/api/bag', (r) => r.fulfill({ status: 502, contentType: 'text/html', body: '<h1>Bad gateway</h1>' }));
+  await clear(m);
+  await syncNow(m);
+  check('also when somebody else answers', /Something other than your Eventide server answered at this address \(502\)/.test(await wrong()), await wrong());
+  await phone.ctx.unroute('**/api/bag');
+  await clear(m);
+  await syncNow(m);
+  await over(m, p);
+  check('once that is over, everything goes along', !(await wrong()) && (await names(p)) === 'Allotment,Club,Diary,Family,Home & away' && (await alike(p, m)), `${await names(p)} ${await alike(p, m)}`);
 }, 'none');
 
 part('a calendar that is too large to have everywhere', async ({ w, check }) => {

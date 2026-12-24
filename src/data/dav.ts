@@ -76,7 +76,7 @@ async function send(path: string, init: RequestInit, ms: number): Promise<Respon
   }
 }
 
-const isJson = (r: Response) => r.headers.get('content-type')?.includes('application/json') === true;
+export const isJson = (r: Response) => r.headers.get('content-type')?.includes('application/json') === true;
 /** Turns what our own server complains about into words. What the calendar server says is passed on. */
 async function judge(r: Response): Promise<Response> {
   if (r.type === 'opaqueredirect') throw new Trouble('server', 'Something in front of your server answered instead of it, perhaps a sign-in page such as Cloudflare Access. Turn that off for this address.');
@@ -161,7 +161,8 @@ export async function api(path: string, init: RequestInit = {}): Promise<Respons
   }
   await feel();
   return judge(
-    await send(path, init, patience.ms).catch((e) => {
+    // If it was too much at once for going out while the app is being closed, it goes the plain way now.
+    await send(path, { ...init, keepalive: false }, patience.ms).catch((e) => {
       sure = false;
       throw cutOff(e);
     }),
@@ -190,8 +191,10 @@ export interface Answer {
   weak?: boolean;
   text: string;
 }
+/** Whether this can go out even while the app is being closed. Browsers turn away what is above 64 KB in all, and a letter can take three bytes. */
+export const small = (body = ''): boolean => body.length < 16_000;
 async function dav(method: string, path: string, body?: string, headers: Record<string, string> = {}): Promise<Answer> {
-  const r = await api('dav', { method: 'POST', body: body ?? '', headers: { 'x-dav-method': method, 'x-dav-path': path, ...headers }, keepalive: (method === 'PUT' || method === 'DELETE') && (body?.length ?? 0) < 60_000 });
+  const r = await api('dav', { method: 'POST', body: body ?? '', headers: { 'x-dav-method': method, 'x-dav-path': path, ...headers }, keepalive: (method === 'PUT' || method === 'DELETE') && small(body) });
   if (r.status === 429 || r.status === 503 || r.status === 502 || r.status === 504 || r.status === 507) throw new Trouble('busy', 'The calendar server is busy.', r.status);
   const tag = r.headers.get('x-dav-etag') ?? r.headers.get('etag');
   return { status: r.status, etag: strong(tag), weak: /^W\//.test(tag ?? ''), text: await bodyOf(r) };
