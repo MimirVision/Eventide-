@@ -54,7 +54,7 @@ function onePage(): Plugin {
 }
 
 export default defineConfig(({ mode }) => {
-  if (mode === 'server') return { publicDir: false, build: { ssr: 'server/node.ts', outDir: 'dist-server', target: 'node20', emptyOutDir: true } };
+  if (mode === 'server') return { publicDir: false, ssr: { noExternal: true }, build: { ssr: 'server/node.ts', outDir: 'dist-server', target: 'node20', emptyOutDir: true } };
   const preview = mode === 'preview';
   return {
     plugins: preview ? [onePage(), viteSingleFile()] : [shell()],

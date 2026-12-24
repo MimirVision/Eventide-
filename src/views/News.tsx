@@ -1,8 +1,8 @@
 /** What has changed in the calendars, and what was deleted. */
 import { useEffect, useState } from 'preact/hooks';
-import { yearOf } from '../core/find.ts';
 import { cap, many } from '../core/locale.ts';
 import type { Entry, Glimpse } from '../core/news.ts';
+import { toldOf, whenOf } from '../core/telling.ts';
 import type { Occ } from '../core/types.ts';
 import { tr } from '../core/words.ts';
 import { bin, forget, look, news, putBack, seen } from '../data/journal.ts';
@@ -13,34 +13,8 @@ import { ago } from './MenuSheet.tsx';
 
 const keys = through('.found li > button');
 
-/** "Fri 8 Jan, 18:00 – 19:00". `brief`: the date is beside it already. */
-function on(g: Glimpse, brief = false): string {
-  const n = names.value;
-  const d = (x: number) => n.date(x, today.value);
-  if (g.allDay && g.endDay > g.day) return `${d(g.day)} – ${d(g.endDay)}`;
-  if (brief && yearOf(g.day) === yearOf(today.value)) return `${n.weekday(g.day, 'short')}${g.allDay ? '' : ` ${g.endDay > g.day ? n.time(g.startMin) : n.range(g.startMin, g.endMin)}`}`;
-  if (g.allDay) return d(g.day);
-  return `${d(g.day)}, ${g.endDay > g.day ? n.time(g.startMin) : n.range(g.startMin, g.endMin)}`;
-}
-
-/** What happened, in as few words as it takes. The day is on the tile already. */
-export function told(e: Entry): string {
-  const { was, now: g, parts } = e;
-  const n = names.value;
-  if (e.kind === 'deleted') return e.series ? tr`Deleted, with all its dates` : tr`Deleted`;
-  if (e.kind === 'added') return e.series ? tr`New, and it repeats` : tr`New`;
-  if (parts.includes('cancelled')) return tr`Cancelled`;
-  if (parts.includes('skipped')) return tr`Left out this once`;
-  const out: string[] = [];
-  if (parts.includes('time') && was) out.push(was.day !== g.day ? tr`moved from ${on(was)}` : was.allDay !== g.allDay ? (g.allDay ? tr`now all day` : tr`now has a time`) : was.startMin !== g.startMin ? tr`moved from ${n.time(was.startMin)}` : tr`now until ${g.endDay > g.day ? n.date(g.endDay, today.value) : n.time(g.endMin)}`);
-  if (parts.includes('title') && was) out.push(tr`was called ${was.title}`);
-  if (parts.includes('place')) out.push(g.place ? tr`now at ${g.place}` : tr`no place any more`);
-  if (parts.includes('repeat')) out.push(tr`repeats differently`);
-  if (parts.includes('notes')) out.push(tr`new notes`);
-  if (parts.includes('people')) out.push(tr`an answer to the invitation`);
-  const s = out.join(', ') || tr`changed`;
-  return s.charAt(0).toUpperCase() + s.slice(1);
-}
+const on = (g: Glimpse, brief = false) => whenOf(g, names.value, today.value, brief);
+export const told = (e: Entry): string => toldOf(e, names.value, today.value);
 
 /** The event itself, if it is still to be seen. */
 const find = (e: Entry): Occ | undefined => store.range(e.now.day - 1, e.now.day + 1).flatMap((o) => [o, ...store.twins(o)]).find((o) => o.ev.key === e.key && (o.day === e.now.day || !e.series));

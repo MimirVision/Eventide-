@@ -20,9 +20,10 @@ export function fakeICloud({ main = 5401, pod = 5402 } = {}) {
     cals.push(c);
     return c;
   };
-  const save = (c, name, ics) => {
+  /** `by`: the number of whoever wrote it. */
+  const save = (c, name, ics, by) => {
     c.rev++;
-    const f = { ics, etag: `"m${++etagN}"`, rev: c.rev };
+    const f = { ics, etag: `"m${++etagN}"`, rev: c.rev, by };
     c.files.set(name, f);
     c.log.push({ rev: c.rev, name });
     return f;
@@ -41,7 +42,7 @@ export function fakeICloud({ main = 5401, pod = 5402 } = {}) {
     const to = [...ics.matchAll(/^ATTENDEE[^:]*:(?:mailto:)?(\S+)/gm)].map((m) => m[1]);
     if (to.length) mails.push({ what, to, title: /^SUMMARY:(.*?)\r?$/m.exec(ics)?.[1] });
   };
-  const tricks = { etagOnPut: false, breakAnswer: 0, fail: [], wait: 0, absolute: true, redirectTo: null, twist: null, weak: false, alone: false }; // twist: (request, answer) => another body
+  const tricks = { etagOnPut: false, breakAnswer: 0, fail: [], wait: 0, absolute: true, redirectTo: null, twist: null, weak: false, alone: false, who: 'silent' }; // who: 'silent', 'says' who changed an event, or 'refuses' to be asked // twist: (request, answer) => another body
 
   const find = (id, slug) => cals.find((c) => c.slug[id] === slug);
   const own = (id, c) => `/${id}/calendars/${c.slug[id]}/`;
@@ -118,13 +119,19 @@ export function fakeICloud({ main = 5401, pod = 5402 } = {}) {
       if (tricks.alone && /calendar-(multiget|query)/.test(body)) return { status: 403, body: '' };
       if (/calendar-multiget/.test(body)) {
         const names = [...body.matchAll(/href>([^<]+)</g)].map((m) => decodeURIComponent(m[1].split('/').pop()));
-        return { status: 207, body: answer(names.map((n) => (c.files.has(n) ? ok(hrefOf(n), `<getetag>${esc(c.files.get(n).etag)}</getetag><c:calendar-data>${n.length % 2 ? `<![CDATA[${c.files.get(n).ics}]]>` : esc(c.files.get(n).ics)}</c:calendar-data>`) : `<response><href>${esc(hrefOf(n))}</href><status>HTTP/1.1 404 Not Found</status></response>`))) };
+        const asked = /updated-by/.test(body);
+        if (asked && tricks.who === 'refuses') return { status: 400, body: '' };
+        const who = (f) => {
+          const [mail, p] = Object.entries(people).find(([, x]) => x.id === f.by) ?? [];
+          return asked && p && tricks.who === 'says' ? `<s:updated-by><s:first-name>${p.name}</s:first-name><s:last-name>Berg</s:last-name><s:dtstamp>20261224T080000Z</s:dtstamp><href>mailto:${mail}</href></s:updated-by>` : '';
+        };
+        return { status: 207, body: answer(names.map((n) => (c.files.has(n) ? ok(hrefOf(n), `<getetag>${esc(c.files.get(n).etag)}</getetag><c:calendar-data>${n.length % 2 ? `<![CDATA[${c.files.get(n).ics}]]>` : esc(c.files.get(n).ics)}</c:calendar-data>${who(c.files.get(n))}`) : `<response><href>${esc(hrefOf(n))}</href><status>HTTP/1.1 404 Not Found</status></response>`))) };
       }
       if (/prop-filter name="UID"/.test(body)) return { status: 412, body: '' };
       if (/calendar-query/.test(body)) {
         // Rough, but enough: single events inside the range, and every series.
         const [, a, b] = /start="(\d{8})\w*" end="(\d{8})/.exec(body);
-        return { status: 207, body: answer([...c.files].filter(([, f]) => /RRULE/.test(f.ics) || [...f.ics.matchAll(/^DTSTART[^:]*:(\d{8})/gm)].some((m) => m[1] >= a && m[1] < b)).map(([n, f]) => ok(hrefOf(n), `<getetag>${esc(f.etag)}</getetag><c:calendar-data>${esc(f.ics)}</c:calendar-data>`))) };
+        return { status: 207, body: answer([...c.files].filter(([, f]) => /BEGIN:VEVENT[^]*RRULE/.test(f.ics) || [...f.ics.matchAll(/^DTSTART[^:]*:(\d{8})/gm)].some((m) => m[1] >= a && m[1] < b)).map(([n, f]) => ok(hrefOf(n), `<getetag>${esc(f.etag)}</getetag><c:calendar-data>${esc(f.ics)}</c:calendar-data>`))) };
       }
       return { status: 400, body: '' };
     }
@@ -149,7 +156,7 @@ export function fakeICloud({ main = 5401, pod = 5402 } = {}) {
       const uid = uidOf(body);
       for (const other of cals.filter((x) => (x.owner ?? me.id) === (c.owner ?? me.id))) for (const [n, g] of other.files) if (uidOf(g.ics) === uid && !(other === c && n === name)) return { status: 412, body: '' };
       if ((/^TZID=|;TZID=([^:;]+)/m.exec(body)?.[1] ?? '') && !/BEGIN:VTIMEZONE/.test(body)) return { status: 403, body: '' };
-      const g = save(c, name, body.replace(/END:VEVENT/, 'X-APPLE-CREATOR-TEAM-IDENTITY:0000000000\r\nEND:VEVENT'));
+      const g = save(c, name, body.replace(/END:VEVENT/, 'X-APPLE-CREATOR-TEAM-IDENTITY:0000000000\r\nEND:VEVENT'), me.id);
       post(f ? 'changed' : 'invited', body);
       return { status: f ? 204 : 201, headers: tricks.etagOnPut ? { etag: g.etag } : {}, body: '' };
     }

@@ -103,6 +103,7 @@ function readEvent(c: Comp, key: string, calId: string, vtz: Zones): CalEvent | 
     status: ({ TENTATIVE: 'tentative', CANCELLED: 'cancelled' } as const)[(prop(c, 'STATUS')?.value ?? '').toUpperCase() as 'TENTATIVE'] ?? 'confirmed',
     free: prop(c, 'TRANSP')?.value.toUpperCase() === 'TRANSPARENT',
     alarms: readAlarms(c),
+    mute: isMute(c),
     people: readPeople(c),
     geo,
     travel: Math.max(0, parseDuration(prop(c, 'X-APPLE-TRAVEL-DURATION')?.value ?? '')),
@@ -135,6 +136,9 @@ function readAlarms(c: Comp): Alarm[] {
     })
     .filter((a): a is Alarm => !!a);
 }
+
+/** Apple's way to say "no alert": one that does nothing, or that rang in 1976. */
+const isMute = (c: Comp): boolean => !readAlarms(c).length && c.comps.some((a) => a.name === 'VALARM' && (prop(a, 'ACTION')?.value.toUpperCase() === 'NONE' || /^19\d{6}T/.test(prop(a, 'TRIGGER')?.value ?? '')));
 
 /**
  * Everybody who is invited. Some servers name people by an address of their own, /aMTIz/principal/, and say who that is
@@ -326,7 +330,7 @@ function applyDraft(c: Comp, d: Draft, now: number, vtz: Zones = new Map()): voi
   setProp(c, 'X-APPLE-TRAVEL-DURATION', d.travel ? formatDuration(d.travel) : null, d.travel ? { VALUE: ['DURATION'] } : {});
   // Only rewrite alarms when they changed, so Apple's own alarm details survive.
   const had = readAlarms(c).filter((a) => a.at === undefined && !a.related).map((a) => a.min).sort((a, b) => a - b).join();
-  if ([...d.alarms].sort((a, b) => a - b).join() !== had) {
+  if ([...d.alarms].sort((a, b) => a - b).join() !== had || (!!d.mute && !d.alarms.length) !== isMute(c)) {
     c.comps = c.comps.filter((a) => a.name !== 'VALARM');
     for (const min of d.alarms) {
       const uid = newUid();
@@ -342,6 +346,8 @@ function applyDraft(c: Comp, d: Draft, now: number, vtz: Zones = new Map()): voi
         ],
       });
     }
+    // The way Apple writes it, so that its own calendar stays silent as well.
+    if (d.mute && !d.alarms.length) c.comps.push({ name: 'VALARM', comps: [], props: [{ name: 'UID', params: {}, value: newUid() }, { name: 'ACTION', params: {}, value: 'NONE' }, { name: 'TRIGGER', params: { VALUE: ['DATE-TIME'] }, value: '19760401T005545Z' }] });
   }
   touch(c, now);
 }
@@ -502,6 +508,7 @@ export function draftOf(o: Occ): Draft {
     // Moved from its Tuesday to a Wednesday, it is still one of every Tuesday.
     rule: ev.series && due !== wallDay(start) ? spelled(ev.series, due) : ev.series,
     alarms: ev.alarms.filter((a) => a.at === undefined && !a.related).map((a) => a.min),
+    ...(ev.mute && { mute: true }),
     travel: ev.travel,
   };
 }

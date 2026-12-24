@@ -2,7 +2,7 @@
 import { computed, signal } from '@preact/signals';
 import { again, newUid, parseResource, withUid, type Change } from '../core/event.ts';
 import { merge3 } from '../core/merge.ts';
-import { difference, glimpse, mark, note, type Entry } from '../core/news.ts';
+import { difference, glimpse, mark, note, steps, type Entry, type Step } from '../core/news.ts';
 import type { Calendar, Occ } from '../core/types.ts';
 import { tr } from '../core/words.ts';
 import { commit, defaultCalendar, local, mayTell, mode, outbox, say, settings, store, today, zone } from '../state.ts';
@@ -70,8 +70,8 @@ export async function open(): Promise<void> {
 }
 export const close = () => void (journal.value = []);
 
-/** Something came in from outside: `before` and `after`, null where there was or is nothing. */
-export function came(c: Calendar, changes: { href: string; before: string | null; after: string | null }[]): void {
+/** Something came in from outside. */
+export function came(c: Calendar, changes: Step[]): void {
   const now = Date.now();
   const end = (e: { end: number }) => e.end > now;
   const out: Entry[] = [];
@@ -86,21 +86,8 @@ export function came(c: Calendar, changes: { href: string; before: string | null
   add(out);
 }
 
-/**
- * A calendar behind a link was read again. Such a link often covers some months only, and that stretch moves on by itself:
- * what comes into it at the far end is not new, and what falls out of it has not been deleted.
- */
-export function reread(c: Calendar, was: Map<string, string>, now: Map<string, string>): void {
-  if (!was.size) return;
-  const all = [...new Set([...was.keys(), ...now.keys()])].map((href) => ({ href, before: was.get(href) ?? null, after: now.get(href) ?? null })).filter((x) => x.before !== x.after);
-  // The address answers with something else altogether.
-  if (all.filter((x) => x.after === null).length > Math.max(10, was.size / 2)) return;
-  const starts = (m: Map<string, string>) => [...m].flatMap(([href, ics]) => [...ics.matchAll(/BEGIN:VEVENT[^]*?^DTSTART[^:]*:(\d{8})/gm)].map((x) => ({ href, day: x[1] })));
-  const last = starts(was).reduce((a, x) => (x.day > a ? x.day : a), '');
-  const far = starts(now).reduce((a, x) => (x.day > a ? x.day : a), '');
-  const first = new Map([...starts(was), ...starts(now)].map((x) => [x.href, x.day]));
-  came(c, all.filter((x) => (x.before === null ? first.get(x.href)! <= last : x.after === null ? first.get(x.href)! <= far : true)));
-}
+/** A calendar behind a link was read again. */
+export const reread = (c: Calendar, was: Map<string, string>, now: Map<string, string>): void => came(c, steps(was, now));
 
 /** Deleted here. `left`: what remains of the file it was in, null when that went as well. */
 function gone(o: Occ, was: string, left: string | null): void {

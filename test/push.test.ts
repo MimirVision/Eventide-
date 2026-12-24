@@ -1,34 +1,13 @@
 /** What a device gets: that it alone can read it, and that it can tell who sent it. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { b64, enc, unb64, type Env } from '../server/common.ts';
-import { deliverable, encrypt, mailbox, message, publicKey, send, type Mailbox, type Post, type Stamps } from '../server/push.ts';
+import { device, EC } from './device.ts';
+import { deliverable, encrypt, mailbox, message, publicKey, send, type Post, type Stamps } from '../server/push.ts';
 
 const env: Env = { SESSION_SECRET: 'a-secret-that-is-long-enough-for-tests' };
-const EC = { name: 'ECDH', namedCurve: 'P-256' };
 const post: Post = { title: 'Dentist', body: 'Today 14:00', to: '/?day=2026-12-24', lang: 'en', ttl: 600, tag: 'abc', badge: 2 };
 const origin = 'https://tide.example';
 
-/** A device, and how it reads what comes. */
-export async function device(endpoint = 'https://web.push.apple.com/abc'): Promise<{ box: Mailbox; open: (sent: Uint8Array<ArrayBuffer>) => Promise<string> }> {
-  const pair = (await crypto.subtle.generateKey(EC, true, ['deriveBits'])) as CryptoKeyPair;
-  const pub = new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey));
-  const auth = crypto.getRandomValues(new Uint8Array(16));
-  const hkdf = async (salt: Uint8Array<ArrayBuffer>, ikm: Uint8Array<ArrayBuffer>, info: Uint8Array<ArrayBuffer>, n: number) =>
-    new Uint8Array(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt, info }, await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits']), n * 8));
-  return {
-    box: { endpoint, p256dh: b64(pub), auth: b64(auth) },
-    async open(sent) {
-      const [salt, size, theirs, rest] = [sent.slice(0, 16), new DataView(sent.buffer).getUint32(16), sent.slice(21, 21 + sent[20]), sent.slice(21 + sent[20])];
-      expect([size, theirs.length]).toEqual([4096, 65]);
-      const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: await crypto.subtle.importKey('raw', theirs, EC, false, []) }, pair.privateKey, 256));
-      const ikm = await hkdf(auth, shared, new Uint8Array([...enc.encode('WebPush: info\0'), ...pub, ...theirs]), 32);
-      const key = await crypto.subtle.importKey('raw', await hkdf(salt, ikm, enc.encode('Content-Encoding: aes128gcm\0'), 16), 'AES-GCM', false, ['decrypt']);
-      const out = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: await hkdf(salt, ikm, enc.encode('Content-Encoding: nonce\0'), 12) }, key, rest));
-      expect(out.at(-1)).toBe(2);
-      return new TextDecoder().decode(out.slice(0, -1));
-    },
-  };
-}
 afterEach(() => vi.unstubAllGlobals());
 
 describe('a message', () => {

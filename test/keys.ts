@@ -35,7 +35,7 @@ function texts(n: Node | undefined): string[] {
 
 export function keysIn(): Found[] {
   const out: Found[] = [];
-  for (const file of [...walk(join(root, 'src')), join(root, 'server/gateway.ts')]) {
+  for (const file of [...walk(join(root, 'src')), ...walk(join(root, 'server'))]) {
     const code = readFileSync(file, 'utf8');
     const add = (keys: string[], n: Node, told = false) => out.push(...keys.map((key) => ({ key, told, at: `${relative(root, file)}:${code.slice(0, n.start).split('\n').length}` })));
     const visit = (n: unknown): void => {

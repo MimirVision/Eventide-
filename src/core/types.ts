@@ -77,6 +77,8 @@ export interface CalEvent {
   status: 'confirmed' | 'tentative' | 'cancelled';
   free: boolean;
   alarms: Alarm[];
+  /** Somebody said that this one is to have no alert, not even the usual one. */
+  mute: boolean;
   people: Person[];
   geo: [number, number] | null;
   travel: number;
@@ -118,5 +120,7 @@ export interface Draft {
   url: string;
   rule: RRule | null;
   alarms: number[];
+  /** Not even the usual alert. */
+  mute?: boolean;
   travel: number;
 }

@@ -124,6 +124,29 @@ export interface Entry extends Difference {
 }
 
 export const KEEP = 30 * DAY_MS;
+
+export interface Step {
+  href: string;
+  /** Null where there was or is nothing. */
+  before: string | null;
+  after: string | null;
+}
+/**
+ * What is different after a whole calendar was read again. One behind a link often covers some months only, and that stretch moves on
+ * by itself: what comes into it at the far end is not new, and what falls out of it has not been deleted.
+ */
+export function steps(was: Map<string, string>, now: Map<string, string>): Step[] {
+  if (!was.size) return [];
+  const all = [...new Set([...was.keys(), ...now.keys()])].map((href) => ({ href, before: was.get(href) ?? null, after: now.get(href) ?? null })).filter((x) => x.before !== x.after);
+  // The address answers with something else altogether.
+  if (all.filter((x) => x.after === null).length > Math.max(10, was.size / 2)) return [];
+  const starts = (m: Map<string, string>) => [...m].flatMap(([href, ics]) => [...ics.matchAll(/BEGIN:VEVENT[^]*?^DTSTART[^:]*:(\d{8})/gm)].map((x) => ({ href, day: x[1] })));
+  const [a, b] = [starts(was), starts(now)];
+  const last = a.reduce((x, y) => (y.day > x ? y.day : x), '');
+  const far = b.reduce((x, y) => (y.day > x ? y.day : x), '');
+  const first = new Map([...a, ...b].map((x) => [x.href, x.day]));
+  return all.filter((x) => (x.before === null ? first.get(x.href)! <= last : x.after === null ? first.get(x.href)! <= far : true));
+}
 /** Of what is new, and of what was deleted. */
 const MOST = 150;
 

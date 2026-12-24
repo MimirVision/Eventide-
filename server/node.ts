@@ -6,6 +6,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { dirname, extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { brotliCompressSync, constants } from 'node:zlib';
+import { bells } from './boxes.ts';
 import { gateway, type Env } from './gateway.ts';
 import { SECURITY } from './headers.ts';
 import { fetchPublic } from './public.ts';
@@ -16,10 +17,11 @@ const files = join(root, 'dist');
 const port = Number(process.env.PORT ?? 8787);
 const host = process.env.HOST ?? '127.0.0.1';
 
+const secretFile = process.env.SECRET_FILE ?? join(root, '.data', 'session-secret');
 /** Without a secret of its own, the server makes one and keeps it next to the app. */
 function secret(): string {
   if (process.env.SESSION_SECRET) return process.env.SESSION_SECRET;
-  const file = process.env.SECRET_FILE ?? join(root, '.data', 'session-secret');
+  const file = secretFile;
   if (!existsSync(file)) {
     mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
     writeFileSync(file, randomBytes(32).toString('base64url'), { mode: 0o600 });
@@ -27,7 +29,10 @@ function secret(): string {
   return readFileSync(file, 'utf8').trim();
 }
 
-const env: Env = { SESSION_SECRET: secret(), ALLOWED_USERS: process.env.ALLOWED_USERS, CALDAV_SERVERS: process.env.CALDAV_SERVERS, ALLOW_HTTP: process.env.ALLOW_HTTP, fetchPublic };
+const { ALLOWED_USERS, CALDAV_SERVERS, ALLOW_HTTP, CHECK_EVERY, PUSH_SERVERS } = process.env;
+const env: Env = { SESSION_SECRET: secret(), ALLOWED_USERS, CALDAV_SERVERS, ALLOW_HTTP, CHECK_EVERY, PUSH_SERVERS, fetchPublic };
+// Notifications: what they need is kept beside the secret, sealed with it.
+env.bell = bells(join(dirname(secretFile), 'bell'), env);
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png',

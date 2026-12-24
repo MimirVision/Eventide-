@@ -92,7 +92,7 @@ export function hoursOf(wx: Forecast | null, day: Day, zone: Zone): (HourWx & { 
 
 const WET = new Set(['drizzle', 'rain', 'sleet', 'snow', 'storm']);
 
-function weatherLine(b: BriefInput): string {
+export function weatherLine(b: BriefInput): string {
   const hrs = hoursOf(b.wx, b.day, b.zone);
   if (!hrs.length || b.day < b.today) return '';
   const nowMin = b.day === b.today ? wallMinutes(utcToWall(b.zone, b.now)) : -1;
