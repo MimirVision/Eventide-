@@ -1114,7 +1114,7 @@ part('a place for the weather', async ({ ada, a, check }) => {
     await sleep(q === 'nowhereton' ? 1200 : 500); // an answer that is slower than the one after it
     await r.fulfill({ json: { results: (towns[q] ?? []).map(([name, latitude, longitude]) => ({ name, latitude, longitude, country: 'Somewhere' })) } });
   });
-  const place = () => a.locator('.settings .line', { hasText: 'Place' }).locator('em').innerText();
+  const place = () => a.locator('.settings .line', { hasText: 'Place' }).locator(':scope > em').innerText();
   const open = async () => {
     await menu(a);
     await a.locator('.menusheet').getByRole('button', { name: 'Settings' }).click();

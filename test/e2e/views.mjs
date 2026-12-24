@@ -5,6 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
+const { NB } = await import('../../src/core/nb.ts');
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const page0 = pathToFileURL(join(root, 'dist-preview/index.html')).href;
 const NOW = '2026-12-22T10:35:00Z';
@@ -62,6 +63,8 @@ const middle = async (loc) => {
   const b = await loc.boundingBox();
   return [b.x + b.width / 2, b.y + b.height / 2];
 };
+/** A phone opens a week on the cards. These have chosen the hours before. */
+const HOURS = { stored: { form: 1, week: 'hours' } };
 /** Waits until whatever is scrolling has come to rest. */
 const still = (page, selector, pause = 60) =>
   page.locator(selector).first().evaluate(
@@ -297,7 +300,7 @@ part('dragging an event to another day', async ({ page, f, check }) => {
   await sleep(300);
   // Held at the lower edge the list moves on, for as long as it takes: past the days that were on the screen, and past today leaving the page.
   const c = await middle(row);
-  await f.drag(c, [c[0], 748], { hold: 480, ms: 300, steps: 16, lift: false });
+  await f.drag(c, [c[0], 764], { hold: 480, ms: 300, steps: 16, lift: false });
   const far = () => page.locator('.timeline .drop').first().getAttribute('data-day').then(Number, () => 0);
   check('held at the edge, the list scrolls on', await until(async () => (await far()) > 20816, 9000), String((await far()) - 20809));
   await f.send('touchMove', [[c[0], 560]]);
@@ -305,6 +308,17 @@ part('dragging an event to another day', async ({ page, f, check }) => {
   const day = await far();
   await f.send('touchEnd', []);
   check('and it lands on the far day', await until(async () => /Lunch with Maya moved to/.test(await says(page))) && day > 20813 && (await until(async () => (await page.locator(`.timeline [data-day="${day}"] [data-occ]`, { hasText: 'Lunch with Maya' }).count()) === 1)), `${day - 20809} ${await says(page)}`);
+  await page.locator('.toast button').click();
+  await page.keyboard.press('t');
+  await until(async () => (await page.locator('.timeline [data-day="20809"] [data-occ]', { hasText: 'Lunch with Maya' }).count()) === 1);
+  await sleep(1000);
+  // Yesterday lies above the sky. The way there leads over it, where there is no day.
+  const d = await middle(row);
+  await f.drag(d, [d[0], 60], { hold: 480, ms: 300, steps: 16, lift: false });
+  check('held over the sky, the days before come down', await until(async () => (await page.locator('.timeline .drop').count()) && (await far()) < 20809, 7000), String((await page.locator('.timeline .drop').count()) && (await far()) - 20809));
+  const before = await far();
+  await f.send('touchEnd', []);
+  check('and take it', await until(async () => (await page.locator(`.timeline [data-day="${before}"] [data-occ]`, { hasText: 'Lunch with Maya' }).count()) === 1), `${before - 20809} ${await says(page)}`);
 });
 
 part('days stay in place while others come and go', async ({ page, check }) => {
@@ -382,7 +396,7 @@ part('the whole days of a week', async ({ page, f, check }) => {
   check('an event goes up to a day and keeps its hour', (await until(async () => /Lunch with Maya moved to Friday 25 Dec/.test(await says(page)))) && /12:15/.test(await lunch.getAttribute('aria-label')), `${await says(page)} ${await lunch.getAttribute('aria-label')}`);
   await f.hold([x, 150]);
   check('holding the name of a day adds something to it', await until(async () => /Fri 25 Dec|25 Dec/.test(await page.locator('.quick').innerText().catch(() => ''))), await page.locator('.quick').innerText().catch(() => ''));
-});
+}, HOURS);
 
 part('carrying an event to another week', async ({ page, f, check }) => {
   await page.keyboard.press('w');
@@ -433,7 +447,7 @@ part('carrying an event to another week', async ({ page, f, check }) => {
   await sleep(100);
   await f.send('touchEnd', []);
   check('and takes the event', await until(async () => /Lunch with Maya moved to Thursday 21 Jan/.test(await says(page))), await says(page));
-});
+}, HOURS);
 
 part('holding an empty day', async ({ page, f, check }) => {
   const box = await page.locator('.timeline [data-day="20811"]').boundingBox();
@@ -483,7 +497,7 @@ part('the week by hand', async ({ page, f, check }) => {
   await f.drag([col(2), 560], [col(2), 360], { ms: 140 });
   await sleep(500);
   check('a plain swipe scrolls the hours', Math.abs((await s()) - s0) > 80, `${s0} -> ${await s()}`);
-});
+}, HOURS);
 
 part('pinching the hours', async ({ page, f, check }) => {
   await page.keyboard.press('w');
@@ -505,7 +519,7 @@ part('pinching the hours', async ({ page, f, check }) => {
   const zoom = await page.evaluate(() => visualViewport.scale);
   check('the page itself never zooms', zoom === 1, String(zoom));
   await page.reload();
-});
+}, HOURS);
 
 part('the month by hand', async ({ page, f, check }) => {
   await page.keyboard.press('m');
@@ -922,6 +936,9 @@ part('another rhythm', async ({ page, check }) => {
     await page.locator('.layer.scope .choice').first().waitFor();
     return (await page.locator('.layer.scope .choice').allInnerTexts()).join();
   };
+  // Two weeks ahead have to be on the page for that.
+  await page.locator('.timeline .scroller').evaluate((e) => (e.scrollTop += 800));
+  await sleep(300);
   await edit();
   await page.getByLabel('Place', { exact: true }).fill('Room 2');
   check('another place can be for one of them', /^Only this one,/.test(await save()));
@@ -934,7 +951,7 @@ part('another rhythm', async ({ page, check }) => {
   await until(async () => !(await page.locator('.layer').count()));
   check('every other week, counted from the one it was said of', await until(async () => (await days()) === '7'), await days());
   await page.locator('.toast').getByRole('button', { name: 'Undo' }).click();
-  check('and back', await until(async () => /7 14/.test(await days())), await days());
+  check('and back', await until(async () => /0 7|7 14/.test(await days())), await days());
 });
 
 part('keys', async ({ page, check }) => {
@@ -1369,7 +1386,7 @@ part('left open overnight', async ({ page, check }) => {
   const c = await day();
   await hours(24);
   check('that of another day stays', (await day()) === c && (await level('.dayroom')) && /Tomorrow/.test(await page.locator('.dayroom .page:not([inert])').innerText()), `${c} -> ${await day()}`);
-});
+}, HOURS);
 
 part('far away and back', farAndBack);
 part('far away and back without movement', farAndBack, { reducedMotion: 'reduce' });
@@ -1477,8 +1494,8 @@ const crowded = (page) =>
 const noon = { locale: 'en-US', timezoneId: 'America/New_York', now: '2026-12-22T16:35:00Z' }; // 11:35 am
 
 part('a low window', async ({ page, check }) => {
-  check('all four views are there', (await page.locator('.dock button').count()) === 5, await page.locator('.dock button').count());
-  for (const [key, sel] of [['y', '.year .page:not([inert]) .ridge'], ['m', '.month .page:not([inert]) .cell'], ['w', '.week .page:not([inert]) .wday'], ['d', '.dayroom .page:not([inert]) .hnum']]) {
+  check('all four views are there', (await page.locator('.pill button').count()) === 4, await page.locator('.pill button').count());
+  for (const [key, sel] of [['y', '.year .page:not([inert]) .ridge'], ['m', '.month .page:not([inert]) .cell'], ['w', '.week .page:not([inert]) .wcard'], ['d', '.dayroom .page:not([inert]) .hnum']]) {
     await page.keyboard.press(key);
     await sleep(900);
     const seen = await page.evaluate((sel) => [...document.querySelectorAll(sel)].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 20 && r.top > 30 && r.top + 12 < innerHeight; }).length, sel);
@@ -1537,7 +1554,7 @@ part('a full calendar on a phone', async ({ page, check }) => {
     return { t, col: innerWidth / 7 };
   });
   check('the name of a long stay runs along it', name.t[0]?.w > name.col * 1.6 && /^A long stay/.test(name.t[0].text), JSON.stringify(name));
-}, noon);
+}, { ...noon, ...HOURS });
 
 part('a full calendar on a computer', async ({ page, check }) => {
   await own(page);
@@ -1562,6 +1579,276 @@ part('a full calendar on a computer', async ({ page, check }) => {
   const wraps = await page.locator('.right .page:not([inert]) .wcard header button').evaluateAll((b) => b.filter((e) => e.getBoundingClientRect().height > 34).length);
   check('on a small tablet the names of the days stay on one line', wraps === 0, `${wraps}`);
 }, { ...noon, viewport: { width: 1200, height: 609 }, hasTouch: false, isMobile: false });
+
+// ---------------------------------------------------------------- how it opens, and how it is said
+
+part('a week opens on the cards', async ({ page, check }) => {
+  const shape = () => page.evaluate(() => (document.querySelector('.week .page:not([inert]) .hgrid') ? 'hours' : document.querySelector('.week .page:not([inert]) .wcard') ? 'cards' : 'nothing'));
+  const stored = () => page.evaluate(() => JSON.parse(localStorage['eventide.settings']));
+  await page.keyboard.press('w');
+  await sleep(900);
+  check('also where an older version had stored the hours', (await shape()) === 'cards', await shape());
+  check('everything else is as it was left', (await page.locator('.timeline .band.today .date u').count()) === 0 && !(await page.locator('.wcard .moon, .band .moon').count()));
+  await page.getByRole('radio', { name: 'Hours' }).click();
+  await until(async () => (await shape()) === 'hours');
+  const s = await stored();
+  check('what is chosen now is stored', s.form === 1 && s.week === 'hours' && s.moon === false && s.copy.as === '' && s.copy.busy === true, JSON.stringify({ form: s.form, week: s.week, moon: s.moon, copy: s.copy }));
+  await page.reload();
+  await page.locator('.timeline [data-occ]').first().waitFor();
+  await sleep(400);
+  await page.keyboard.press('w');
+  await sleep(900);
+  check('and is still so the next time', (await shape()) === 'hours', await shape());
+  // Opened from a file, this browser now and then forgets what was stored just before. From an address it does not.
+}, { address: 'https://eventide.test/', stored: { week: 'hours', moon: false, weekNumbers: false, copy: { busy: true, as: 'Busy' } } });
+
+part('a stay is named once', async ({ page, check }) => {
+  // Cabin, from Sunday the 27th to Wednesday the 30th.
+  await page.locator('.timeline .scroller').evaluate((e) => (e.scrollTop += 700));
+  await sleep(300);
+  const days = (sel) => page.locator(sel).evaluateAll((l) => l.map((e) => Number(e.closest('[data-day]').dataset.day) - 20809).join(' '));
+  const named = await page.locator('.timeline .ln', { hasText: 'Cabin' }).evaluateAll((l) => l.map((e) => `${Number(e.closest('[data-day]').dataset.day) - 20809}: ${e.querySelector('em')?.innerText}`).join(', '));
+  check('on its first day and on the first of a week, with how long it lasts', named === '5: until 30 Dec, 6: until 30 Dec', named);
+  check('a line goes along all its days', (await days('.timeline .ribbon')).startsWith('5 6 7 8'), await days('.timeline .ribbon'));
+  const clash = await page.evaluate(() => {
+    const out = [];
+    for (const r of document.querySelectorAll('.timeline .ribbon')) {
+      const a = r.getBoundingClientRect();
+      for (const t of r.closest('.band').querySelectorAll('.ln time, .date b')) {
+        const words = document.createRange();
+        words.selectNodeContents(t);
+        const b = words.getBoundingClientRect();
+        if (b.width && a.left < b.right - 0.5 && a.right > b.left + 0.5) out.push(`${t.innerText} at ${b.left.toFixed(0)}..${b.right.toFixed(0)}, line ${a.left.toFixed(0)}..${a.right.toFixed(0)}`);
+      }
+    }
+    return out;
+  });
+  check('and crosses neither a date nor a time', !clash.length, clash.join(', '));
+  await page.keyboard.press('t');
+  await page.keyboard.press('w');
+  await sleep(900);
+  await page.keyboard.press('ArrowRight');
+  await sleep(900);
+  const cards = await page.locator('.week .page:not([inert]) .wcard').evaluateAll((l) => l.slice(0, 4).map((e) => `${(/Cabin/.exec(e.querySelector('ul').innerText) ?? ['-'])[0]}${e.querySelectorAll('.stay').length}`).join(' '));
+  check('the same on the cards of a week', cards === 'Cabin1 -1 -1 -0', cards);
+});
+
+part('letters for the family', async ({ page, check }) => {
+  const letters = () => page.locator('.timeline .ln', { hasText: 'Swimming, Ella' }).first().locator('.dot').innerText();
+  await page.locator('.timeline .scroller').evaluate((e) => (e.scrollTop += 300));
+  await sleep(300);
+  check('somebody at home has theirs on the dot', (await letters()) === 'E', await letters());
+  const people = async () => {
+    await page.getByRole('button', { name: 'Calendars and settings' }).first().click();
+    await page.locator('.menusheet button', { hasText: 'People' }).click();
+    await page.locator('.people .home').waitFor();
+    await sleep(400);
+  };
+  await people();
+  await page.locator('.home .chip', { hasText: 'Another name' }).click();
+  await page.getByLabel('Name of somebody at home').fill('Emil');
+  await page.keyboard.press('Enter');
+  const chips = await page.locator('.home .chip.on').allInnerTexts();
+  check('two that begin alike get two letters', chips.map((t) => t.replace(/\s+/g, ' ').trim()).join(', ') === 'El Ella, Em Emil', chips.join().replace(/\s+/g, ' '));
+  await page.locator('.home .chip', { hasText: 'Emil' }).click();
+  await page.locator('.home .chip', { hasText: 'Ella' }).first().click();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await until(async () => !(await page.locator('.layer').count()));
+  check('without a name there is a plain dot again', (await letters()) === '', await letters());
+});
+
+/**
+ * Goes through all there is to see, and calls `see` with its name at each stop. `t` gives the words of a button in the language on the page.
+ * In two halves, so that they can be walked side by side.
+ */
+async function tour(half, page, t, see) {
+  const back = async () => {
+    for (let i = 0; i < 8 && (await page.locator('.layer, .dayroom').count()); i++) {
+      await page.keyboard.press('Escape');
+      await sleep(90);
+    }
+    await until(async () => !(await page.locator('.layer, .dayroom').count()));
+    await sleep(120);
+  };
+  const tab = async (i) => {
+    await back();
+    await page.locator('.pill button').nth(i).click();
+    await sleep(600);
+  };
+  const seg = async (view, i) => {
+    await page.locator(`.${view} .seg [role=radio]`).nth(i).click();
+    await sleep(500);
+  };
+  const press = async (en) => {
+    await page.locator('.layer').last().getByRole('button', { name: t(en) }).first().click();
+    await sleep(500);
+  };
+  const menu = async (en) => {
+    await back();
+    await page.locator('.timeline .head-acts button').last().click();
+    await page.locator('.menusheet').waitFor();
+    await sleep(350);
+    if (en) await press(en);
+  };
+  const event = async (en) => {
+    await back();
+    await page.locator('.timeline .name', { hasText: t(en) }).first().click();
+    await page.locator('.layer.event').waitFor();
+    await sleep(450);
+  };
+  if (half === 'views') {
+    await see('the days');
+    await tab(3);
+    for (const [i, name] of [[0, 'hours'], [1, 'three days'], [2, 'cards']]) await seg('week', i).then(() => see(`a week, ${name}`));
+    await tab(1);
+    for (const [i, name] of [[1, 'titles'], [0, 'dots']]) await seg('month', i).then(() => see(`a month, ${name}`));
+    await tab(0);
+    // Where there is little room, a year comes in one kind only.
+    if (await page.locator('.year .seg').count()) for (const [i, name] of [[1, 'dates'], [0, 'waves']]) await seg('year', i).then(() => see(`a year, ${name}`));
+    else await see('a year');
+    await tab(2);
+    await page.locator('.band.today .date').click();
+    await sleep(900);
+    await see('a day');
+    await page.locator('.dayroom .page:not([inert]) .dscroll').evaluate((e) => (e.scrollTop = e.scrollHeight));
+    await sleep(300);
+    await see('a day, further down');
+    await event('Lunch with Maya');
+    await see('an event');
+    await press('Copy');
+    await see('a copy of it');
+    await event('Stand-up');
+    await press('Delete');
+    await see('which of them');
+    await event('Stand-up');
+    await press('Edit');
+    await page.getByLabel(t('Repeat'), { exact: true }).selectOption('custom');
+    await sleep(300);
+    await see('the editor');
+    await back();
+    await page.keyboard.press('n');
+    await sleep(600);
+    await see('something new');
+    await page.locator('.quick textarea').fill(t('Lunch with Maya') + ' 13:00');
+    await sleep(300);
+    await see('something new, with words');
+    await back();
+    await page.keyboard.press('/');
+    await sleep(500);
+    await see('the search');
+    await page.locator('.layer input').first().fill('Maya');
+    await sleep(300);
+    await see('what it finds');
+  } else {
+    await menu();
+    await see('the menu');
+    await page.locator('.menusheet .round').nth(1).click();
+    await sleep(400);
+    await see('a calendar');
+    for (const x of ['Connect or import', 'Use my calendar', 'What’s new', 'Recently deleted', 'People', 'Free times', 'Appearance']) {
+      await menu();
+      const b = page.locator('.menusheet').getByRole('button', { name: t(x) });
+      if (!(await b.count())) continue;
+      await press(x);
+      await see(x);
+    }
+    await menu('Settings');
+    await page.locator('.settings .fold').click();
+    await sleep(300);
+    await see('the settings');
+    await press('Sections of the day page');
+    await see('the parts of a day');
+    await menu('Settings');
+    await press('Place');
+    await see('the place');
+  }
+  await back();
+}
+
+/** Words that are cut off by the edge of the screen, buttons too, and those that need two lines where one is meant. */
+const beyond = (page) =>
+  page.evaluate(() => {
+    const root = [...document.querySelectorAll('.layer')].at(-1) ?? document.body;
+    const out = [];
+    for (const e of root.querySelectorAll('button, input, select, textarea, a, h1, h2, h3, p, label, li, .chip')) {
+      const r = e.getBoundingClientRect();
+      if (!r.width || !r.height || e.closest('[inert], [aria-hidden=true]') || r.right < 1 || r.left > innerWidth - 1) continue;
+      let hidden = false;
+      for (let x = e.parentElement; x && !hidden && !x.matches('.pane, .layer'); x = x.parentElement) hidden = /auto|scroll/.test(getComputedStyle(x).overflowX) && x.scrollWidth > x.clientWidth + 1;
+      if (hidden) continue;
+      if (r.right > innerWidth + 1 || r.left < -1) out.push(`${e.tagName.toLowerCase()} ${(e.innerText || e.ariaLabel || '').slice(0, 24).replace(/\n/g, ' ')} ${r.left.toFixed(0)}..${r.right.toFixed(0)}`);
+      if (e.matches('.primary, .chip, .seg button, .pill button span') && e.innerText && r.height > parseFloat(getComputedStyle(e).fontSize) * 5) out.push(`tall: ${e.innerText.slice(0, 24)} ${r.height.toFixed(0)}`);
+    }
+    if (document.documentElement.scrollWidth > innerWidth + 1) out.push(`the page is ${document.documentElement.scrollWidth} wide`);
+    return out;
+  });
+
+/** What is still said in English: whatever the book has another word for. */
+const words = Object.entries(NB).filter(([en, nb]) => en.split('¦')[0] !== nb && /\p{L}{2}/u.test(en.split('¦')[0].replace(/\{\d\}/g, '')));
+const as = (s) => new RegExp(`^${s.split('¦')[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\\\{\d\\\}/g, '.+')}$`);
+const said = words.map(([en]) => as(en));
+const meant = Object.values(NB).map(as);
+const english = async (page) => {
+  const texts = await page.evaluate(() => {
+    const out = new Set();
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+    for (let x = walk.nextNode(); x; x = walk.nextNode()) {
+      // Time zones have English names everywhere.
+      if (x.nodeType === 3) !/^(?:SCRIPT|STYLE)$/.test(x.parentElement.tagName) && !(x.parentElement.tagName === 'OPTION' && /\w\/\w/.test(x.data)) && out.add(x.data.trim());
+      else for (const a of ['aria-label', 'placeholder', 'title', 'alt']) x.hasAttribute(a) && x.getAttribute(a).split('\n').forEach((s) => out.add(s.trim()));
+    }
+    return [...out];
+  });
+  return texts.filter((s) => s && said.some((re) => re.test(s)) && !meant.some((re) => re.test(s)));
+};
+
+const inEnglish = (s) => s;
+const inNorwegian = (s) => (NB[s] ?? s).split('¦')[0];
+
+/** An iPhone whose owner has chosen larger text. The browser here does not know that typeface, so it is told. */
+const larger = async (page, ctx, px) => {
+  await ctx.addInitScript((px) => {
+    const real = CSS.supports.bind(CSS);
+    CSS.supports = (...x) => x[1] === '-apple-system-body' || real(...x);
+    document.addEventListener('readystatechange', () => {
+      if (document.readyState !== 'interactive') return;
+      const s = document.createElement('style');
+      s.textContent = `.textprobe { font-size: ${px}px !important; }`;
+      document.head.append(s);
+    });
+  }, px);
+  await page.reload();
+  await page.locator('.timeline [data-occ]').first().waitFor();
+  await sleep(500);
+};
+
+for (const [half, stops] of [['views', 17], ['sheets', 11]]) {
+  part(`in Norwegian, with large text: ${half}`, async ({ page, ctx, check }) => {
+    const size = () => page.evaluate(() => innerWidth);
+    const plain = await size();
+    await larger(page, ctx, 23);
+    check('everything is drawn that much larger', Math.abs(plain / (await size()) - 1.35) < 0.02, `${plain} -> ${await size()}`);
+    check('the page says what language it is in', (await page.evaluate(() => document.documentElement.lang)) === 'nb', await page.evaluate(() => document.documentElement.lang));
+    const left = [];
+    const cut = [];
+    let n = 0;
+    await tour(half, page, inNorwegian, async (where) => {
+      n++;
+      left.push(...(await english(page)).map((x) => `${where}: ${x}`));
+      cut.push(...(await beyond(page)).map((x) => `${where}: ${x}`));
+    });
+    check('all of it was seen', n === stops, `${n} stops`);
+    check('nothing is left in English', !left.length, [...new Set(left)].join(' // '));
+    check('there is room for all of it', !cut.length, [...new Set(cut)].join(' // '));
+  }, { locale: 'nb-NO' });
+
+  part(`on the smallest phone: ${half}`, async ({ page, check }) => {
+    const cut = [];
+    await tour(half, page, inEnglish, async (where) => void cut.push(...(await beyond(page)).map((x) => `${where}: ${x}`)));
+    check('nothing runs over the edge', !cut.length, [...new Set(cut)].join(' // '));
+  }, { viewport: { width: 320, height: 568 } });
+}
 
 // ---------------------------------------------------------------- a computer
 
@@ -1734,8 +2021,10 @@ const lane = async () => {
       else bad++;
       lines.push(`${ok ? '  ok  ' : ' FAIL '} ${what}${ok ? '' : `   ${extra}`}`);
     };
-    const { now = NOW, ...options } = p.options;
+    const { now = NOW, stored, address, ...options } = p.options;
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, timezoneId: 'Europe/Berlin', locale: 'en-GB', ...options });
+    // Once: a page that is loaded again keeps its name.
+    if (stored) await ctx.addInitScript((s) => { if (window.name || location.href === 'about:blank') return; localStorage['eventide.settings'] = JSON.stringify(s); window.name = 'stored'; }, stored);
     const page = await ctx.newPage();
     page.setDefaultTimeout(4000);
     page.on('pageerror', (e) => errors.push(e.message));
@@ -1743,7 +2032,8 @@ const lane = async () => {
     const t = Date.now();
     try {
       await page.clock.install({ time: new Date(now) });
-      await page.goto(process.env.URL ?? page0);
+      if (address) await ctx.route(address, (r) => r.fulfill({ path: join(root, 'dist-preview/index.html'), contentType: 'text/html; charset=utf-8' }));
+      await page.goto(process.env.URL ?? address ?? page0);
       await page.clock.resume();
       await page.locator('.timeline [data-occ]').first().waitFor();
       await sleep(400);

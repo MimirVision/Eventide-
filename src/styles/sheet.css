@@ -388,6 +388,8 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bord
 
 .copyhow { display: grid; gap: 10px; padding: 4px 0 12px; }
 .copyhow .seg { display: flex; }
+/* With little room, or large text, the longer ones take two lines. */
+@media (max-width: 345px) { :is(.copyhow, .freetools) .seg button { flex: auto; padding: 0 8px; font-size: 14px; line-height: 15px; white-space: normal; } }
 .copysheet .rows button:disabled { opacity: .7; }
 .copysheet .rows em + svg { flex: none; }
 .copysheet .group .line > span { flex: none; opacity: .88; }

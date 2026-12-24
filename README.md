@@ -22,10 +22,12 @@ npm run deploy
 
 The first time, it asks which Apple Accounts may sign in, then opens a browser to log in to Cloudflare (or make a free account). A new account is also asked for a name for its addresses. At the end it prints yours, something like `https://eventide.yourname.workers.dev`.
 
-**Without a terminal:** if this folder is in a GitHub repository of yours, private or not, Cloudflare can take it from there. (This follows [Cloudflare's documentation](https://developers.cloudflare.com/workers/ci-cd/builds/); it has not been tried with this project yet.)
+**Without a terminal:** if this folder is in a GitHub repository of yours, private or not, Cloudflare can take it from there. (More in [Cloudflare's documentation](https://developers.cloudflare.com/workers/ci-cd/builds/).)
 
 1. In the [Cloudflare dashboard](https://dash.cloudflare.com), make a new Worker from that repository. Name it `eventide` and leave the suggested commands as they are.
 2. In the Worker's **Settings**, **Variables and Secrets**, add two of the type **Secret**: `SESSION_SECRET`, 32 or more random characters (a password generator is fine), and `ALLOWED_USERS`, the emails of the Apple Accounts that may sign in, separated by commas.
+
+Without `ALLOWED_USERS`, anyone who finds the address can connect an Apple Account of their own there. They see nothing of yours, but they use your server.
 
 Changes in the repository then go online by themselves.
 
@@ -44,6 +46,8 @@ Apple does not let other apps use your normal password, so you make a separate o
 3. In Eventide, tap **Connect my calendar**, enter your Apple Account email and paste the password.
 
 Every calendar in your iCloud appears, the ones others share with you too. Each person connects with their own Apple Account.
+
+If you want to look around in your own calendars first, turn on **Only look, to begin with** before you connect. Nothing can then be changed from that phone, until you turn it off for a calendar: under *Calendars*, behind its three dots.
 
 ### A work calendar from Outlook
 
@@ -66,6 +70,8 @@ The app says what went wrong:
 | Something in front of your server answered instead of it | In the Worker's **Settings**, **Domains & Routes**, turn off Cloudflare Access for its address. |
 | Your server could not be reached | Try another network. Then open your address with `/api/me` behind it in a browser: "That request did not come from the app" means that the server is running. |
 
+If that does not help, press **Copy an error report** on the page where you connect, and paste it to whoever is helping you. It tells what was tried and what came back. There are no names, titles, addresses or passwords in it.
+
 ## If Cloudflare cannot reach Apple
 
 **The sync has never been run against the real iCloud.** It was built and tested against stand-ins that behave like it, both on Node and on Cloudflare's own local runtime. So try step 1 first, with one unimportant event. If that works but the Cloudflare address does not, Apple is probably turning Cloudflare's servers away; run Eventide at home instead, on a computer that stays on:
@@ -85,20 +91,22 @@ It prints an `https` address that only your own devices can open. Install the ap
 - **On the phone:** a full copy of your calendars, so the app opens instantly and works offline.
 - **At Apple:** the calendars themselves, as before. Stop using Eventide and nothing is lost.
 - **On your server:** nothing. It passes requests on to iCloud. Your app-specific password sits in an encrypted cookie on your phone, and only your server has the key.
-- **Addresses** are looked up while you type in the *Place* field of an event, at [Photon](https://photon.komoot.io), a free service on top of [OpenStreetMap](https://www.openstreetmap.org/copyright). It receives what you type there, roughly where your calendar's place is (to about 10 km), and your IP address. Nothing else about the event.
+- **Addresses** are looked up while you type in the *Place* field of an event, at [Photon](https://photon.komoot.io), a free service on top of [OpenStreetMap](https://www.openstreetmap.org/copyright). It receives what you type there, roughly where your calendar's place is (to about 10 km), and your IP address. The same goes for a place you name while writing something new ("at Corner Café"): those words are looked up, and nothing else about the event.
 - **Weather** comes from [Open-Meteo](https://open-meteo.com), which receives the coordinates of the place you picked and, like any website, your IP address. No account, no name, no events.
 
 Signing out removes the iCloud calendars from the device. To cut off access completely, delete the app-specific password at Apple.
 
 ## Good to know
 
+- **English and Norwegian:** the app follows the language of the phone, and *Settings*, *Language and region* changes it. What the app says is quoted in English here.
 - **Write it as you would say it:** "Dinner with Kim Friday 19:30 at Corner Café". English always works, and so does the language of the phone or of the country it lives in if that is German, Dutch, Norwegian, Danish, Swedish, French, Spanish or Italian. Words in quotes are left alone, and the buttons below the line change what was understood.
-- **Places:** type a name or an address into *Place* and choose from the list. The event then has the full address and the spot on the map, which is what Maps and a car's navigation go by. Next time the name is enough. Under *Settings*, *Place* you say where it should look first.
+- **Places:** type a name or an address into *Place* and choose from the list, or name it in the sentence ("at Corner Café", "på Kontrast") and choose below it. The event then has the full address and the spot on the map, which is what Maps and a car's navigation go by. Next time the name is enough. Under *Settings*, *Place* you say where it should look first.
 - **What’s new**, under *Calendars*, tells what has been added, moved or deleted in shared calendars and in subscribed ones since you last looked. A dot at the top says when there is something. It cannot say who did it: the calendar server does not tell.
 - **Recently deleted** keeps what you delete for 30 days, and what others delete in calendars you may change. *Put back* brings it back as it was, single dates of a series included. The list is on this device only.
 - **Sets** of calendars: untick what you do not want to see, press *Set* and give it a name. A tap changes between them; on a keyboard it is 1 to 9, and 0 for all.
 - **The same event in two calendars** is shown once, with both colours. *Copy* on an event puts it into another calendar, with title, time and place or only as *Busy*. A copy does not follow when the first one moves.
-- **Three days** at a time are in the week view, beside *Hours* and *Cards*.
+- **Those at home:** under *Calendars*, *People*, give the names of the family. An event with one of them in its title then has their letter on its dot, so a glance tells whose it is.
+- **A week** opens as cards on a phone. *Hours* and *3 days* are beside them, and what you choose stays.
 - **Search for a date** ("12 March", "next friday", "June 2028") to go there.
 - **Hold an event** for its menu, or hold and drag it to another day or hour: in the list, the month and the week, and from the page of a day to the week at its top. With a mouse, drag right away, also between the list and the month or week beside it; the menu is on the right button, and Escape cancels. Held at the side of a week, a month or a day, the page turns.
 - **Two fingers** stretch the hours, and switch the month between waves and titles. **Turn the phone sideways** for the week across the whole screen.
@@ -106,7 +114,8 @@ Signing out removes the iCloud calendars from the device. To cut off access comp
 - **Subscribed calendars** (school, sports, bin days) can be added by link under *Calendars*, *Connect or import*.
 - **Alerts** are saved in the event, and the iPhone's own Calendar app rings them. Keep that app and its notifications on.
 - Not possible for a web app on iPhone: Home Screen widgets, an Apple Watch app, iCloud Reminders. To-dos in Eventide are ordinary all-day events with a tick box.
-- Not included: inviting people to an event, and creating or sharing an iCloud calendar. Do those in Apple's Calendar and they show up here.
+- Not included: inviting people to an event, answering an invitation, and creating or sharing an iCloud calendar. Do those in Apple's Calendar and they show up here. When a change of yours would be told to guests, Eventide asks first.
+- **Larger text:** the app follows the text size chosen for the whole iPhone, under *Settings*, *Display & Brightness*, *Text Size*.
 - New events go into your first calendar that is *not* shared, until you choose another in **Calendars**.
 - Changes made elsewhere arrive when you open the app, and about every 90 seconds while it is open. Subscribed calendars are read again every 15 minutes.
 

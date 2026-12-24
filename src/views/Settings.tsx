@@ -133,7 +133,7 @@ export function SettingsSheet({ n, leaving }: { n: number; leaving?: boolean }) 
           </dl>
         </>
       )}
-      <p class="fine about">Eventide 1.1. {tr`Forecasts by Open-Meteo, addresses by OpenStreetMap, icons by Phosphor. Sun, moon and holidays are worked out on the device.`}</p>
+      <p class="fine about">Eventide 1.2. {tr`Forecasts by Open-Meteo, addresses by OpenStreetMap, icons by Phosphor. Sun, moon and holidays are worked out on the device.`}</p>
     </Sheet>
   );
 }

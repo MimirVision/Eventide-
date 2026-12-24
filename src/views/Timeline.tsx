@@ -44,7 +44,8 @@ function bandHeight(d: Day): number {
   for (const r of rows) h += ROW + (hasDetail(r, d, next) ? DETAIL : 0);
   // Leave room for the next day's wave to rise without covering the last line.
   const above = d + 1 === today.value ? 9 : crestOf(d + 1);
-  return 15 + Math.max(weekOf(d) ? 71 : 57, h) + 9 + above + (fromDay(d).d === 1 ? MONTH : 0);
+  // In whole pixels, or there is a hair's breadth between two days that belongs to neither.
+  return Math.round(15 + Math.max(weekOf(d) ? 71 : 57, h) + 9 + above + (fromDay(d).d === 1 ? MONTH : 0));
 }
 /** The number of the week that begins on a day, for those who want to see it. */
 const weekOf = (d: Day) => (settings.value.weekNumbers && dow(d) === weekStart.value ? weekNumber(d, weekStart.value) : 0);
@@ -58,7 +59,7 @@ export function Timeline() {
   const [win, setWin] = useState<[Day, Day]>([today.value - 2, today.value + 14]);
   const [lead, setLead] = useState<Day>(today.value);
   const [need, setNeed] = useState(0);
-  const skyH = Math.max(safe.value.top + SKY, need);
+  const skyH = Math.round(Math.max(safe.value.top + SKY, need));
   const t = today.value;
   const next = nextUp();
   const current = store.day(t).find((o) => !o.allDay && o.start <= now.value && o.end > now.value);

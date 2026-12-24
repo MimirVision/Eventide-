@@ -122,7 +122,9 @@ export function carry(occ: Occ, day: Day, p: Point, home?: { grid: Element; grab
       ghost.value = { ...label, ...last };
       dropDay.value = cell ? Number(cell.dataset.day) : null;
     }
-    scroller = (grid ?? cell)?.closest<HTMLElement>('.scroller, .vscroll, .dscroll') ?? null;
+    // The sky is no day, but held up there the list still goes back to the days before.
+    const on = grid ?? cell ?? under.find((e) => e.closest('.scroller') && !e.closest('[inert]'));
+    scroller = on?.closest<HTMLElement>('.scroller, .vscroll, .dscroll') ?? null;
   };
   const tick = () => {
     const t = performance.now();
