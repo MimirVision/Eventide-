@@ -213,7 +213,7 @@ describe('contacts', () => {
     new Response(
       u.pathname === '/' ? PRINCIPAL
         : u.pathname === '/1001/principal/' ? ms(prop('/1001/principal/', '<v:addressbook-home-set><href>https://p42-contacts.icloud.com:443/1001/carddavhome/</href></v:addressbook-home-set>'))
-          : u.pathname === '/1001/carddavhome/' ? ms(prop('/1001/carddavhome/', '<resourcetype><collection/></resourcetype>') + prop('/1001/carddavhome/card/', '<resourcetype><collection/><v:addressbook/></resourcetype>'))
+          : u.pathname === '/1001/carddavhome/' ? ms(prop('/1001/carddavhome/', '<resourcetype><collection/></resourcetype>') + prop('/1001/carddavhome/card/', '<resourcetype><collection/><v:addressbook/></resourcetype><sync-token>st</sync-token><getctag xmlns="http://calendarserver.org/ns/"> c7 </getctag>'))
             : 'cards',
       { status: 207 },
     );
@@ -221,7 +221,7 @@ describe('contacts', () => {
   it('are looked for on the machine Apple keeps them on', async () => {
     const calls = upstream(apple);
     const r = await contacts({});
-    expect([r.status, await r.json()]).toEqual([200, { books: [`${BOOKS}card/`] }]);
+    expect([r.status, await r.json()]).toEqual([200, { books: [{ at: `${BOOKS}card/`, version: 'c7' }] }]);
     expect(calls.map((c) => `${c.init.method} ${c.url.href} ${c.init.headers.depth}`)).toEqual(['PROPFIND https://contacts.icloud.com/ 0', 'PROPFIND https://contacts.icloud.com/1001/principal/ 0', `PROPFIND ${BOOKS} 1`]);
     calls.length = 0;
     await contacts({}, { o: 'https://p201-caldav.icloud.com.cn' });

@@ -10,7 +10,7 @@
  * turn notifications on, a copy is handed to bell.ts, which has to ask the calendar server while the app is closed.
  */
 import { answers } from '../src/core/caldav.ts';
-import { asking, isBook } from '../src/core/cards.ts';
+import { asking, isBook, versionOf, type Book } from '../src/core/cards.ts';
 import { allowed, APPLE, b64, basic, dav, enc, Problem, readLink, seal, secretOf, servers, silent, timed, unseal, WHOLE, YEAR, type Env, type Session } from './common.ts';
 import { publicKey } from './push.ts';
 import { parseXml, plain } from './xml.ts';
@@ -227,7 +227,7 @@ async function contacts(req: Request, s: Session, env: Env): Promise<Response> {
   const start = servers(env).includes(s.o) ? new URL('/.well-known/carddav', s.o) : new URL(`https://contacts.icloud.com${s.o.endsWith('.cn') ? '.cn' : ''}/`);
   const { res, url } = await get(await step(await step(start, who, 'current-user-principal'), asking.home, 'addressbook-home-set'), asking.books, '1');
   const books = answers(parseXml(await res.text()))?.items.filter(isBook) ?? [];
-  return json(200, { books: books.map((b) => new URL(b.href, url).href) });
+  return json(200, { books: books.map((b): Book => ({ at: new URL(b.href, url).href, version: versionOf(b) })) });
 }
 
 export async function gateway(req: Request, env: Env): Promise<Response> {

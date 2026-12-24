@@ -1,6 +1,6 @@
 /** CalDAV as the app needs it: requests through our own server, answers as plain objects. */
 import { answers, changesIn, eventsIn, question, readCalendars, strong, versionsIn, type Item, type Remote, type Shelf } from '../core/caldav.ts';
-import { bornOf, V, type Born } from '../core/cards.ts';
+import { bornOf, V, type Book, type Born } from '../core/cards.ts';
 import { decodeIcs } from '../core/ics.ts';
 import { account, house, servers } from './account.ts';
 import { named, trail } from './trail.ts';
@@ -310,8 +310,8 @@ export async function fetchBetween(url: string, from: number, to: number): Promi
 export const put = (href: string, ics: string, etag?: string) => dav('PUT', href, ics, { 'content-type': 'text/calendar; charset=utf-8', ...(etag ? { 'if-match': strong(etag)! } : { 'if-none-match': '*' }) });
 export const del = (href: string, etag?: string) => dav('DELETE', href, undefined, etag ? { 'if-match': strong(etag)! } : {});
 
-/** Everybody with a birthday in this account's contacts. */
-export async function fetchBorn(): Promise<Born[]> {
+/** Everybody with a birthday in this account's contacts. Null when nothing in them has changed since `seen`. */
+export async function fetchBorn(seen?: string): Promise<{ list: Born[]; version: string } | null> {
   const ask = async (m: object) => {
     const r = await api('contacts', { method: 'POST', body: JSON.stringify(m), headers: { 'content-type': 'application/json' } });
     return { status: r.status, text: await bodyOf(r) };
@@ -322,7 +322,10 @@ export async function fetchBorn(): Promise<Born[]> {
   };
   const no = (status: number) => new Trouble('server', `Your contacts could not be read (${status}).`, status);
   const out: string[] = [];
-  for (const book of (JSON.parse((await ask({})).text) as { books: string[] }).books) {
+  const { books } = JSON.parse((await ask({})).text) as { books: Book[] };
+  const version = books.every((b) => b.version) ? books.map((b) => `${b.at} ${b.version}`).join('\n') : '';
+  if (version && version === seen) return null;
+  for (const { at: book } of books) {
     const r = await ask({ book });
     const got = r.status === 207 ? cards(r.text) : null;
     if (got?.all && got.list.length) {
@@ -339,5 +342,5 @@ export async function fetchBorn(): Promise<Born[]> {
       out.push(...cards(some.text).list);
     }
   }
-  return bornOf(out);
+  return { list: bornOf(out), version };
 }

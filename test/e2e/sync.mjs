@@ -962,6 +962,12 @@ part('birthdays from the contacts', async ({ ada, a, check, cloud }) => {
   check('it cannot be changed or deleted here', (await a.getByRole('button', { name: 'Delete' }).count()) === 0 && (await a.getByRole('button', { name: 'Edit', exact: true }).count()) === 0);
   await clear(a);
 
+  const asked = () => cloud.seen.filter((r) => r.method === 'REPORT' && /carddavhome/.test(r.path)).length;
+  const before = asked();
+  await syncNow(a);
+  await until(() => cloud.seen.at(-1)?.path.endsWith('/carddavhome/'));
+  check('cards that are the same as last time are not fetched again', asked() === before && (await shows(a, `Kari Berg, ${age}`)));
+
   // A server that does not know who has a birthday is asked for everybody.
   cloud.tricks.cards = 'list';
   book.set('eva.vcf', vcard('Eva Moe', `:19900${'101'}`));

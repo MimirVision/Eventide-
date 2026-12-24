@@ -1,6 +1,6 @@
 # Eventide
 
-A calendar where every day is a layer of water: full days ride high, open days lie flat. It is a web app that you add to your Home Screen, with two-way iCloud sync, shared calendars included.
+A calendar where every day is a layer of water: full days ride high, open days lie flat. It is a web app that you add to your Home Screen, with two-way iCloud sync, shared calendars included, and notifications that arrive while it is closed.
 
 Everything is already built. You need [Node.js](https://nodejs.org) 22.19 or newer, a terminal opened in this folder, and iPhones with iOS 17.5 or newer.
 
@@ -53,9 +53,26 @@ If you want to look around in your own calendars first, turn on **Only look, to 
 
 It can be added to look at, not to change. In Outlook in the browser, go to **Settings**, **Calendar**, **Shared calendars**, and under **Publish a calendar** choose yours and press **Publish**. Copy the **ICS** link. In Eventide, open *Calendars*, *Connect or import*, and paste it there; each phone needs it once.
 
-Anyone who has that link can read the calendar, so ask at work whether you may. If there is nothing to publish, your employer has turned it off. Eventide reads the link again every 15 minutes while it is open, but Outlook itself can take longer to update it. Alerts for these events come from Outlook.
+Anyone who has that link can read the calendar, so ask at work whether you may. If there is nothing to publish, your employer has turned it off. Eventide reads the link again every 15 minutes while it is open, but Outlook itself can take longer to update it. With notifications turned on, your server reads it too, about every half hour, and rings for what is in it.
 
 If you ever change your Apple Account password, Apple cancels all app-specific passwords. Eventide then asks for a new one.
+
+## 4. Notifications
+
+Open *Calendars*, *Notifications*, and turn them on. The iPhone asks once whether Eventide may send them, and it only asks an app that was opened from the Home Screen. Each phone turns them on for itself. From then on your own server tells you, also while Eventide is closed:
+
+- **before something begins:** when the alert in the event says so, or 15 minutes before when it has none;
+- **when it is time to leave,** for an event with a travel time;
+- **what the day brings,** at seven in the morning: the weather, what is on, and birthdays. If you like, the day to come as well, the evening before;
+- **what others do** in shared calendars, and invitations. Where the calendar server says who it was, their name is there too.
+
+All of it can be changed there, and turned off for single calendars. A tap opens the event, where *Remind me again* rings once more later on.
+
+The iPhone's own Calendar rings as well. To hear only Eventide, open the iPhone's *Settings*, then *Notifications*, *Calendar*, and turn them off there. Leave the calendars themselves on the phone: the car and Siri use them.
+
+What is changed elsewhere is seen within about five minutes by day and twenty at night, what you do in Eventide at once. Silence at night is what the iPhone's *Focus* is for. This has been tested against stand-ins for Apple's servers, not yet against the real ones: press *Send a test* once, and leave the iPhone's own alerts on until you have seen Eventide ring for a real event.
+
+If events are missing in it, or it says that your server can no longer read your calendars, sign in again in the app. The server uses the same app-specific password as you do.
 
 ## If it does not connect
 
@@ -92,7 +109,10 @@ It prints an `https` address that only your own devices can open. Install the ap
 
 - **On the phone:** a full copy of your calendars, so the app opens instantly and works offline.
 - **At Apple:** the calendars themselves, as before. Stop using Eventide and nothing is lost.
-- **On your server:** nothing. It passes requests on to iCloud. Your app-specific password sits in an encrypted cookie on your phone, and only your server has the key.
+- **On your server:** nothing, as long as notifications are off. It passes requests on to iCloud. Your app-specific password sits in an encrypted cookie on your phone, and only your server has the key.
+- **On your server, with notifications on:** it has to look at your calendars while the app is closed. So it keeps that password, the events still to come, the birthdays if you have those in Eventide, what you want to be told, and the address of each phone at Apple. All of it is encrypted with `SESSION_SECRET`, and deleted when the last phone turns notifications off or signs out. On Cloudflare it lies in a Durable Object of your own account, at home in the `.data` folder.
+- **Notifications** travel through Apple's servers, encrypted so that only your phone can read them.
+- **Birthdays:** if you ask for them, the app looks once a day whether your iCloud contacts have changed, and then fetches the cards of those with a birthday. iCloud sends whole cards. The app keeps the name and the date of birth and throws the rest away; your server only passes them on.
 - **Addresses** are looked up while you type in the *Place* field of an event, at [Photon](https://photon.komoot.io), a free service on top of [OpenStreetMap](https://www.openstreetmap.org/copyright). It receives what you type there, roughly where your calendar's place is (to about 10 km), and your IP address. The same goes for a place you name while writing something new ("at Corner Café"): those words are looked up, and nothing else about the event.
 - **Weather** comes from [Open-Meteo](https://open-meteo.com), which receives the coordinates of the place you picked and, like any website, your IP address. No account, no name, no events.
 
@@ -103,7 +123,9 @@ Signing out removes the iCloud calendars from the device. To cut off access comp
 - **English and Norwegian:** the app follows the language of the phone, and *Settings*, *Language and region* changes it. What the app says is quoted in English here.
 - **Write it as you would say it:** "Dinner with Kim Friday 19:30 at Corner Café". English always works, and so does the language of the phone or of the country it lives in if that is German, Dutch, Norwegian, Danish, Swedish, French, Spanish or Italian. Words in quotes are left alone, and the buttons below the line change what was understood.
 - **Places:** type a name or an address into *Place* and choose from the list, or name it in the sentence ("at Corner Café", "på Kontrast") and choose below it. The event then has the full address and the spot on the map, which is what Maps and a car's navigation go by. Next time the name is enough. Under *Settings*, *Place* you say where it should look first.
-- **What’s new**, under *Calendars*, tells what has been added, moved or deleted in shared calendars and in subscribed ones since you last looked. A dot at the top says when there is something. It cannot say who did it: the calendar server does not tell.
+- **What’s new**, under *Calendars*, tells what has been added, moved or deleted in shared calendars and in subscribed ones since you last looked. A dot at the top says when there is something, and with notifications on there is a number on the app's icon.
+- **Invitations** wait there, too. An event somebody has invited you to asks *Going*, *Maybe* or *Not going*, for one date or for the whole series, and iCloud passes the answer on to whoever invited you, a few seconds later, when it can no longer be taken back. What you say no to is no longer among your days; the search still finds it, if you change your mind.
+- **Birthdays** are in no calendar at iCloud: Apple's app works them out from your contacts. *Calendars*, *Birthdays from your contacts* does the same here, with their age.
 - **Recently deleted** keeps what you delete for 30 days, and what others delete in calendars you may change. *Put back* brings it back as it was, single dates of a series included. The list is on this device only.
 - **Sets** of calendars: untick what you do not want to see, press *Set* and give it a name. A tap changes between them; on a keyboard it is 1 to 9, and 0 for all.
 - **The same event in two calendars** is shown once, with both colours. *Copy* on an event puts it into another calendar, with title, time and place or only as *Busy*. A copy does not follow when the first one moves.
@@ -115,9 +137,10 @@ Signing out removes the iCloud calendars from the device. To cut off access comp
 - **Two fingers** stretch the hours, and switch the month between waves and titles. **Turn the phone sideways** for the week across the whole screen.
 - **On a keyboard:** N for something new, / to search, T for today, D, W, M and Y for the views, the arrows to move on, and Ctrl or ⌘ with Z to take back the last change. Once Tab has come to a day of the list or of the month, the arrows go from day to day. In the search, Enter opens what is found first and the arrows go through the rest. The list of all keys is in *Settings*.
 - **Subscribed calendars** (school, sports, bin days) can be added by link under *Calendars*, *Connect or import*.
-- **Alerts** are saved in the event, and the iPhone's own Calendar app rings them. Keep that app and its notifications on.
-- Not possible for a web app on iPhone: Home Screen widgets, an Apple Watch app, iCloud Reminders. To-dos in Eventide are ordinary all-day events with a tick box.
-- Not included: inviting people to an event, answering an invitation, and creating or sharing an iCloud calendar. Do those in Apple's Calendar and they show up here. When a change of yours would be told to guests, Eventide asks first.
+- **Alerts** are saved in the event, so the iPhone's own Calendar app knows them as well. Eventide rings for them once its notifications are on (step 4).
+- **When you open it,** the app shows what it looked like last until it is ready, which takes a moment on a phone. What it shows then is kept on the phone only.
+- Not possible for a web app on iPhone: Home Screen widgets, buttons in the notifications themselves, an Apple Watch app, iCloud Reminders. To-dos in Eventide are ordinary all-day events with a tick box.
+- Not included: inviting people to an event, and creating or sharing an iCloud calendar. Do those in Apple's Calendar and they show up here. When a change of yours would be told to guests, Eventide asks first.
 - **Larger text:** the app follows the text size chosen for the whole iPhone, under *Settings*, *Display & Brightness*, *Text Size*. The days can be written larger still, under *Layout*.
 - New events go into your first calendar that is *not* shared, until you choose another in **Calendars**.
 - Changes made elsewhere arrive when you open the app, and about every 90 seconds while it is open. Subscribed calendars are read again every 15 minutes.
@@ -127,8 +150,9 @@ Signing out removes the iCloud calendars from the device. To cut off access comp
 | Name | What it does |
 | --- | --- |
 | `ALLOWED_USERS` | Only these Apple Accounts may sign in, separated by commas. |
-| `SESSION_SECRET` | The key for the encrypted cookie. Made for you. Change it to sign everybody out. |
+| `SESSION_SECRET` | The key for the encrypted cookie and for all that is kept for notifications. Made for you. Change it to sign everybody out and delete the rest. |
 | `CALDAV_SERVERS` | Other CalDAV servers to offer besides iCloud, for example `https://dav.example.com`. |
+| `CHECK_EVERY` | How often the server looks for changes while notifications are on, in minutes. Left out: every 5 by day, every 20 at night. |
 
 On Cloudflare the first two are in `.data/cloudflare-secrets.json`; edit it and run `npm run deploy` again. At home, set them as environment variables. **Do not share the `.data` folder.**
 
@@ -149,6 +173,6 @@ npm run dev
 | `src/core` | The calendar itself: dates, time zones, repeats, holidays, sun and moon, colours. No screens. |
 | `src/data` | Storage on the device and the sync with iCloud. |
 | `src/views`, `src/ui` | What you see and touch. |
-| `server` | The part that talks to Apple, for Node and (through `worker.ts`) Cloudflare. |
+| `server` | The part that talks to Apple and sends the notifications, for Node and (through `worker.ts`) Cloudflare. |
 
 Typefaces: Familjen Grotesk, Newsreader and Anybody (SIL Open Font License). Icons: Phosphor (MIT). Both come with the app and load from nowhere else. Their licences are in `public/licenses.txt`.

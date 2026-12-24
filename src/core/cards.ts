@@ -1,22 +1,28 @@
 /** Birthdays from somebody's contacts: what is asked for, what a card says, and the yearly event that comes of it. */
-import { kids, type Item } from './caldav.ts';
+import { kids, S, type Item } from './caldav.ts';
 import { escapeText, unescapeText } from './ics.ts';
 import type { Resource } from './types.ts';
 
 export const V = 'urn:ietf:params:xml:ns:carddav';
 const HEAD = '<?xml version="1.0" encoding="utf-8"?>';
 const NS = `xmlns:d="DAV:" xmlns:v="${V}"`;
-/** Of each card only what is needed here. Some servers send all of it nevertheless. */
+/** Of each card only what is needed here. iCloud is known to send all of it nevertheless; the rest is thrown away on arrival. */
 const WANTED = '<d:prop><d:getetag/><v:address-data><v:prop name="VERSION"/><v:prop name="FN"/><v:prop name="N"/><v:prop name="NICKNAME"/><v:prop name="ORG"/><v:prop name="BDAY"/></v:address-data></d:prop>';
 export const asking = {
   home: `${HEAD}<d:propfind ${NS}><d:prop><v:addressbook-home-set/></d:prop></d:propfind>`,
-  books: `${HEAD}<d:propfind ${NS}><d:prop><d:resourcetype/></d:prop></d:propfind>`,
+  books: `${HEAD}<d:propfind ${NS}><d:prop><d:resourcetype/><d:sync-token/><s:getctag xmlns:s="${S}"/></d:prop></d:propfind>`,
   /** All who have a birthday. */
   born: `${HEAD}<v:addressbook-query ${NS}>${WANTED}<v:filter><v:prop-filter name="BDAY"/></v:filter></v:addressbook-query>`,
   list: `${HEAD}<d:propfind ${NS}><d:prop><d:getetag/><d:resourcetype/></d:prop></d:propfind>`,
   some: (hrefs: string[]) => `${HEAD}<v:addressbook-multiget ${NS}>${WANTED}${hrefs.map((h) => `<d:href>${h.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</d:href>`).join('')}</v:addressbook-multiget>`,
 };
 export const isBook = (i: Item): boolean => kids(i.prop('DAV:', 'resourcetype'), V, 'addressbook').length > 0;
+/** Another one whenever something in the book has changed. */
+export const versionOf = (i: Item): string => (i.prop(S, 'getctag') ?? i.prop('DAV:', 'sync-token'))?.textContent?.trim() ?? '';
+export interface Book {
+  at: string;
+  version: string;
+}
 
 /** `date`: 1985-04-12, or 04-12 for somebody whose year is not told. */
 export interface Born {

@@ -91,7 +91,7 @@ export function fakeICloud({ main = 5401, pod = 5402 } = {}) {
       const base = `/${me.id}/carddavhome/`;
       const V = 'xmlns:v="urn:ietf:params:xml:ns:carddav"';
       if (tricks.cards === 'no') return { status: 401, body: '' };
-      if (parts.length === 2) return method === 'PROPFIND' ? { status: 207, body: answer([ok(base, '<resourcetype><collection/></resourcetype>'), ok(`${base}card/`, `<resourcetype><collection/><v:addressbook ${V}/></resourcetype>`)]) } : { status: 405, body: '' };
+      if (parts.length === 2) return method === 'PROPFIND' ? { status: 207, body: answer([ok(base, '<resourcetype><collection/></resourcetype>'), ok(`${base}card/`, `<resourcetype><collection/><v:addressbook ${V}/></resourcetype><s:getctag>${[...cards[me.id].values()].join('').length}-${cards[me.id].size}</s:getctag>`)]) } : { status: 405, body: '' };
       const card = ([n, vcf]) => ok(`${base}card/${n}`, `<getetag>"c1"</getetag><v:address-data ${V}>${esc(vcf)}</v:address-data>`);
       const all = [...cards[me.id]];
       if (method === 'PROPFIND') return { status: 207, body: answer([ok(`${base}card/`, `<resourcetype><collection/><v:addressbook ${V}/></resourcetype>`), ...all.map(([n]) => ok(`${base}card/${n}`, '<getetag>"c1"</getetag><resourcetype/>'))]) };

@@ -25,7 +25,7 @@ var h$2 = Symbol.for("pv");
 var p$1 = {};
 var y$2 = [];
 var v$2 = /^m(i|n|o|s|text|space)$/;
-var w$2 = Array.isArray;
+var w$3 = Array.isArray;
 var d$1 = y$2.slice;
 var _$2 = Object.assign;
 function g$2(n) {
@@ -81,12 +81,12 @@ function j$2() {
 }
 function L(n, t, r, i, f, u, o, e, l, c, a) {
 	var s, h, v, d, _, g, k, b = i.__k || y$2;
-	for (w$2(t) || (t = [t]), l = H(r, t, b, l, g = t.length), s = 0; s < g; s++) null != (v = r.__k[s]) && (h = ~v.__i && b[v.__i] || p$1, v.__i = s, k = N(n, v, h, f, u, o, e, l, c, a), d = v.__e, (h.ref != v.ref || 8 & h.__u) && (h.ref && E(h.ref, null, v, h), v.ref && a.push(v.ref, v.__c || d, v)), _ = _ || d, !(4 & v.__u) || v.__v && l && l == h.__e && "function" == typeof v.type ? "function" == typeof v.type && void 0 !== k ? l = k : d && (l = d.nextSibling) : l = I(v, l, n, !h.__v), h.__ && (h.__ = h.__e = null), v.__u &= -21);
+	for (w$3(t) || (t = [t]), l = H(r, t, b, l, g = t.length), s = 0; s < g; s++) null != (v = r.__k[s]) && (h = ~v.__i && b[v.__i] || p$1, v.__i = s, k = N(n, v, h, f, u, o, e, l, c, a), d = v.__e, (h.ref != v.ref || 8 & h.__u) && (h.ref && E(h.ref, null, v, h), v.ref && a.push(v.ref, v.__c || d, v)), _ = _ || d, !(4 & v.__u) || v.__v && l && l == h.__e && "function" == typeof v.type ? "function" == typeof v.type && void 0 !== k ? l = k : d && (l = d.nextSibling) : l = I(v, l, n, !h.__v), h.__ && (h.__ = h.__e = null), v.__u &= -21);
 	return r.__e = _, l;
 }
 function H(n, t, r, i, f) {
 	var u, o, e, l, c, a, s, p, y, v = r.length, d = v, _ = 0, g = 0, k = n.__k = Array(f);
-	for (u = 0; u < f; u++) null != (o = t[u]) && "boolean" != typeof o && "function" != typeof o ? ("object" != typeof o || o.constructor === String ? o = k[u] = m$3(null, o) : w$2(o) ? o = k[u] = m$3($, { children: o }) : o.constructor === h$2 && o.__b ? o = k[u] = m$3(o.type, o.props, o.key, o.ref, o.__v) : k[u] = o, l = u + _, o.__ = n, o.__b = n.__b + 1, e = null, ~(c = o.__i = A$3(o, r, l, d)) && (d--, (e = r[c]) && (e.__u |= 2)), e && e.__v ? (o.__u |= 16, c == l - 1 ? _-- : c == l + 1 ? _++ : c != l && (c > l ? _-- : _++, g = 1)) : (~c || (f > v ? _-- : f < v && _++), "function" != typeof o.type && (o.__u |= 4))) : k[u] = null;
+	for (u = 0; u < f; u++) null != (o = t[u]) && "boolean" != typeof o && "function" != typeof o ? ("object" != typeof o || o.constructor === String ? o = k[u] = m$3(null, o) : w$3(o) ? o = k[u] = m$3($, { children: o }) : o.constructor === h$2 && o.__b ? o = k[u] = m$3(o.type, o.props, o.key, o.ref, o.__v) : k[u] = o, l = u + _, o.__ = n, o.__b = n.__b + 1, e = null, ~(c = o.__i = A$3(o, r, l, d)) && (d--, (e = r[c]) && (e.__u |= 2)), e && e.__v ? (o.__u |= 16, c == l - 1 ? _-- : c == l + 1 ? _++ : c != l && (c > l ? _-- : _++, g = 1)) : (~c || (f > v ? _-- : f < v && _++), "function" != typeof o.type && (o.__u |= 4))) : k[u] = null;
 	if (g) {
 		for (a = [], s = [], u = 0; u < f; u++) if ((o = k[u]) && 16 & o.__u) {
 			for (_ = 0, p = a.length; _ < p;) a[y = _ + p >> 1] < o.__i ? _ = y + 1 : p = y;
@@ -151,7 +151,7 @@ function T(t) {
 function N(t, r, i, f, u, o, e, l, c, a) {
 	var s, p, v, w, d, k, b, m, M, C, j, H, I, q, A, O, P, T, N = r.type;
 	if (r.constructor !== h$2) return null;
-	128 & i.__u && (c = 32 & i.__u, s = i.__c.__z) && (r.__u |= c, p = o = [], 8 == s.nodeType ? l = V(s, o) : o.push(s), l = o[0] || l), (s = n$1.__b) && s(r);
+	128 & i.__u && (c = 32 & i.__u, s = i.__c.__z) && (r.__u |= c, p = o = [], 8 == s.nodeType ? l = V$1(s, o) : o.push(s), l = o[0] || l), (s = n$1.__b) && s(r);
 	n: if ("function" == typeof N) {
 		v = e.length;
 		try {
@@ -181,14 +181,14 @@ function N(t, r, i, f, u, o, e, l, c, a) {
 						if (T == O) break;
 					} else {
 						if (8 != T.nodeType) break;
-						T.data.startsWith("$s") && (O = V(A = T));
+						T.data.startsWith("$s") && (O = V$1(A = T));
 					}
 				}
 				if (!A) {
 					for (; l && 8 == l.nodeType && l.nextSibling;) l = l.nextSibling;
 					A = l;
 				}
-				(s = V(A = r.__c.__z || (r.__c.__z = A))) ? (r.__e = A, l = s) : r.__e = l, l = l && l.nextSibling;
+				(s = V$1(A = r.__c.__z || (r.__c.__z = A))) ? (r.__e = A, l = s) : r.__e = l, l = l && l.nextSibling;
 			} else o && o.some(g$2);
 			else r.__e = i.__e;
 			r.__k || (r.__k = i.__k || []), r.__k.some(function(n) {
@@ -198,7 +198,7 @@ function N(t, r, i, f, u, o, e, l, c, a) {
 	} else l = r.__e = D$1(i.__e, r, i, f, u, o, e, c, a, t);
 	return (s = n$1.diffed) && s(r), l;
 }
-function V(n, t) {
+function V$1(n, t) {
 	if (n && 8 == n.nodeType && n.data.startsWith("$s")) for (var r = 1; n = n.nextSibling;) {
 		if (8 == n.nodeType) {
 			if (n.data.startsWith("$s")) r++;
@@ -260,7 +260,7 @@ function F$1(t, r, i) {
 		f.__P = f.__n = null;
 	}
 	if (f = t.__k) for (e = 0; e < f.length; e++) f[e] && F$1(f[e], r, "function" != typeof t.type || i && !t.props.__P);
-	i || ((f = t.__c) && (f = f.__z) && (u = V(f, o = [])) && (f == t.__e && o.some(g$2), g$2(u), g$2(f)), g$2(t.__e)), t.__e = t.__c = t.__ = null;
+	i || ((f = t.__c) && (f = f.__z) && (u = V$1(f, o = [])) && (f == t.__e && o.some(g$2), g$2(u), g$2(f)), g$2(t.__e)), t.__e = t.__c = t.__ = null;
 }
 function G(n, t, r) {
 	return this.constructor(n, r);
@@ -425,7 +425,7 @@ function t() {
 			const o = n.u;
 			n.u = void 0;
 			n.f &= -3;
-			if (!(8 & n.f) && w$1(n)) try {
+			if (!(8 & n.f) && w$2(n)) try {
 				n.c();
 			} catch (n) {
 				if (!t) {
@@ -603,7 +603,7 @@ Object.defineProperty(y$1.prototype, "value", {
 function a(i, t) {
 	return new y$1(i, t);
 }
-function w$1(i) {
+function w$2(i) {
 	for (let t = i.s; void 0 !== t; t = t.n) if (t.S.i !== t.i || !t.S.h() || t.S.i !== t.i) return !0;
 	return !1;
 }
@@ -650,7 +650,7 @@ j$1.prototype.h = function() {
 	if (this.g === d) return !0;
 	this.g = d;
 	this.f |= 1;
-	if (this.i > 0 && !w$1(this)) {
+	if (this.i > 0 && !w$2(this)) {
 		this.f &= -2;
 		return !0;
 	}
@@ -806,7 +806,7 @@ function x(i, t) {
 var m = "undefined" != typeof window && !!window.__PREACT_SIGNALS_DEVTOOLS__;
 var y;
 var b;
-var w = [];
+var w$1 = [];
 x(function() {
 	y = this.N;
 })();
@@ -1037,11 +1037,11 @@ var F = (t) => {
 function j() {
 	n(() => {
 		let t;
-		while (t = w.shift()) y.call(t);
+		while (t = w$1.shift()) y.call(t);
 	});
 }
 function C$1() {
-	if (1 === w.push(this)) (n$1.requestAnimationFrame || F)(j);
+	if (1 === w$1.push(this)) (n$1.requestAnimationFrame || F)(j);
 }
 // src/core/nb.ts
 /** Norwegian (bokmål). The key is the English, as it is written in the code. */
@@ -1575,6 +1575,14 @@ var NB = {
 	"Options for {0}": "Valg for {0}",
 	"Connect or import": "Koble til eller importer",
 	"New calendar, on this device only": "Ny kalender, bare på denne enheten",
+	"Birthdays from your contacts": "Bursdager fra kontaktene dine",
+	"Reading your contacts…": "Leser kontaktene dine …",
+	birthday: "bursdag",
+	birthdays: "bursdager",
+	Birthday: "Bursdag",
+	"{0} from your contacts": "{0} fra kontaktene dine",
+	"from your contacts": "fra kontaktene dine",
+	"There are no birthdays in your contacts": "Fant ingen bursdager i kontaktene dine",
 	"Name it": "Gi den et navn",
 	"Name of the calendar": "Navn på kalenderen",
 	"What’s new": "Nytt",
@@ -1603,6 +1611,90 @@ var NB = {
 	"Yes, remove it and its {0}": "Ja, fjern den og {0}",
 	Unsubscribe: "Avslutt abonnementet",
 	"Remove from this device": "Fjern fra denne enheten",
+	Notifications: "Varsler",
+	"On¦notifications": "På",
+	"Off¦notifications": "Av",
+	"Eventide can notify you by itself now": "Eventide kan varsle deg selv nå",
+	"Have a look": "Se",
+	"Eventide can tell you by itself, also when it is closed: before something begins, when it is time to leave, when somebody changes a shared calendar, and what the day brings.": "Eventide kan si fra selv, også når appen er lukket: før noe begynner, når du må dra, når noen endrer noe i en delt kalender, og hva dagen bringer.",
+	"Turn on notifications": "Slå på varsler",
+	"Notifications are on": "Varsler er slått på",
+	"For this your server keeps more than otherwise: your sign-in to iCloud, the events to come, and where to send. All of it is encrypted, and deleted when you turn notifications off or sign out.": "For å få til dette lagrer serveren din mer enn ellers: innloggingen til iCloud, hendelsene som kommer, og hvor varslene skal sendes. Alt er kryptert, og slettes når du slår av varsler eller logger ut.",
+	"Only the installed app can do this. Here you can see what there is to choose from.": "Dette kan bare den installerte appen. Her ser du hva du kan velge mellom.",
+	"The iPhone only allows this for apps on the Home Screen. Tap Share, then Add to Home Screen, and open Eventide from there.": "iPhone tillater dette bare for apper på Hjem-skjermen. Trykk Del og så Legg til på Hjem-skjerm, og åpne Eventide derfra.",
+	"This needs iOS 16.4 or newer.": "Dette krever iOS 16.4 eller nyere.",
+	"This browser cannot receive notifications.": "Denne nettleseren kan ikke ta imot varsler.",
+	"Notifications are switched off for Eventide. Turn them on in the iPhone’s Settings, under Notifications, Eventide, and come back here.": "Varsler er slått av for Eventide. Slå dem på i Innstillinger på iPhone, under Varslinger og Eventide, og kom tilbake hit.",
+	"Notifications are switched off for this page. Allow them in the settings of the browser, and come back here.": "Varsler er slått av for denne siden. Tillat dem i innstillingene til nettleseren, og kom tilbake hit.",
+	"Connect iCloud first. Then your server has something to look at.": "Koble til iCloud først. Da har serveren din noe å følge med på.",
+	"Your server cannot send notifications. It may be an older version.": "Serveren din kan ikke sende varsler. Det kan være en eldre versjon.",
+	"This server cannot send notifications.": "Denne serveren kan ikke sende varsler.",
+	"This server cannot send notifications to this device.": "Denne serveren kan ikke sende varsler til denne enheten.",
+	"The app is not quite installed yet. Close it, open it again and try once more.": "Appen er ikke helt ferdig installert. Lukk den, åpne den igjen og prøv en gang til.",
+	"The phone could not set up notifications just now. Check the connection and try again.": "Telefonen fikk ikke satt opp varsler akkurat nå. Sjekk nettet og prøv igjen.",
+	"now¦just arrived": "nå",
+	"On this device": "På denne enheten",
+	"Notifications on this device": "Varsler på denne enheten",
+	"just turned on": "nettopp slått på",
+	"reading your calendars for the first time": "leser kalenderne dine for første gang",
+	"calendars last read {0}": "kalenderne ble sist lest {0}",
+	"Next: {0}, {1}.": "Neste varsel: {0}, {1}.",
+	"Your server can no longer read your calendars: Apple did not accept the password. Sign in again, and everything goes on.": "Serveren din får ikke lest kalenderne dine lenger: Apple godtok ikke passordet. Logg inn på nytt, så går alt videre.",
+	"Sign in again": "Logg inn på nytt",
+	"Your calendars can no longer be read. Open Eventide and sign in, or alerts for new events will not come.": "Kalenderne dine kan ikke leses lenger. Åpne Eventide og logg inn, ellers kommer det ikke varsler for nye hendelser.",
+	"Your server has not reached iCloud for a while. Alerts come from what it knew by then.": "Serveren din har ikke fått kontakt med iCloud på en stund. Varslene kommer ut fra det den visste da.",
+	"Before something begins": "Før noe begynner",
+	Events: "Hendelser",
+	"All-day events": "Heldagshendelser",
+	"without an alert of their own": "uten eget varsel",
+	"None¦alert": "Ikke varsle",
+	"When it is time to leave": "Når du må dra",
+	"for what has a travel time": "for det som har reisetid",
+	"The day ahead": "Dagen som kommer",
+	"In the morning": "Om morgenen",
+	"the weather, and what is on": "været, og det som står på",
+	"The evening before": "Kvelden før",
+	"what tomorrow brings": "det som skjer i morgen",
+	"Time for: {0}": "Klokkeslett for: {0}",
+	"From others": "Fra andre",
+	"Changes and invitations": "Endringer og invitasjoner",
+	"in calendars that others can change": "i kalendere som andre kan endre",
+	"Notifications from {0}": "Varsler fra {0}",
+	"alerts, changes and invitations": "påminnelser, endringer og invitasjoner",
+	"with the day ahead, and as all-day events do": "sammen med dagen som kommer, og som andre heldagshendelser",
+	"{0}: only on this device, where your server cannot see it.": "{0}: bare på denne enheten, der serveren din ikke ser det.",
+	"Send a test": "Send et prøvevarsel",
+	"Sent. It should be here in a moment": "Sendt. Det skal være her om et øyeblikk",
+	"It could not be delivered. Try again in a while": "Det kom ikke fram. Prøv igjen om en stund",
+	"Everything twice?": "Får du alt to ganger?",
+	"The iPhone’s own Calendar rings as well. To hear only Eventide, open the iPhone’s Settings, then Notifications, Calendar, and turn them off there. Leave the calendars themselves on the phone: the car and Siri use them.": "Kalender på iPhone sier også fra. Vil du bare høre fra Eventide: åpne Innstillinger på iPhone, så Varslinger og Kalender, og slå av der. La selve kalenderne bli på telefonen, for bilen og Siri bruker dem.",
+	"Remind me again": "Minn meg på det igjen",
+	"When it begins": "Når det begynner",
+	"You will hear of it again at {0}": "Du får beskjed igjen kl. {0}",
+	"That did not work. Check the connection": "Det gikk ikke. Sjekk nettet",
+	"No alert": "Uten varsel",
+	"{0}, as usual": "{0}, som vanlig",
+	"{0} before you have to leave, as usual": "{0} før du må dra, som vanlig",
+	"Fetching it": "Henter hendelsen",
+	"That event is no longer there": "Hendelsen finnes ikke lenger",
+	"It could not be fetched. Check the connection": "Hendelsen kunne ikke hentes. Sjekk nettet",
+	"Time to leave: {0}": "På tide å dra: {0}",
+	"{0} away": "{0} unna",
+	"Tomorrow, {0}": "I morgen, {0}",
+	"and {0} more": "og {0} til",
+	"Invitation from {0}": "Invitasjon fra {0}",
+	"You are invited": "Du er invitert",
+	"Are you coming?": "Kommer du?",
+	"It is no longer shown among the days. The search still finds it.": "Den vises ikke lenger blant dagene. Du finner den igjen med søket.",
+	"Answer for which ones?": "Hvilke gjelder svaret?",
+	"{0} is told": "{0} får beskjed",
+	"Your answer is on its way": "Svaret ditt er på vei",
+	"Waiting for your answer": "Venter på svar fra deg",
+	"Changed by others": "Endret av andre",
+	"{0} changes in your calendars": "{0} endringer i kalenderne dine",
+	"Notifications work": "Varslene virker",
+	"This is how it looks.": "Slik ser det ut.",
+	"This is how it looks. Next up: {0}, {1} {2}.": "Slik ser det ut. Neste varsel: {0}, {1} {2}.",
 	Deleted: "Slettet",
 	"Deleted, with all its dates": "Slettet, med alle datoene",
 	"New, and it repeats": "Ny, og den gjentas",
@@ -1635,7 +1727,10 @@ var NB = {
 	"Day starts": "Dagen starter",
 	"Day ends": "Dagen slutter",
 	"New events": "Nye hendelser",
-	"Alerts are saved inside the event. The iPhone’s own Calendar rings them, so leave its notifications on.": "Varsler lagres i selve hendelsen. Det er Kalender på iPhone som varsler deg, så la varslingene være på der.",
+	"Alerts are saved inside the event, and Eventide rings them.": "Varselet lagres i selve hendelsen, og Eventide sier fra.",
+	"Alerts are saved inside the event. The iPhone’s own Calendar rings them, or Eventide itself once you turn on its notifications.": "Varselet lagres i selve hendelsen. Det er Kalender på iPhone som sier fra, eller Eventide selv når du slår på varsler.",
+	"As usual ({0})": "Som vanlig ({0})",
+	"reminders and changes": "påminnelser og endringer",
 	"What is shown": "Hva som vises",
 	"Show the same event once": "Vis samme hendelse én gang",
 	"when it is in several calendars": "når den ligger i flere kalendere",
@@ -1794,7 +1889,7 @@ var NB = {
 	"Looking for your calendars": "Leter etter kalenderne dine",
 	Connect: "Koble til",
 	"Connect iCloud": "Koble til iCloud",
-	"The password goes to your own server, which seals it in a cookie on this device and keeps no copy.": "Passordet går til din egen server, som forsegler det i en informasjonskapsel på denne enheten og ikke tar vare på noen kopi.",
+	"The password goes to your own server, which seals it in a cookie on this device. It keeps a copy only if you turn on notifications.": "Passordet går til din egen server, som forsegler det i en informasjonskapsel på denne enheten. Serveren tar bare vare på en kopi hvis du slår på varsler.",
 	"You can revoke it at Apple whenever you like.": "Du kan trekke det tilbake hos Apple når du vil.",
 	"Subscribed to {0}": "Abonnerer på {0}",
 	"Link to a public calendar": "Lenke til en offentlig kalender",
@@ -1901,6 +1996,10 @@ var NB = {
 	"Apple did not accept that. It has to be an app-specific password, which looks like xxxx-xxxx-xxxx-xxxx.": "Apple godtok det ikke. Det må være et appspesifikt passord, og det ser ut som xxxx-xxxx-xxxx-xxxx.",
 	"That is not something this server passes on.": "Det sender ikke denne serveren videre.",
 	"That address is outside your calendars.": "Den adressen ligger utenfor kalenderne dine.",
+	"That address is outside your contacts.": "Den adressen ligger utenfor kontaktene dine.",
+	"This sign-in may not read your contacts.": "Denne innloggingen får ikke lese kontaktene dine.",
+	"No contacts were found for this account ({0}).": "Fant ingen kontakter på denne kontoen ({0}).",
+	"Your contacts could not be read ({0}).": "Kontaktene dine kunne ikke leses ({0}).",
 	"Whole calendars cannot be deleted from here.": "Hele kalendere kan ikke slettes herfra.",
 	"Only single events can be read this way.": "Bare enkelthendelser kan leses slik.",
 	"That is not a link this server can open. It should start with https:// or webcal://.": "Den lenken kan ikke serveren åpne. Den skal begynne med https:// eller webcal://.",
@@ -2025,7 +2124,7 @@ var BOOKS = {
 };
 /** After this sign comes what a word is about, where one word in English is two in another language: "None¦alert". */
 var ABOUT = "¦";
-var bare = (key) => {
+var bare$1 = (key) => {
 	const i = key.indexOf(ABOUT);
 	return i < 0 ? key : key.slice(0, i);
 };
@@ -2034,25 +2133,25 @@ var fill = (s, args) => args.length ? s.replace(/\{(\d)\}/g, (_, i) => String(ar
 var keyOf$1 = (s) => typeof s === "string" ? s : s.reduce((a, x, i) => `${a}{${i - 1}}${x}`);
 function tr(s, ...args) {
 	const key = keyOf$1(typeof s === "string" ? s : s.map((x, i) => x ?? s.raw[i]));
-	return fill(BOOKS[lang.value]?.[key] ?? bare(key), args);
+	return fill(BOOKS[lang.value]?.[key] ?? bare$1(key), args);
 }
 // src/core/caldav.ts
 var D = "DAV:";
 var C = "urn:ietf:params:xml:ns:caldav";
 var S = "http://calendarserver.org/ns/";
 var A = "http://apple.com/ns/ical/";
-var HEAD = "<?xml version=\"1.0\" encoding=\"utf-8\"?>";
-var NS = `xmlns:d="${D}" xmlns:c="${C}" xmlns:s="${S}" xmlns:a="${A}"`;
+var HEAD$1 = "<?xml version=\"1.0\" encoding=\"utf-8\"?>";
+var NS$1 = `xmlns:d="${D}" xmlns:c="${C}" xmlns:s="${S}" xmlns:a="${A}"`;
 var esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 var day = (ms) => `${new Date(ms).toISOString().slice(0, 10).replace(/-/g, "")}T000000Z`;
 /** The bodies of the questions. */
 var question = {
-	calendars: `${HEAD}<d:propfind ${NS}><d:prop><d:resourcetype/><d:displayname/><d:sync-token/><d:current-user-privilege-set/><s:getctag/><s:source/><s:invite/><a:calendar-color/><a:calendar-order/><c:supported-calendar-component-set/></d:prop></d:propfind>`,
-	changes: (token) => `${HEAD}<d:sync-collection ${NS}><d:sync-token>${esc(token)}</d:sync-token><d:sync-level>1</d:sync-level><d:prop><d:getetag/></d:prop></d:sync-collection>`,
-	versions: `${HEAD}<d:propfind ${NS}><d:prop><d:getetag/><d:resourcetype/></d:prop></d:propfind>`,
+	calendars: `${HEAD$1}<d:propfind ${NS$1}><d:prop><d:resourcetype/><d:displayname/><d:sync-token/><d:current-user-privilege-set/><s:getctag/><s:source/><s:invite/><a:calendar-color/><a:calendar-order/><c:supported-calendar-component-set/></d:prop></d:propfind>`,
+	changes: (token) => `${HEAD$1}<d:sync-collection ${NS$1}><d:sync-token>${esc(token)}</d:sync-token><d:sync-level>1</d:sync-level><d:prop><d:getetag/></d:prop></d:sync-collection>`,
+	versions: `${HEAD$1}<d:propfind ${NS$1}><d:prop><d:getetag/><d:resourcetype/></d:prop></d:propfind>`,
 	/** `who`: also who wrote them, as Apple's own apps ask. */
-	events: (hrefs, who = false) => `${HEAD}<c:calendar-multiget ${NS}><d:prop><d:getetag/><c:calendar-data/>${who ? "<s:created-by/><s:updated-by/>" : ""}</d:prop>${hrefs.map((h) => `<d:href>${h}</d:href>`).join("")}</c:calendar-multiget>`,
-	between: (from, to) => `${HEAD}<c:calendar-query ${NS}><d:prop><d:getetag/><c:calendar-data/></d:prop><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT"><c:time-range start="${day(from)}" end="${day(to)}"/></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>`
+	events: (hrefs, who = false) => `${HEAD$1}<c:calendar-multiget ${NS$1}><d:prop><d:getetag/><c:calendar-data/>${who ? "<s:created-by/><s:updated-by/>" : ""}</d:prop>${hrefs.map((h) => `<d:href>${h}</d:href>`).join("")}</c:calendar-multiget>`,
+	between: (from, to) => `${HEAD$1}<c:calendar-query ${NS$1}><d:prop><d:getetag/><c:calendar-data/></d:prop><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT"><c:time-range start="${day(from)}" end="${day(to)}"/></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>`
 };
 var all = (e) => Array.from(e?.children ?? []);
 var kids = (e, ns, name) => all(e).filter((c) => c.localName === name && c.namespaceURI === ns);
@@ -2337,6 +2436,7 @@ function fold(line) {
 	return out;
 }
 var unescapeText = (s) => s.replace(/\\([\\;,nN])/g, (_, c) => c === "n" || c === "N" ? "\n" : c);
+var escapeText = (s) => s.replace(/\\/g, "\\\\").replace(/\r\n|\r|\n/g, "\\n").replace(/;/g, "\\;").replace(/,/g, "\\,");
 var prop = (c, name) => c.props.find((p) => p.name === name);
 var text = (c, name) => unescapeText(prop(c, name)?.value ?? "");
 function setProp(c, name, value, params = {}) {
@@ -2372,6 +2472,32 @@ function readWhen(p) {
 		allDay: m[4] === void 0,
 		tz: m[7] ? "UTC" : p.params.TZID?.[0]
 	};
+}
+// src/core/guests.ts
+/** Apple writes people as /1234567890/principal/, or with that number in base64 after an "a": /aMTIzNDU2Nzg5MA/principal/ */
+function numberIn(address) {
+	const [, first = ""] = address.split("/");
+	if (/^\d+$/.test(first)) return first;
+	try {
+		return /^\d{5,}/.exec(atob(first.slice(1).replace(/-/g, "+").replace(/_/g, "/")))?.[0] ?? "";
+	} catch {
+		return "";
+	}
+}
+function isMe(p, me) {
+	if (p.email.toLowerCase() === me.user.toLowerCase()) return true;
+	const mine = numberIn(me.home ?? "");
+	return !!mine && numberIn(p.at) === mine;
+}
+/** Null when nobody else has to do with it. */
+function partyOf(ev, me) {
+	const host = ev.people.find((p) => p.organizer);
+	const invited = !!host && !isMe(host, me) && ev.people.some((p) => isMe(p, me));
+	const guests = ev.people.filter((p) => !p.organizer && !isMe(p, me)).length;
+	return invited || guests ? {
+		guests,
+		host: invited ? host : null
+	} : null;
 }
 // src/core/rrule.ts
 /** Recurrence rules (RFC 5545) on day numbers, able to jump straight to a window. */
@@ -3140,28 +3266,24 @@ function readAlarms(c) {
 }
 /** Apple's way to say "no alert": one that does nothing, or that rang in 1976. */
 var isMute = (c) => !readAlarms(c).length && c.comps.some((a) => a.name === "VALARM" && (prop(a, "ACTION")?.value.toUpperCase() === "NONE" || /^19\d{6}T/.test(prop(a, "TRIGGER")?.value ?? "")));
-/**
-* Everybody who is invited. Some servers name people by an address of their own, /aMTIz/principal/, and say who that is
-* beside it. Whoever invites is often invited as well, and is then the same person, however each line writes them.
-*/
-function readPeople(c) {
-	const read = (p) => {
-		const at = p.value.replace(/^mailto:/i, "").trim();
-		const email = (p.params.EMAIL?.[0] ?? at).trim();
-		const name = (p.params.CN?.[0] ?? "").replace(/\^(['n^])/g, (_, x) => x === "n" ? " " : x === "'" ? "\"" : x).trim();
-		const mail = email.includes("@") ? email : "";
-		return {
-			at,
-			email: mail,
-			name: (/^\/|\/principals?\//.test(name) ? "" : name) || mail.split("@")[0]
-		};
+function readPerson(p) {
+	const at = p.value.replace(/^mailto:/i, "").trim();
+	const email = (p.params.EMAIL?.[0] ?? at).trim();
+	const name = (p.params.CN?.[0] ?? "").replace(/\^(['n^])/g, (_, x) => x === "n" ? " " : x === "'" ? "\"" : x).trim();
+	const mail = email.includes("@") ? email : "";
+	return {
+		at,
+		email: mail,
+		name: (/^\/|\/principals?\//.test(name) ? "" : name) || mail.split("@")[0]
 	};
+}
+function readPeople(c) {
 	const line = prop(c, "ORGANIZER");
-	const org = line && read(line);
+	const org = line && readPerson(line);
 	const same = (a, b) => a.at.toLowerCase() === b.at.toLowerCase() || !!a.email && a.email.toLowerCase() === b.email.toLowerCase();
 	const out = c.props.filter((p) => p.name === "ATTENDEE" && !/^(ROOM|RESOURCE)$/i.test(p.params.CUTYPE?.[0] ?? "")).map((p) => {
 		const st = (p.params.PARTSTAT?.[0] ?? "").toUpperCase();
-		const who = read(p);
+		const who = readPerson(p);
 		return {
 			...who,
 			status: st === "ACCEPTED" ? "accepted" : st === "DECLINED" ? "declined" : st === "TENTATIVE" ? "tentative" : "waiting",
@@ -3372,31 +3494,52 @@ function splitIcs(source, calId, fallback = "Imported") {
 		skipped
 	};
 }
-// src/core/guests.ts
-/** Apple writes people as /1234567890/principal/, or with that number in base64 after an "a": /aMTIzNDU2Nzg5MA/principal/ */
-function numberIn(address) {
-	const [, first = ""] = address.split("/");
-	if (/^\d+$/.test(first)) return first;
-	try {
-		return /^\d{5,}/.exec(atob(first.slice(1).replace(/-/g, "+").replace(/_/g, "/")))?.[0] ?? "";
-	} catch {
-		return "";
-	}
-}
-function isMe(p, me) {
-	if (p.email.toLowerCase() === me.user.toLowerCase()) return true;
-	const mine = numberIn(me.home ?? "");
-	return !!mine && numberIn(p.at) === mine;
-}
-/** Null when nobody else has to do with it. */
-function partyOf(ev, me) {
-	const host = ev.people.find((p) => p.organizer);
-	const invited = !!host && !isMe(host, me) && ev.people.some((p) => isMe(p, me));
-	const guests = ev.people.filter((p) => !p.organizer && !isMe(p, me)).length;
-	return invited || guests ? {
-		guests,
-		host: invited ? host : null
-	} : null;
+// src/core/cards.ts
+/** Birthdays from somebody's contacts: what is asked for, what a card says, and the yearly event that comes of it. */
+var V = "urn:ietf:params:xml:ns:carddav";
+var HEAD = "<?xml version=\"1.0\" encoding=\"utf-8\"?>";
+var NS = `xmlns:d="DAV:" xmlns:v="${V}"`;
+/** Of each card only what is needed here. iCloud is known to send all of it nevertheless; the rest is thrown away on arrival. */
+var WANTED = "<d:prop><d:getetag/><v:address-data><v:prop name=\"VERSION\"/><v:prop name=\"FN\"/><v:prop name=\"N\"/><v:prop name=\"NICKNAME\"/><v:prop name=\"ORG\"/><v:prop name=\"BDAY\"/></v:address-data></d:prop>";
+var asking = {
+	home: `${HEAD}<d:propfind ${NS}><d:prop><v:addressbook-home-set/></d:prop></d:propfind>`,
+	books: `${HEAD}<d:propfind ${NS}><d:prop><d:resourcetype/><d:sync-token/><s:getctag xmlns:s="${S}"/></d:prop></d:propfind>`,
+	/** All who have a birthday. */
+	born: `${HEAD}<v:addressbook-query ${NS}>${WANTED}<v:filter><v:prop-filter name="BDAY"/></v:filter></v:addressbook-query>`,
+	list: `${HEAD}<d:propfind ${NS}><d:prop><d:getetag/><d:resourcetype/></d:prop></d:propfind>`,
+	some: (hrefs) => `${HEAD}<v:addressbook-multiget ${NS}>${WANTED}${hrefs.map((h) => `<d:href>${h.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</d:href>`).join("")}</v:addressbook-multiget>`
+};
+var isBook = (i) => kids(i.prop("DAV:", "resourcetype"), V, "addressbook").length > 0;
+/** Another one whenever something in the book has changed. */
+var versionOf = (i) => (i.prop("http://calendarserver.org/ns/", "getctag") ?? i.prop("DAV:", "sync-token"))?.textContent?.trim() ?? "";
+/** What the calendar made of them is called on a device. */
+var BORN = "contacts";
+var isBorn = (date) => /^(?:\d{4}-)?(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/.test(date);
+/** The day that comes round every year. Without a year it begins in 1604, a leap year too long ago for anybody's age. */
+function yearly(calId, title, date) {
+	const day = date.slice(-5).replace("-", "");
+	const year = date.length > 5 ? date.slice(0, 4) : "1604";
+	const rule = day === "0229" ? "FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=-1" : "FREQ=YEARLY";
+	const uid = `${date}-${title}`;
+	return {
+		calId,
+		href: `/${calId}/${encodeURIComponent(uid)}.ics`,
+		ics: [
+			"BEGIN:VCALENDAR",
+			"VERSION:2.0",
+			"PRODID:-//Eventide//EN",
+			"BEGIN:VEVENT",
+			`UID:${escapeText(uid)}`,
+			"DTSTAMP:19700101T000000Z",
+			`DTSTART;VALUE=DATE:${year}${day}`,
+			`RRULE:${rule}`,
+			`SUMMARY:${escapeText(title)}`,
+			"TRANSP:TRANSPARENT",
+			"END:VEVENT",
+			"END:VCALENDAR",
+			""
+		].join("\r\n")
+	};
 }
 // src/core/types.ts
 var resKey = (calId, href) => `${calId}\n${href}`;
@@ -3406,6 +3549,8 @@ var Store = class {
 	calendars = a([]);
 	/** Calendars switched off by the person. */
 	hidden = a(/* @__PURE__ */ new Set());
+	/** Events that are left out wherever they are, such as invitations one has said no to. The search still finds them. */
+	skip = a(null);
 	/** What stands in several calendars at the same time is shown once. */
 	once = a(true);
 	/** Bumped whenever events change. Every reader below reads it too, so whatever shows a day hears of changes to it. */
@@ -3574,7 +3719,9 @@ var Store = class {
 	day(d, only) {
 		this.version.value;
 		const hidden = this.hidden.value;
-		const list = this.year(fromDay(d).y).days.get(d);
+		const skip = this.skip.value;
+		let list = this.year(fromDay(d).y).days.get(d);
+		if (list && skip && list.some((o) => skip(o.ev))) list = list.filter((o) => !skip(o.ev));
 		if (!list) return [];
 		if (only) return list.filter((o) => o.ev.calId === only);
 		const seen = hidden.size ? list.filter((o) => !hidden.has(o.ev.calId)) : list;
@@ -3596,7 +3743,8 @@ var Store = class {
 		this.version.value;
 		if (!this.once.value) return [];
 		const hidden = this.hidden.value;
-		return (this.year(fromDay(o.day).y).days.get(o.day) ?? []).filter((x) => !hidden.has(x.ev.calId) && alike(o, x));
+		const skip = this.skip.value;
+		return (this.year(fromDay(o.day).y).days.get(o.day) ?? []).filter((x) => !hidden.has(x.ev.calId) && !skip?.(x.ev) && alike(o, x));
 	}
 	/** Each visible occurrence touching the range, once. */
 	range(from, to) {
@@ -3710,12 +3858,12 @@ function example(p, zone, today) {
 	return past[0] ?? (ev ? place(ev, ev.startUtc, ev.endUtc, ev.startUtc, true, zone) : null);
 }
 var guests = (e) => e.people.map((x) => `${x.email || x.name} ${x.status}`).sort().join();
-var when$1 = (e) => `${e.allDay} ${e.startUtc} ${e.endUtc}`;
+var when = (e) => `${e.allDay} ${e.startUtc} ${e.endUtc}`;
 /** `one`: a single date of a series. Its times are compared elsewhere, and how it repeats is not up to it. */
 function between(a, b, one = false) {
 	const out = [];
 	if (b.status === "cancelled" && a.status !== "cancelled") return ["cancelled"];
-	if (!one && when$1(a) !== when$1(b)) out.push("time");
+	if (!one && when(a) !== when(b)) out.push("time");
 	if (plainTitle(a.title) !== plainTitle(b.title)) out.push("title");
 	if (a.place !== b.place) out.push("place");
 	if (!one && (rhythm(a.rule) !== rhythm(b.rule) || a.rule?.until !== b.rule?.until || a.rule?.count !== b.rule?.count)) out.push("repeat");
@@ -4667,17 +4815,793 @@ function weatherLine(b) {
 	if (!day) return "";
 	return day.sky === "clear" ? tr`Clear skies.` : day.sky === "partly" ? tr`Some sun.` : day.sky === "fog" ? tr`Foggy.` : tr`Dry and grey.`;
 }
+// src/core/talk.ts
+var w = (s) => s.split(" ");
+var BIRTHDAY = "birthday|anniversary|bursdag(?:en)?|fødselsdag(?:en)?|födelsedag(?:en)?|geburtstag|hochzeitstag|verjaardag|anniversaire|cumpleaños|compleanno|fyll?er år|fylder år|is jarig";
+/** What stands before the name of someone you meet. */
+var WITH = "with|call|meet|see|visit|med|ring|møte?|møt|träffa|hos|mit|bei|treffen|anrufen|avec|chez|voir|con|da|met|bij|bellen";
+var TALK = {
+	en: {
+		at: "at|around|about|circa|ca\\.?|by",
+		from: "from|starting(?: on| from)?|beginning",
+		to: "to|until|till|til|through|thru|ending(?: on)?",
+		between: "between",
+		and: "and",
+		on: "on|the|this|coming",
+		next: "next",
+		last: "last",
+		every: "every|each",
+		often: [
+			"daily",
+			"weekly",
+			"fortnightly|bi-?weekly",
+			"monthly",
+			"yearly|annually"
+		],
+		units: [
+			"days?",
+			"weeks?",
+			"months?",
+			"years?"
+		],
+		nights: "nights?",
+		hour: "h|hrs?|hours?",
+		min: "m|mins?|minutes?",
+		span: "for",
+		of: "(?<!quarters? )of",
+		wait: "in",
+		tonight: "tonight",
+		parts: [
+			"morning",
+			"afternoon",
+			"evening|night"
+		],
+		weekend: "weekend",
+		allday: "all[ -]day",
+		workday: "week ?days?|work(?:ing)? ?days?",
+		many: "s",
+		noon: "noon|midday",
+		midnight: "midnight",
+		times: "times",
+		num: w("one two three four five six seven eight nine ten eleven twelve"),
+		ord: [
+			"first|1st",
+			"second|2nd",
+			"third|3rd",
+			"fourth|4th",
+			"last"
+		],
+		monthly: "(?:of|in)?\\s*(?:the|each|every)\\s+month",
+		before: "before(?:hand)?",
+		ere: "before",
+		after: "after",
+		quarters: ["(?:a )?quarter(?: of an |[- ])hour", "three[- ]quarters? (?:of an )?hour"],
+		halfhour: "half(?: an?)? hour",
+		half: "half",
+		ofday: [
+			"in the (?:early )?morning|in the am",
+			"in the afternoon|in the pm",
+			"in the evening|at night"
+		],
+		eve: "(?:the|a|one) day before",
+		oclock: "o’?\\s?clock",
+		joint: [[
+			"this morning",
+			0,
+			0
+		], [
+			"this afternoon",
+			0,
+			1
+		]]
+	},
+	nb: {
+		at: "kl\\.?|klokk[ea]n?|ca\\.?|rundt",
+		from: "fra(?: og med)?|f\\.?o\\.?m\\.?",
+		to: "til(?: og med)?|t\\.?o\\.?m\\.?",
+		between: "mellom",
+		and: "og",
+		on: "på|den|førstkommende",
+		next: "neste",
+		last: "forrige|sist",
+		every: "hver|hvert",
+		often: [
+			"daglige?n?",
+			"ukentlige?",
+			"",
+			"månedlige?",
+			"årlige?n?"
+		],
+		other: "annenhver|annethvert",
+		units: [
+			"dag(?:er)?|døgn",
+			"uk[ea]r?",
+			"måned(?:er)?",
+			"år"
+		],
+		nights: "netter|natt",
+		hour: "t|timer?",
+		min: "min|minutt(?:er)?",
+		span: "i",
+		of: "på",
+		wait: "om",
+		tonight: "i kveld",
+		night: ["natt(?:en|a)?", "i natt"],
+		parts: [
+			"morgen(?:en)?|formiddag(?:en)?|tidlig",
+			"ettermiddag(?:en)?",
+			"kveld(?:en)?"
+		],
+		weekend: "helg(?:en|a)?",
+		allday: "hele dagen",
+		workday: "hverdag(?:er)?|ukedag(?:er)?|virkedag(?:er)?",
+		many: "er|ene",
+		half: "halv",
+		midnight: "midnatt",
+		times: "ganger",
+		num: w("ett to tre fire fem seks sju åtte ni ti elleve tolv"),
+		ord: [
+			"første|fyrste",
+			"andre|annen",
+			"tredje",
+			"fjerde",
+			"siste"
+		],
+		monthly: "(?:i|hver)\\s+(?:hver\\s+)?måned(?:en)?",
+		before: "før(?:e)?|i forveien",
+		ere: "før",
+		after: "etter",
+		quarters: ["kvarter", "tre ?kvarter"],
+		minutes: ["over", "på"],
+		halfhour: "halvtime|halv time",
+		quarter: ["kvart over", "kvart på"],
+		ofday: [
+			"(?:om|på) (?:morgenen|morran|formiddagen)",
+			"(?:om|på) ettermiddagen",
+			"(?:om|på) (?:kvelden|natt(?:en|a))"
+		],
+		eve: "(?:dagen|en dag) før(?:e)?",
+		joint: [[
+			"i formiddag",
+			0,
+			0
+		], [
+			"i ettermiddag",
+			0,
+			1
+		]]
+	},
+	da: {
+		at: "kl\\.?|klokken|ca\\.?|omkring",
+		from: "fra(?: og med)?",
+		to: "til(?: og med)?",
+		between: "mellem",
+		and: "og",
+		on: "på|den|d\\.",
+		next: "næste",
+		last: "sidste",
+		every: "hver|hvert",
+		often: [
+			"dagligt?",
+			"ugentligt?",
+			"",
+			"månedligt?",
+			"årligt?"
+		],
+		other: "hver anden|hvert andet",
+		units: [
+			"dage?|døgn",
+			"uger?",
+			"måned(?:er)?",
+			"år"
+		],
+		nights: "nætter|nat",
+		hour: "t|timer?",
+		min: "min|minut(?:ter)?",
+		span: "i",
+		of: "på",
+		wait: "om",
+		tonight: "i aften",
+		night: ["nat(?:ten)?", "i nat"],
+		parts: [
+			"morgen(?:en)?|formiddag(?:en)?|tidlig",
+			"eftermiddag(?:en)?",
+			"aften(?:en)?"
+		],
+		weekend: "weekend(?:en)?",
+		allday: "hele dagen",
+		workday: "hverdage?",
+		many: "e|ene",
+		half: "halv",
+		midnight: "midnat",
+		times: "gange",
+		num: w("et to tre fire fem seks syv otte ni ti elleve tolv"),
+		ord: [
+			"første",
+			"anden",
+			"tredje",
+			"fjerde",
+			"sidste"
+		],
+		monthly: "(?:i|hver)\\s+(?:hver\\s+)?måned(?:en)?",
+		before: "før|i forvejen",
+		ere: "før",
+		after: "efter",
+		quarters: ["kvarter", "tre ?kvarter"],
+		minutes: ["over", "i"],
+		halfhour: "halv time|halve time",
+		quarter: ["kvart over", "kvart i"],
+		ofday: [
+			"om (?:morgenen|formiddagen)",
+			"om eftermiddagen",
+			"om (?:aftenen|natten)"
+		],
+		eve: "(?:dagen|en dag) før",
+		joint: [[
+			"i formiddag",
+			0,
+			0
+		], [
+			"i eftermiddag",
+			0,
+			1
+		]]
+	},
+	sv: {
+		at: "kl\\.?|klockan|ca\\.?|runt",
+		from: "från(?: och med)?|fr\\.?o\\.?m\\.?",
+		to: "till(?: och med)?|t\\.?o\\.?m\\.?",
+		between: "mellan",
+		and: "och",
+		on: "på|den",
+		next: "nästa",
+		last: "förra",
+		every: "varje|vart?",
+		often: [
+			"dagligen|dagligt",
+			"veckovis|veckovisa",
+			"",
+			"månadsvis|månatligen",
+			"årligen|årligt|årsvis"
+		],
+		other: "varannan|vartannat",
+		units: [
+			"dag(?:ar)?|dygn",
+			"veck(?:a|or)",
+			"månad(?:er)?",
+			"år"
+		],
+		nights: "nätter|natt",
+		hour: "h|tim|timm(?:e|ar)",
+		min: "min|minut(?:er)?",
+		span: "i",
+		of: "på",
+		wait: "om",
+		tonight: "i ?kväll",
+		night: ["natt(?:en)?", "i natt"],
+		parts: [
+			"morgon(?:en)?|förmiddag(?:en)?|bitti",
+			"eftermiddag(?:en)?",
+			"kväll(?:en)?"
+		],
+		weekend: "helg(?:en)?",
+		allday: "hela dagen|heldag",
+		workday: "vardag(?:ar)?",
+		many: "ar|arna",
+		half: "halv",
+		midnight: "midnatt",
+		times: "gånger",
+		num: w("ett två tre fyra fem sex sju åtta nio tio elva tolv"),
+		ord: [
+			"första",
+			"andra",
+			"tredje",
+			"fjärde",
+			"sista"
+		],
+		monthly: "(?:i|varje)\\s+(?:varje\\s+)?månad(?:en)?",
+		before: "innan|före|i förväg",
+		ere: "före|innan",
+		after: "efter",
+		quarters: ["kvart(?! (?:över|i) )", "tre ?kvart"],
+		minutes: ["över", "i"],
+		halfhour: "halvtimme|halv timme",
+		quarter: ["kvart över", "kvart i"],
+		ofday: [
+			"på (?:morgonen|förmiddagen)|på fm",
+			"på eftermiddagen|på em",
+			"på (?:kvällen|natten)"
+		],
+		eve: "(?:dagen|en dag) (?:före|innan)",
+		joint: [[
+			"i förmiddag",
+			0,
+			0
+		], [
+			"i eftermiddag",
+			0,
+			1
+		]]
+	},
+	de: {
+		at: "um|gegen|ca\\.?",
+		from: "vo[nm]|ab",
+		to: "bis(?: zum)?",
+		between: "zwischen",
+		and: "und",
+		on: "am|den|dem|der|diese[nrsm]?|kommende[nrsm]?",
+		next: "nächste[nrsm]?",
+		last: "letzte[nrsm]?",
+		every: "jede[nrsm]?|alle",
+		often: [
+			"täglich(?:e[nrsm]?)?",
+			"wöchentlich(?:e[nrsm]?)?",
+			"(?:zweiwöchentlich|vierzehntägig|14-tägig)(?:e[nrsm]?)?",
+			"monatlich(?:e[nrsm]?)?",
+			"jährlich(?:e[nrsm]?)?"
+		],
+		other: "jede[nrsm]? zweite[nrsm]?",
+		units: [
+			"tag(?:e[ns]?)?",
+			"wochen?",
+			"monat(?:e[ns]?|s)?",
+			"jahr(?:e[ns]?)?"
+		],
+		nights: "nächten?|nacht",
+		hour: "h|std\\.?|stunden?",
+		min: "min\\.?|minuten?",
+		span: "für",
+		of: "von",
+		wait: "in",
+		tonight: "heute abend",
+		night: ["nachts?", "heute nacht"],
+		parts: [
+			"früh|morgens|vormittags?",
+			"nachmittags?",
+			"abends?"
+		],
+		weekend: "wochenende",
+		allday: "ganztägig|ganztags|den ganzen tag",
+		workday: "werktage?s?|wochentage?s?",
+		many: "s",
+		half: "halb",
+		noon: "mittags?",
+		midnight: "mitternacht",
+		times: "mal",
+		num: w("eins zwei drei vier fünf sechs sieben acht neun zehn elf zwölf"),
+		ord: [
+			"erste[nrs]?",
+			"zweite[nrs]?",
+			"dritte[nrs]?",
+			"vierte[nrs]?",
+			"letzte[nrs]?"
+		],
+		monthly: "(?:im|des|jede[nms]?)\\s+monats?",
+		before: "vorher|davor|zuvor",
+		ere: "vor",
+		after: "(?<!(?:viertel|minuten|min|fünf|zehn|zwanzig|\\d) )nach",
+		quarters: ["viertelstunde", "dreiviertelstunde"],
+		minutes: ["nach", "vor"],
+		halfhour: "halbe[nr]? stunde",
+		quarter: ["viertel nach", "viertel vor"],
+		ofday: [
+			"morgens|früh|vormittags|(?:am|in der) (?:morgen|vormittag|früh)",
+			"mittags|nachmittags|am (?:nach)?mittag",
+			"abends|nachts|am abend|in der nacht"
+		],
+		eve: "(?:am|einen) tag (?:vorher|davor|zuvor)|am vortag|tags zuvor",
+		oclock: "uhr|h",
+		joint: [[
+			"heute (?:morgen|früh|vormittag)",
+			0,
+			0
+		], [
+			"heute (?:nach)?mittag",
+			0,
+			1
+		]]
+	},
+	nl: {
+		at: "om|rond|ca\\.?",
+		from: "van(?:af)?",
+		to: "tot(?: en met)?|t/m",
+		between: "tussen",
+		and: "en",
+		on: "op|de|deze|aanstaande",
+		next: "volgende",
+		last: "vorige|afgelopen",
+		every: "elke?|iedere?",
+		often: [
+			"dagelijkse?",
+			"wekelijkse?",
+			"tweewekelijkse?",
+			"maandelijkse?",
+			"jaarlijkse?"
+		],
+		other: "om de",
+		units: [
+			"dag(?:en)?",
+			"week|weken",
+			"maand(?:en)?",
+			"jaar|jaren"
+		],
+		nights: "nacht(?:en)?",
+		hour: "u|uur|uren",
+		min: "min|minuut|minuten",
+		span: "voor",
+		of: "van",
+		wait: "over",
+		tonight: "vanavond",
+		night: ["nacht", "vannacht"],
+		parts: [
+			"ochtend",
+			"middag",
+			"avond"
+		],
+		weekend: "weekend",
+		allday: "(?:de )?hele dag",
+		workday: "werkdag(?:en)?",
+		many: "en|s",
+		half: "half",
+		midnight: "middernacht",
+		times: "keer",
+		num: w("een twee drie vier vijf zes zeven acht negen tien elf twaalf"),
+		ord: [
+			"eerste",
+			"tweede",
+			"derde",
+			"vierde",
+			"laatste"
+		],
+		monthly: "(?:van de|van elke|elke)\\s+maand",
+		before: "van tevoren|vooraf|ervoor",
+		ere: "vóór",
+		after: "(?<!(?:kwart|minuten|min|vijf|tien|twintig|\\d) )na",
+		quarters: ["kwartier(?:tje)?", "drie ?kwartier"],
+		minutes: ["over", "voor"],
+		halfhour: "half ?uur(?:tje)?",
+		quarter: ["kwart (?:over|na)", "kwart voor"],
+		ofday: [
+			"(?:’s|in de) (?:ochtends?|morgens?)",
+			"(?:’s|in de) middags?",
+			"(?:’s|in de) (?:avonds?|nachts?)"
+		],
+		eve: "(?:de|een) dag (?:ervoor|tevoren|van tevoren|vooraf)",
+		oclock: "uur|u",
+		mark: "u",
+		joint: [
+			[
+				"vanochtend|vanmorgen",
+				0,
+				0
+			],
+			[
+				"vanmiddag",
+				0,
+				1
+			],
+			[
+				"morgen(?:ochtend|morgen|vroeg)",
+				1,
+				0
+			],
+			[
+				"morgenmiddag",
+				1,
+				1
+			],
+			[
+				"morgenavond",
+				1,
+				2
+			],
+			[
+				"overmorgenavond",
+				2,
+				2
+			]
+		]
+	},
+	fr: {
+		at: "à|vers",
+		from: "du|de|dès(?: le)?|à partir d[ue]",
+		to: "à|au|jusqu[’']?(?:à|au)",
+		between: "entre",
+		and: "et",
+		on: "le|ce|cette",
+		next: "prochaine?",
+		last: "derni(?:er|ère)",
+		every: "chaque|tous les|toutes les",
+		often: [
+			"quotidien(?:ne)?",
+			"hebdomadaire|hebdo",
+			"bimensuel(?:le)?",
+			"mensuel(?:le)?",
+			"annuel(?:le)?"
+		],
+		units: [
+			"jours?",
+			"semaines?",
+			"mois",
+			"ans?|années?"
+		],
+		nights: "nuits?",
+		hour: "h|heures?",
+		min: "mn|min|minutes?",
+		span: "pendant",
+		of: "(?<!partir )de|d[’']",
+		wait: "dans",
+		tonight: "ce soir",
+		night: ["nuit", "cette nuit"],
+		parts: [
+			"matin",
+			"après[- ]midi",
+			"soir"
+		],
+		weekend: "week-?end",
+		allday: "toute la journée",
+		workday: "jours? ouvrables?",
+		many: "s",
+		noon: "(?<!apr[èe]s[- ])midi",
+		midnight: "minuit",
+		times: "fois",
+		num: w("une deux trois quatre cinq six sept huit neuf dix onze douze"),
+		ord: [
+			"premi(?:er|ère)",
+			"deuxième",
+			"troisième",
+			"quatrième",
+			"derni(?:er|ère)"
+		],
+		monthly: "(?:du|de chaque|chaque)\\s+mois",
+		before: "avant",
+		ere: "avant",
+		after: "après",
+		quarters: ["quart d’heure", "trois quarts d’heure"],
+		halfhour: "demi-heure",
+		ofday: [
+			"(?:du|le) matin",
+			"(?:de )?l’après[- ]midi",
+			"(?:du|le) soir|(?:de )?la nuit"
+		],
+		eve: "la veille|le jour (?:d’)?avant|un jour avant",
+		oclock: "h|heures?",
+		mark: "h",
+		joint: [[
+			"ce matin",
+			0,
+			0
+		], [
+			"cet(?:te)? après[- ]midi",
+			0,
+			1
+		]],
+		past: [
+			"et demie?",
+			"et quart",
+			"moins (?:le )?quart"
+		]
+	},
+	es: {
+		at: "a las?|sobre las?|al(?=\\s+mediod)|a(?=\\s+medianoche)",
+		from: "del?|de las?|desde(?: el| las?)?|a partir del?(?: las?)?",
+		to: "al?|hasta(?: el| las?)?",
+		between: "entre(?: las?)?",
+		the: "las?",
+		and: "y",
+		on: "el|este",
+		next: "pr[óo]xim[oa]|que viene",
+		last: "pasado",
+		every: "cada|todos los|todas las",
+		often: [
+			"diari[oa]|a diario|diariamente",
+			"semanal(?:mente)?",
+			"quincenal(?:mente)?",
+			"mensual(?:mente)?",
+			"anual(?:mente)?"
+		],
+		units: [
+			"d[íi]as?",
+			"semanas?",
+			"mes(?:es)?",
+			"años?"
+		],
+		nights: "noches?",
+		hour: "h|horas?",
+		min: "min|minutos?",
+		span: "durante",
+		of: "(?<!partir )de",
+		wait: "en|dentro de",
+		tonight: "esta noche",
+		parts: [
+			"mañana",
+			"tarde",
+			"noche"
+		],
+		weekend: "fin de semana|finde",
+		allday: "todo el d[íi]a",
+		workday: "d[íi]as? laborables?",
+		many: "s",
+		noon: "mediod[íi]a",
+		midnight: "medianoche",
+		times: "veces",
+		num: w("una dos tres cuatro cinco seis siete ocho nueve diez once doce"),
+		ord: [
+			"primer",
+			"segundo",
+			"tercer",
+			"cuarto",
+			"último"
+		],
+		monthly: "(?:del|de cada|cada)\\s+mes",
+		before: "antes",
+		ere: "antes(?: de(?:l| las?)?)?",
+		after: "después(?: de(?:l| las?)?)?",
+		quarters: ["cuarto de hora", "tres cuartos de hora"],
+		halfhour: "media hora",
+		ofday: [
+			"(?:de|por) la (?:mañana|madrugada)",
+			"(?:de|por) la tarde",
+			"(?:de|por) la noche"
+		],
+		eve: "(?:el|un) día (?:antes|anterior)",
+		oclock: "h|hrs?|horas?",
+		mark: "h",
+		joint: [[
+			"esta mañana",
+			0,
+			0
+		], [
+			"esta tarde",
+			0,
+			1
+		]],
+		past: [
+			"y media",
+			"y cuarto",
+			"menos cuarto"
+		]
+	},
+	it: {
+		at: "alle(?: ore)?|all[’']|ore|verso le|a(?=\\s+mezz)",
+		from: "dal(?:le)?|da|a partire da(?:l(?:le)?)?",
+		to: "al|alle|a|fino al(?:le)?|fino a",
+		the: "le",
+		between: "tra(?: le)?|fra(?: le)?",
+		and: "e",
+		on: "il|questo|questa",
+		next: "prossim[oa]",
+		last: "scors[oa]",
+		every: "ogni|tutti i|tutte le",
+		often: [
+			"giornalier[oa]|quotidian[oa]",
+			"settimanale?",
+			"quindicinale|bisettimanale",
+			"mensile?",
+			"annuale?"
+		],
+		units: [
+			"giorn[oi]",
+			"settiman[ae]",
+			"mes[ei]",
+			"ann[oi]"
+		],
+		nights: "nott[ei]",
+		hour: "h|or[ae]",
+		min: "min|minut[oi]",
+		span: "per",
+		of: "di",
+		wait: "tra|fra",
+		tonight: "stasera",
+		night: ["notte", "stanotte|questa notte"],
+		parts: [
+			"mattina",
+			"pomeriggio",
+			"sera"
+		],
+		weekend: "fine settimana|weekend",
+		allday: "tutto il giorno",
+		workday: "giorn[oi] ferial[ei]",
+		many: "",
+		noon: "mezzogiorno",
+		midnight: "mezzanotte",
+		times: "volte",
+		num: w("una due tre quattro cinque sei sette otto nove dieci undici dodici"),
+		ord: [
+			"prim[oa]",
+			"second[oa]",
+			"terz[oa]",
+			"quart[oa]",
+			"ultim[oa]"
+		],
+		monthly: "(?:del|di ogni|ogni)\\s+mese",
+		before: "prima",
+		ere: "prima d(?:i|el(?:la)?|elle)",
+		after: "dopo(?: le)?",
+		quarters: ["quarto d’ora", "tre quarti d’ora"],
+		halfhour: "mezz[’']ora",
+		ofday: [
+			"(?:di|della|la) mattina|(?:di|del) mattino",
+			"(?:di|del|nel) pomeriggio",
+			"(?:di|della|la) sera|di notte"
+		],
+		eve: "(?:il|un) giorno prima",
+		oclock: "h",
+		joint: [[
+			"stamattina|stamani|questa mattina",
+			0,
+			0
+		], [
+			"questo pomeriggio",
+			0,
+			1
+		]],
+		past: [
+			"e mezz[ao]",
+			"e un quarto",
+			"meno un quarto"
+		]
+	}
+};
+/** Without accents, as many people type: "manana", "venerdi", "fevrier". */
+var bare = (s) => s.normalize("NFD").replace(/\p{M}/gu, "").replace(/ø/g, "o");
+/** … and with the two letters that stand for one in German: "uebermorgen". */
+var spelled = (s) => s.replace(/[äöü]/g, (c) => `${bare(c)}e`);
+var loose = (x) => typeof x === "string" ? x.replace(/\[’'\]|’/g, "[’']") : Array.isArray(x) ? x.map(loose) : x;
+var eased = (x, other) => typeof x === "string" ? x.replace(/\[[^\]]*\]|[à-ÿ]/g, (c) => c.length > 1 || other(c) === c ? c : `(?:${c}|${other(c)})`) : Array.isArray(x) ? x.map((y) => eased(y, other)) : x;
+for (const [k, t] of Object.entries(TALK)) for (const f of Object.keys(t)) Object.assign(t, { [f]: loose(k === "de" ? eased(t[f], spelled) : /^(?:fr|es|it)$/.test(k) ? eased(t[f], bare) : t[f]) });
+TALK.nn = TALK.no = TALK.nb;
+// src/core/people.ts
+/** Who you have seen lately, worked out from event titles and invitations. */
+/** Names with an s of their own at the end: in the north and in German, all others get it when something is theirs. */
+var OWN_S = /(?:^|[\s-])(?:agnes|alexis|anders|andr[eé]as|aris|barnabas|boris|carlos|charles|chris|claus|cornelius|denn?is|doris|elias|esaias|frans|hann?es|hans|ines|iris|james|janis|jens|jeremias|johannes|jonas|joris|julius|klaus|kornelius|kris|lars|laurits|linus|lis|louis|lu[ck]as|luis|mads|magnus|mar[ck]us|marius|mat[th]?ias|matt?h?ias|mats|nic?k?las|nikolas|nicholas|niels|nils|rasmus|sakarias|silas|thomas|titus|tob[iy]as|tomas|zacharias)$/i;
+/** "Mia’s birthday", "Mias bursdag" and "Bursdag Mia" are all about Mia. */
+var whose = (title) => {
+	const m = new RegExp(`^(.+?)([’']s?)?\\s+(${BIRTHDAY})$`, "i").exec(title);
+	if (m) return !m[2] && /s$/.test(m[1]) && /^(?:bursdag|fødselsdag|födelsedag|geburtstag)/i.test(m[3]) && !OWN_S.test(m[1]) ? m[1].slice(0, -1) : m[1];
+	return title.replace(new RegExp(`^(?:${BIRTHDAY})\\s+(?:(?:of|de|di|van|von|til|for)\\s+)?(?=\\S)`, "i"), "");
+};
+var NAMED$1 = new RegExp(`(?<!\\p{L})(?:${BIRTHDAY})(?!\\p{L})`, "iu");
+var fromContacts = (store, o) => store.calendar(o.ev.calId)?.source === "birthdays";
+/** From the contacts, or written down as an event of its own. */
+var isBirthday = (store, o) => fromContacts(store, o) || o.ev.allDay && NAMED$1.test(o.ev.title);
+/** Age on this occurrence, when the series began in the birth year. */
+function ageOf(store, o) {
+	const p = store.get(o.ev.key);
+	if (!p?.master?.rule || p.master.rule.freq !== "YEARLY") return null;
+	const n = fromDay(o.day).y - fromDay(Math.floor(p.master.startUtc / DAY_MS)).y;
+	return n > 0 && n < 120 ? n : null;
+}
+/** "Mia’s birthday, 8". Everything else as it is called. `cake`: that stands beside it, and a name from the contacts is enough. */
+function titled(store, o, cake = false) {
+	const age = o.allDay && isBirthday(store, o) ? ageOf(store, o) : null;
+	const title = plainTitle(o.ev.title);
+	return (cake && fromContacts(store, o) ? whose(title) : title) + (age ? `, ${age}` : "");
+}
+new Set("the a an my our family team work client office school kids everyone friends mum dad mom granny grandma grandpa january february march april may june july august september october november december monday tuesday wednesday thursday friday saturday sunday".split(" "));
+var NAME = "(\\p{Lu}[\\p{L}’'-]+)";
+new RegExp(`(?<![\\p{L}\\p{N}])(?:${WITH.split("|").map((x) => `[${x[0]}${x[0].toUpperCase()}]${x.slice(1)}`).join("|")})\\s+${NAME}(?:\\s*(?:&|,|and|og|och|und|et|y|e|en)\\s*${NAME})?`, "u");
+new Set("dag mai juni august april may june bjørn stein liv sol storm saga even vår jan my odd ask grace faith hope joy will mark rose art bill".split(" "));
+new RegExp(`(?<!\\p{L})(?:${WITH}|i|på|til|fra|ved|in|at|to|from|on|near|im|am|nach|zu|en|à|a|de)\\s+$`, "iu");
+new RegExp(`^(?:${BIRTHDAY})$`, "i");
 // src/core/find.ts
 /** Search, and the small facts worth knowing about what was found. */
 var yearOf = (d) => fromDay(d).y;
 // src/core/telling.ts
+/** An evening may end after midnight. What goes on for longer than that only says when it begins. */
+var hours = (g, n) => g.endDay > g.day && (g.endDay - g.day) * 1440 + g.endMin - g.startMin >= 720 ? n.time(g.startMin) : n.range(g.startMin, g.endMin);
 /** "Fri 8 Jan, 18:00 – 19:00". `brief`: the date is beside it already. */
 function whenOf(g, n, today, brief = false) {
 	const d = (x) => n.date(x, today);
 	if (g.allDay && g.endDay > g.day) return `${d(g.day)} – ${d(g.endDay)}`;
-	if (brief && yearOf(g.day) === yearOf(today)) return `${n.weekday(g.day, "short")}${g.allDay ? "" : ` ${g.endDay > g.day ? n.time(g.startMin) : n.range(g.startMin, g.endMin)}`}`;
-	if (g.allDay) return d(g.day);
-	return `${d(g.day)}, ${g.endDay > g.day ? n.time(g.startMin) : n.range(g.startMin, g.endMin)}`;
+	if (brief && yearOf(g.day) === yearOf(today)) return `${n.weekday(g.day, "short")}${g.allDay ? "" : ` ${hours(g, n)}`}`;
+	return g.allDay ? d(g.day) : `${d(g.day)}, ${hours(g, n)}`;
+}
+/** The same for a notification, where most things are near: "Today 14:00 – 15:00", "Tomorrow", "Fri 8 Jan, 18:00 – 19:00". */
+function dueOf(g, n, today) {
+	if (g.day !== today && g.day !== today + 1) return cap(whenOf(g, n, today));
+	const day = relativeDay(g.day, today);
+	return g.allDay ? g.endDay > g.day ? `${day} – ${n.date(g.endDay, today)}` : day : `${day} ${hours(g, n)}`;
 }
 /** What happened, in as few words as it takes. The day is said beside it. */
 function toldOf(e, n, today) {
@@ -4717,15 +5641,17 @@ function shelfOf(d, calendars, resources) {
 	const s = new Store();
 	s.zone = zoneOf(d);
 	s.hidden.value = new Set(d.off);
-	s.reset(calendars, resources.filter((r) => r.ics && !d.off.includes(r.calId)));
+	const born = d.born.length ? [{
+		id: BORN,
+		name: "",
+		color: "#888888",
+		source: "birthdays",
+		readOnly: true,
+		shared: false,
+		order: 99
+	}] : [];
+	s.reset([...calendars, ...born], [...resources, ...d.born.map(([title, date]) => yearly(BORN, title, date))].filter((r) => r.ics && !d.off.includes(r.calId)));
 	return s;
-}
-/** "Today 14:00 – 15:00", "Tomorrow", "Fri 2 Jan 09:00 – 10:00". */
-function when(o, names, today) {
-	const d = o.day - today;
-	const day = d === 0 || d === 1 ? relativeDay(o.day, today) : cap(names.date(o.day, today));
-	if (o.allDay) return o.endDay > o.day ? `${day} – ${names.date(o.endDay, today)}` : day;
-	return `${day} ${o.endDay > o.day && o.endMin > 0 && o.end - o.start >= 432e5 ? names.time(o.startMin) : names.range(o.startMin, o.endMin)}`;
 }
 var spot = (e) => e.place.split("\n")[0].trim();
 var lines = (...l) => l.filter(Boolean).join("\n");
@@ -4761,9 +5687,9 @@ function plan(d, store, me, from, to) {
 				kind: "event",
 				at: t,
 				until: Math.max(t + 15 * MIN$1, o.allDay ? end : Math.min(end, start + 30 * MIN$1)),
-				title: plainTitle(o.ev.title),
+				title: titled(store, o),
 				to,
-				body: lines(when(o, names, dayIn(zone, t)), leave !== null && t < leave && tr`Leave by ${names.time(wallMinutes(utcToWall(zone, leave)))}.`, spot(o.ev))
+				body: lines(dueOf(o, names, dayIn(zone, t)), leave !== null && t < leave && tr`Leave by ${names.time(wallMinutes(utcToWall(zone, leave)))}.`, spot(o.ev))
 			});
 		}
 		if (leave !== null) add({
@@ -4771,7 +5697,7 @@ function plan(d, store, me, from, to) {
 			at: leave,
 			until: Math.max(leave + 10 * MIN$1, o.start),
 			title: tr`Time to leave: ${plainTitle(o.ev.title)}`,
-			body: lines(`${when(o, names, dayIn(zone, leave))}`, [spot(o.ev), tr`${span(o.ev.travel)} away`].filter(Boolean).join(", ")),
+			body: lines(dueOf(o, names, dayIn(zone, leave)), [spot(o.ev), tr`${span(o.ev.travel)} away`].filter(Boolean).join(", ")),
 			to
 		});
 	}
@@ -4807,7 +5733,7 @@ function summary(d, store, me, kind, now, wx) {
 		wx,
 		place: d.place ?? placeForZone(d.tz)
 	});
-	const items = [...whole.length ? [whole.map((o) => plainTitle(o.ev.title)).join(", ")] : [], ...timed.map((o) => `${o.day < day ? `– ${names.time(o.endMin)}` : names.time(o.startMin)} ${plainTitle(o.ev.title)}${spot(o.ev) ? `, ${spot(o.ev)}` : ""}`)];
+	const items = [...whole.length ? [whole.map((o) => titled(store, o)).join(", ")] : [], ...timed.map((o) => `${o.day < day ? `– ${names.time(o.endMin)}` : names.time(o.startMin)} ${plainTitle(o.ev.title)}${spot(o.ev) ? `, ${spot(o.ev)}` : ""}`)];
 	const shown = items.length > SHOWN ? items.slice(0, 5) : items;
 	return {
 		title: kind === "morning" ? names.full(day) : tr`Tomorrow, ${names.day(day, {
@@ -4841,7 +5767,7 @@ function newsOf(d, h, me, now) {
 		at: now,
 		until: now + 2 * DAY_MS,
 		title: g.title,
-		body: lines(`${what}. ${cap(whenOf(g, names, today))}`.replace(/\.\. /, ". "), g.place && h.d.kind !== "deleted" && !h.d.parts.includes("place") && g.place, [h.cal.name, !invited && h.by].filter(Boolean).join(", ")),
+		body: lines(`${what}. ${dueOf(g, names, today)}`.replace(/\.\. /, ". "), g.place && h.d.kind !== "deleted" && !h.d.parts.includes("place") && g.place, [h.cal.name, !invited && h.by].filter(Boolean).join(", ")),
 		to: h.d.kind === "deleted" ? "/?news" : linkTo(h.key, isoDate(g.day))
 	};
 }
@@ -5180,6 +6106,7 @@ function signup(m, env) {
 			lon: p.lon
 		} : null,
 		off: list(m.off, 300).map((x) => words(x, 600)).filter(Boolean),
+		names: Object.fromEntries(Object.entries(m.names ?? {}).filter((e) => typeof e[1] === "string" && e[1]).slice(0, 300).map(([id, name]) => [id, words(name, 200)])),
 		told: Object.fromEntries(Object.entries(m.told ?? {}).filter((e) => typeof e[1] === "boolean").slice(0, 300)),
 		links: list(m.links, 30).flatMap((x) => {
 			const { id, url, name } = x ?? {};
@@ -5189,7 +6116,8 @@ function signup(m, env) {
 				url: at,
 				name: words(name, 200)
 			}] : [];
-		})
+		}),
+		born: list(m.born, 2e3).flatMap((x) => Array.isArray(x) && words(x[0], 300) && isBorn(words(x[1], 10)) ? [[words(x[0], 300), x[1]]] : [])
 	};
 }
 var Bell = class {
@@ -5295,6 +6223,7 @@ var Bell = class {
 			}].sort((x, y) => y.seen - x.seen).slice(0, 12);
 			a.planned = 0;
 			if (!was || s.links.some((l) => !was.links.some((x) => x.url === l.url))) a.next = 0;
+			if (a.kept.some((k) => k.read)) await this.replan(a);
 			await this.save(a);
 			return this.standing(a, s.device);
 		}
@@ -5316,7 +6245,7 @@ var Bell = class {
 				if (device) {
 					Object.assign(device, {
 						seen: now,
-						badge: 0
+						badge: Math.max(0, Math.min(999, Math.round(Number(m.badge)) || 0))
 					});
 					await this.save(a);
 				}
@@ -5541,13 +6470,16 @@ var Bell = class {
 		const f = a.wx[key];
 		return f && this.clock() - f.at < 864e5 ? f.f : null;
 	}
-	/** The calendars of the account, and those behind the links of this device by the names it has for them. */
+	/** The calendars of the account and those behind the links of this device, by the names it has for them. */
 	calendars(a, d) {
 		return a.kept.flatMap((k) => k.cal.id.startsWith("link:") ? d.links.filter((l) => l.url === k.cal.url).map((l) => ({
 			...k.cal,
 			id: l.id,
 			name: l.name || k.cal.name
-		})) : [k.cal]);
+		})) : [{
+			...k.cal,
+			name: d.names[k.cal.id] ?? k.cal.name
+		}]);
 	}
 	async resources(a, d) {
 		const out = [];
@@ -5602,10 +6534,8 @@ var Bell = class {
 					speak(d);
 					if (!(!!asked(key, f.after, me) && !asked(key, f.before, me)) && !(d.told[cal.id] ?? (cal.shared || cal.source === "feed"))) continue;
 					if (f.by && isMe({
-						name: "",
 						email: f.by.at,
-						at: f.by.at,
-						status: "accepted"
+						at: f.by.at
 					}, me)) continue;
 					let diff = difference(key, f.before || null, f.after, zone, dayIn(zone, now));
 					if (diff && f.before === "") diff = {
@@ -5990,9 +6920,9 @@ async function ask(url, auth, prop, body, env, until) {
 		status: r.res.status
 	};
 }
+var who = "<?xml version=\"1.0\" encoding=\"utf-8\"?><d:propfind xmlns:d=\"DAV:\"><d:prop><d:current-user-principal/></d:prop></d:propfind>";
 /** Who is this, and on which of Apple's machines are the calendars? */
 async function discover(start, auth, env) {
-	const who = "<?xml version=\"1.0\" encoding=\"utf-8\"?><d:propfind xmlns:d=\"DAV:\"><d:prop><d:current-user-principal/></d:prop></d:propfind>";
 	const where = "<?xml version=\"1.0\" encoding=\"utf-8\"?><d:propfind xmlns:d=\"DAV:\" xmlns:c=\"urn:ietf:params:xml:ns:caldav\"><d:prop><c:calendar-home-set/></d:prop></d:propfind>";
 	const until = Date.now() + WHOLE;
 	let me = await ask(start, auth, "current-user-principal", who, env, until);
@@ -6032,7 +6962,7 @@ async function read(req, max = 2e4) {
 var fields = async (req) => Object.fromEntries(Object.entries(await read(req)).filter((e) => typeof e[1] === "string"));
 /** The accounts this installation is for. None: whoever has one. */
 var listed = (env) => (env.ALLOWED_USERS ?? "").toLowerCase().split(",").map((s) => s.trim()).filter(Boolean);
-async function login(req, env, secure) {
+async function login(req, env, secure, before) {
 	secretOf(env);
 	const f = await fields(req);
 	const user = (f.user ?? "").trim();
@@ -6061,6 +6991,10 @@ async function login(req, env, secure) {
 		do: "signed",
 		session: s
 	});
+	if (before && f.device && env.bell && await bellOf(before, env) !== await bellOf(s, env)) await ring(before, env, {
+		do: "off",
+		device: f.device
+	});
 	return json(200, {
 		user,
 		home: s.h
@@ -6088,7 +7022,8 @@ async function talk(req, s, env) {
 		"off",
 		"look",
 		"test",
-		"seen"
+		"seen",
+		"later"
 	].includes(String(m.do))) throw new Problem(400, "form", "That request could not be read.");
 	const say = {
 		...m,
@@ -6185,6 +7120,51 @@ async function feed(req, env) {
 	if (etag) h["x-feed-etag"] = etag;
 	return new Response(file, { headers: h });
 }
+/**
+* The contacts of this account, for the birthdays in them. The app asks for them only when somebody wants that. First it hears where
+* the address books are, then it asks each for its cards. They are passed on as they come: nothing of them is read or kept here.
+*/
+async function contacts(req, s, env) {
+	const f = await read(req, 4e5);
+	const until = Date.now() + WHOLE;
+	const get = async (url, body, depth = "0", method = "PROPFIND") => {
+		const r = await dav(url, basic(s.u, s.p), {
+			method,
+			headers: {
+				...XML,
+				depth
+			},
+			body
+		}, env, until);
+		if (r.res.status === 401 || r.res.status === 403) throw new Problem(502, "contacts", "This sign-in may not read your contacts.");
+		return r;
+	};
+	if (typeof f.book === "string") {
+		const book = URL.canParse(f.book) ? new URL(f.book) : null;
+		if (!book || !allowed(book, env)) throw new Problem(403, "path", "That address is outside your contacts.");
+		const some = Array.isArray(f.some) ? f.some.filter((h) => typeof h === "string") : [];
+		const { res } = await (f.list === true ? get(book, asking.list, "1") : get(book, some.length ? asking.some(some) : asking.born, "1", "REPORT"));
+		return new Response(res.body, {
+			status: res.status,
+			headers: {
+				"content-type": "application/xml; charset=utf-8",
+				"cache-control": "no-store",
+				"x-content-type-options": "nosniff"
+			}
+		});
+	}
+	const step = async (url, body, prop) => {
+		const { res, url: at } = await get(url, body);
+		const href = res.status < 300 ? hrefIn(await res.text(), prop) : null;
+		if (!href) throw new Problem(502, "contacts", `No contacts were found for this account (${res.status}).`);
+		return new URL(href, at);
+	};
+	const { res, url } = await get(await step(await step(servers(env).includes(s.o) ? new URL("/.well-known/carddav", s.o) : new URL(`https://contacts.icloud.com${s.o.endsWith(".cn") ? ".cn" : ""}/`), who, "current-user-principal"), asking.home, "addressbook-home-set"), asking.books, "1");
+	return json(200, { books: (answers(parseXml(await res.text()))?.items.filter(isBook) ?? []).map((b) => ({
+		at: new URL(b.href, url).href,
+		version: versionOf(b)
+	})) });
+}
 async function gateway(req, env) {
 	const url = new URL(req.url);
 	const secure = url.protocol === "https:";
@@ -6193,8 +7173,8 @@ async function gateway(req, env) {
 		const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(url.hostname);
 		if (!secure && !local && env.ALLOW_HTTP !== "1") throw new Problem(403, "insecure", "Open the app over https. Over plain http the password could be read on the network.");
 		const route = `${req.method} ${url.pathname}`;
-		if (route === "POST /api/login") return await login(req, env, secure);
 		const token = readCookie(req, cookieName(secure));
+		if (route === "POST /api/login") return await login(req, env, secure, token && env.bell ? await unseal(token, env).catch(() => null) : null);
 		const s = token && (route !== "POST /api/logout" || env.bell) ? await unseal(token, env) : null;
 		if (route === "POST /api/logout") {
 			const { device } = await fields(req).catch(() => ({ device: "" }));
@@ -6229,6 +7209,7 @@ async function gateway(req, env) {
 		if (!s) throw new Problem(401, "signin", "Sign in again to keep syncing.");
 		if (route === "POST /api/dav") return await passDav(req, s, env, secure);
 		if (route === "POST /api/feed") return await feed(req, env);
+		if (route === "POST /api/contacts") return await contacts(req, s, env);
 		if (route === "POST /api/bell") return await talk(req, s, env);
 		throw new Problem(404, "none", "There is nothing at this address.");
 	} catch (e) {

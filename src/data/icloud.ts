@@ -493,8 +493,15 @@ let looked = 0;
 /** Names and dates of birth, and nothing else of what the contacts hold. */
 async function readBorn(): Promise<number> {
   looked = Date.now();
-  const list = await fetchBorn();
   const row = rows.get(BORN);
+  const same = row?.ctag?.startsWith(`${lang.peek()} `);
+  const got = await fetchBorn(same ? row?.token : undefined);
+  if (!got) {
+    row!.checked = looked;
+    await db.putCalendars([row!]);
+    return store.resources().filter((r) => r.calId === BORN).length;
+  }
+  const { list, version } = got;
   if (!list.length && row && !row.doubt) {
     // All of them gone at once is more likely a hiccup. Said twice, it is believed.
     row.doubt = true;
@@ -502,7 +509,7 @@ async function readBorn(): Promise<number> {
   }
   if (!list.length && !row) return 0;
   const cal: Calendar = { id: BORN, name: tr`Birthdays`, color: '#f2679b', source: 'birthdays', readOnly: true, shared: false, order: 300 };
-  const entry: CalendarRow = { ...cal, key: BORN, ctag: `${lang.peek()} ${mark(JSON.stringify(list))}`, checked: Date.now() };
+  const entry: CalendarRow = { ...cal, key: BORN, ctag: `${lang.peek()} ${mark(JSON.stringify(list))}`, token: version, checked: looked };
   rows.set(BORN, entry);
   if (row?.ctag === entry.ctag) await db.putCalendars([entry]);
   else await putCalendar(cal, list.map((b) => yearly(BORN, tr`${b.name}’s birthday`, b.date)), entry);
