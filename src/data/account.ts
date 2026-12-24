@@ -40,8 +40,17 @@ export const links = signal<Record<string, { read: number; mute: boolean }>>({})
 /** Calendar servers besides Apple's that this installation accepts. */
 export const servers = signal<string[]>([]);
 
-/** What the server last said about itself, and when. `open`: its owner did not say whose accounts it is for. */
-export const house = signal<{ at: number; open: boolean } | null>(null);
+/** What the server last said about itself, and when. */
+export interface House {
+  at: number;
+  /** Its owner did not say whose accounts it is for. */
+  open: boolean;
+  /** It knows who we are. */
+  user: boolean;
+  /** The key it signs notifications with, if it can send any. */
+  bell?: string;
+}
+export const house = signal<House | null>(null);
 
 /** Filled in by icloud.ts in the installed app; the preview has no server to talk to. */
 export const remote: {

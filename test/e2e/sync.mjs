@@ -1,4 +1,6 @@
 /** Two people, one shared calendar. Run with: npm run test:sync (needs Playwright). Give names of parts to run only those. */
+import { existsSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { event } from './fake-icloud.mjs';
 import { atRest, calmPage, clear, connect, edit, found, front, line, menu, open, quick, remove, runAll, says, sleep, stored, syncNow, toast, until, ymd } from './kit.mjs';
 
@@ -1444,5 +1446,148 @@ part('an error report', async ({ a, cloud, check }) => {
   // The name of a build is made of random letters, which can spell anything.
   check('and nothing about whom or what', !/ada|ben|example|Family|Club|Home|Dentist|Pizza|dddd|1001|localhost/i.test(text.replace(/^Eventide, build [\w-]+$|PROPFIND home|from the home screen/gm, '')), text);
 }, 'ada');
+
+/** Something that is over a few seconds from now. */
+const inSeconds = (n) => new Date(Date.now() + n * 1000).toISOString().replace(/[-:]|\.\d+/g, '');
+const sheet = (page, name) => page.getByRole('dialog', { name, exact: true });
+const kept = (dir) => (existsSync(dir) ? readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).length : 0);
+
+/** Signed in, on a phone that says yes to notifications. */
+async function ringing(w) {
+  const ada = await w.phone('ada');
+  const a = ada.page;
+  await w.post.phone(ada.ctx, a, 'ada');
+  await connect(a, ...ADA);
+  await calmPage(a);
+  await until(async () => (await stored(a, 'resources')).length === 7);
+  const text = () => sheet(a, 'Notifications').innerText();
+  const settings = async () => {
+    await menu(a);
+    await a.getByRole('button', { name: /^Notifications/ }).click();
+    await sheet(a, 'Notifications').waitFor();
+    await atRest(a);
+  };
+  const on = async () => {
+    await a.getByRole('button', { name: 'Turn on notifications' }).click();
+    return until(async () => /calendars last read just now/.test(await text()) && /Next: /.test(await text()), 10_000);
+  };
+  const { post } = w;
+  return { ada, a, post, text, settings, on, got: (title, ms) => until(() => post.got.find((m) => m.title === title), ms), shown: (title) => until(async () => (await post.shown(a)).find((x) => x.title === title)), kept: () => kept(join(w.tmp, 'bell')) };
+}
+
+part('notifications', async ({ w, check, cloud, family }) => {
+  const { ada, a, post, text, got, shown } = await ringing(w);
+  check('they are offered once there is something to tell of', await says(a, /Eventide can notify you by itself now/, 12_000));
+  await a.locator('.toast button').click();
+  await sheet(a, 'Notifications').waitFor();
+  await atRest(a);
+  check('says what the server keeps for it', /your sign-in to iCloud, the events to come/.test(await text()), await text());
+  await a.getByRole('button', { name: 'Turn on notifications' }).click();
+  check('one tap turns them on', await says(a, /Notifications are on/));
+  check('then the calendars are read', await until(async () => /calendars last read just now/.test(await text())), await text());
+  check('and it says what comes next', await until(async () => /Next: Swimming lesson, .*16:45\./.test(await text())), await text());
+  await a.getByLabel('Events', { exact: true }).selectOption('30');
+  check('a change here reaches the server', await until(async () => /Next: Swimming lesson, .*16:30\./.test(await text())), await text());
+  await a.getByRole('button', { name: 'Send a test' }).click();
+  check('one to try out arrives', await got('Notifications work'), JSON.stringify(post.got));
+  const tried = await shown('Notifications work');
+  check('and is shown', /Next up: Swimming lesson, .*16:30\./.test(tried?.body), JSON.stringify(await post.shown(a)));
+  await clear(a);
+
+  cloud.save(family, 'NEW.ics', event({ uid: 'NEW', title: 'Dinner at Ola’s', start: `${ymd(6)}T180000`, end: `${ymd(6)}T200000`, more: 'LOCATION:Mill Street 12\r\n' }), '1002');
+  const dinner = await got('Dinner at Ola’s', 10_000);
+  check('what somebody else adds is told, with what, when and where', /^New\. .*18:00 – 20:00\nMill Street 12\nFamily$/.test(dinner?.body) && dinner.badge === 1, JSON.stringify(post.got));
+  check('and is shown', await shown('Dinner at Ola’s'));
+  check('it can be tapped', await post.tap(ada.ctx, 'Dinner at Ola’s'));
+  await sheet(a, 'Dinner at Ola’s').waitFor({ timeout: 20_000 });
+  check('which opens the event, though this phone had not heard of it yet', true);
+  check('and it counts as seen', await until(async () => (await a.evaluate(() => window.__badge)) === 0));
+  await clear(a);
+  await quick(a, 'Lunch in Family tomorrow at 12');
+  await sent(a);
+  await sleep(3000);
+  check('nobody is told of what they did themselves', !post.got.some((m) => m.title === 'Lunch'), JSON.stringify(post.got));
+
+  // The app was closed: it starts with what the notification leads to.
+  const to = new URL(dinner.navigate);
+  await a.goto(w.url + to.pathname + to.search);
+  await sheet(a, 'Dinner at Ola’s').waitFor();
+  check('a closed app opens on the event', true);
+  check('and the address is a plain one again', (await a.evaluate(() => location.search)) === '');
+  await clear(a);
+  cloud.remove?.(family, 'NEW.ics');
+  await a.goto(`${w.url}/?news`);
+  await sheet(a, 'What’s new').waitFor();
+  check('or on what is new', true);
+}, 'none');
+
+part('alerts that Eventide rings', async ({ w, check, cloud, home }) => {
+  const { ada, a, post, settings, on, got, shown } = await ringing(w);
+  await settings();
+  await on();
+  await clear(a);
+  cloud.save(home, 'SOON.ics', event({ uid: 'SOON', title: 'Bread in the oven', start: `${ymd(0)}T000000`, end: `${ymd(1)}T235900`, more: `BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER;VALUE=DATE-TIME:${inSeconds(7)}\r\nEND:VALARM\r\n` }));
+  check('an alert arrives when it is due', await got('Bread in the oven', 15_000), JSON.stringify(post.got));
+  check('and is shown', await shown('Bread in the oven'));
+  await post.tap(ada.ctx, 'Bread in the oven');
+  await sheet(a, 'Bread in the oven').waitFor({ timeout: 20_000 });
+  await atRest(a);
+  await a.getByRole('button', { name: 'In 5 min' }).click();
+  check('a tap opens its event, where it can be put off', await says(a, /You will hear of it again at \d\d:\d\d/));
+  await clear(a);
+
+  await open(a, 'Dentist');
+  check('an event says when it will ring', /15 min before, as usual/.test(await sheet(a, 'Dentist').innerText()), await sheet(a, 'Dentist').innerText());
+  await sheet(a, 'Dentist').getByRole('button', { name: 'Edit' }).click();
+  const form = a.locator('.layer.editor');
+  await form.waitFor();
+  await atRest(a);
+  await form.getByRole('button', { name: /^Remove.*as usual/ }).click();
+  await form.getByRole('button', { name: 'Save' }).click();
+  const dentist = () => [...home.files.values()].find((f) => /SUMMARY:Dentist/.test(f.ics)).ics;
+  check('and can be told to be quiet, the way Apple writes it', await until(() => /ACTION:NONE\r\nTRIGGER;VALUE=DATE-TIME:19760401T005545Z/.test(dentist())), dentist());
+  await clear(a);
+  await open(a, 'Dentist');
+  check('which it then says', /No alert/.test(await sheet(a, 'Dentist').innerText()), await sheet(a, 'Dentist').innerText());
+}, 'none');
+
+part('no more notifications', async ({ w, check, cloud, family }) => {
+  const { a, post, text, settings, on, kept } = await ringing(w);
+  // What Cloudflare keeps cannot be counted from outside.
+  const empty = () => process.env.WORKER || until(() => kept() === 0);
+  await settings();
+  await on();
+  if (!process.env.WORKER) check('the server has its copy', kept() > 0, String(kept()));
+  await a.getByLabel('Notifications on this device').click();
+  await a.getByRole('button', { name: 'Turn on notifications' }).waitFor();
+  check('turned off, the server keeps nothing', await empty(), String(kept()));
+  cloud.save(family, 'LATE.ics', event({ uid: 'LATE', title: 'Too late', start: `${ymd(6)}T180000`, end: `${ymd(6)}T200000` }), '1002');
+  await sleep(3000);
+  check('and nothing arrives any more', !post.got.length, JSON.stringify(post.got));
+  check('they can be turned on again', await on(), await text());
+  await menu(a);
+  await a.locator('.syncline button').first().click();
+  await a.getByRole('button', { name: 'Sign out' }).click();
+  await a.getByRole('button', { name: 'Yes, sign out' }).click();
+  await until(async () => (await stored(a, 'resources')).length === 0);
+  check('signing out empties it as well', await empty(), String(kept()));
+}, 'none');
+
+part('a phone that does not allow notifications', async ({ w, check }) => {
+  const ada = await w.phone('ada');
+  const a = ada.page;
+  await a.addInitScript(() => Object.defineProperty(Notification, 'permission', { get: () => window.__said ?? 'default' }));
+  await w.post.phone(ada.ctx, a, 'ada', { allow: false });
+  await a.addInitScript(() => (Notification.requestPermission = async () => (window.__said = 'denied')));
+  await a.reload();
+  await connect(a, ...ADA);
+  await calmPage(a);
+  await menu(a);
+  await a.getByRole('button', { name: /^Notifications/ }).click();
+  await atRest(a);
+  await a.getByRole('button', { name: 'Turn on notifications' }).click();
+  check('it says where they can be allowed', await until(async () => /switched off for this page/.test(await sheet(a, 'Notifications').innerText())), await sheet(a, 'Notifications').innerText());
+  check('and there is nothing to press in vain', (await a.getByRole('button', { name: 'Turn on notifications' }).count()) === 0);
+}, 'none');
 
 await runAll(parts, { only: process.argv.slice(2) });

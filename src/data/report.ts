@@ -2,6 +2,7 @@
 import { langOf } from '../core/words.ts';
 import { locale, mode, settings, store } from '../state.ts';
 import { account, house, links, stuck, sync } from './account.ts';
+import { able, mine, standing } from './bell.ts';
 import { trodden } from './trail.ts';
 
 const clock = (t: number) => new Date(t).toLocaleTimeString('en-GB');
@@ -26,6 +27,7 @@ export async function report(): Promise<string> {
     `server: ${house.value ? `answered ${clock(house.value.at)}${house.value.open ? ', open to every account' : ''}` : 'has not answered yet'}`,
     `account: ${account.value ? `signed in ${new Date(account.value.since).toLocaleDateString('sv')}${account.value.server ? ', not at Apple' : ''}` : 'none'} (${mode.value})`,
     `sync: ${s.phase}, last ${s.last ? clock(s.last) : 'never'}, ${count(s.waiting, 'waiting')}, ${count(stuck.value.length, 'turned down')}`,
+    `notifications: ${mine.value.on ? 'on' : 'off'} (${able.value}, permission ${typeof Notification === 'undefined' ? 'unknown' : Notification.permission}${house.value?.bell ? ', the server can' : ''})${standing.value ? `, calendars read there ${standing.value.checked ? clock(standing.value.checked) : 'not yet'}${standing.value.trouble ? `, trouble: ${standing.value.trouble}` : ''}` : ''}`,
     `calendars: ${count(cloud.length, 'iCloud')} (${count(cloud.filter((c) => c.shared).length, 'shared')}, ${count(cloud.filter((c) => c.readOnly && !c.locked).length, 'view only')}, ${count(cloud.filter((c) => c.locked).length, 'only looked at')}), ${count(of('feed').length, 'links')} (${count(Object.values(links.value).filter((l) => l.mute).length, 'silent')}), ${count(of('local').length, 'from files')}; ${count(events.length, 'events')}`,
     `storage: ${space?.usage === undefined ? '?' : `${(space.usage / 1e6).toFixed(1)} MB`}${kept === undefined ? '' : kept ? ', kept' : ', may be cleared'}`,
     '',

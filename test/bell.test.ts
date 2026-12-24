@@ -62,7 +62,7 @@ async function phone(over: Partial<Signup> = {}, wishes: Partial<Wishes> = {}) {
   const at = (post.address() as AddressInfo).port;
   const id = over.device ?? 'device-one';
   const d = await device(`http://localhost:${at}/${id}`);
-  const signup: Signup = { device: id, box: d.box, wishes: { ...WISHES, morning: null, ...wishes }, lang: 'en', tag: 'en-GB', h12: false, tz: 'Europe/Oslo', fahrenheit: false, place: null, off: [], told: {}, links: [], ...over };
+  const signup: Signup = { device: id, box: d.box, wishes: { ...WISHES, morning: null, ...wishes }, lang: 'en', tag: 'en-GB', h12: false, tz: 'Europe/Oslo', fahrenheit: false, place: null, off: [], names: {}, told: {}, links: [], ...over };
   const got = async (): Promise<Got[]> => {
     const out: Got[] = [];
     for (const s of sent.filter((x) => x.path === `/${id}`)) {
@@ -136,7 +136,7 @@ describe('before something begins', () => {
     await p.on();
     await until(at(23, 0, 27));
     expect((await p.got()).map((g) => [g.title, g.at, g.body])).toEqual([
-      ['Trip', at(10, 0, 26), 'Sat 2 Jan 10:00 – 12:00'],
+      ['Trip', at(10, 0, 26), 'Sat 2 Jan, 10:00 – 12:00'],
       ['Holiday', at(9, 0, 26), 'Today'],
       ['Birthday', at(9, 0, 26), 'Tomorrow'],
     ].sort((a, b) => Number(a[1]) - Number(b[1])));
@@ -466,6 +466,37 @@ describe('sending', () => {
     await until(at(9));
     expect(await p.say({ do: 'test' })).toEqual({ fate: 'sent' });
     expect(await p.got()).toMatchObject([{ title: 'Notifications work', body: 'This is how it looks. Next up: Dinner, Thu 24 Dec 17:45.' }]);
+  });
+  it('says at once what comes next when the wishes change', async () => {
+    put(home, 'a', 'Dinner', '20261224T180000', '20261224T200000');
+    const p = await phone();
+    await p.on();
+    await until(at(9));
+    p.signup.wishes.usual = 60;
+    expect(await p.on()).toMatchObject({ next: { title: 'Dinner', at: at(17) } });
+    p.signup.wishes.usual = null;
+    expect((await p.on()).next).toBeUndefined();
+  });
+  it('counts on from what the app says is still unseen', async () => {
+    const p = await phone();
+    await p.on();
+    await until(at(9));
+    await p.say({ do: 'seen', badge: 4 });
+    put(family, 'a', 'Dinner', '20270102T180000', '20270102T200000', '', '1002');
+    await until(at(10));
+    expect((await p.got()).map((g) => g.badge)).toEqual([5]);
+    await p.say({ do: 'seen', badge: 'many' });
+    put(family, 'b', 'Lunch', '20270103T120000', '20270103T130000', '', '1002');
+    await until(at(11));
+    expect((await p.got()).at(-1)!.badge).toBe(1);
+  });
+  it('calls a calendar what this device calls it', async () => {
+    const p = await phone({ names: { 'ic:/1001/calendars/fam/': 'Us two' } });
+    await p.on();
+    await until(at(9));
+    put(family, 'a', 'Dinner', '20270102T180000', '20270102T200000', '', '1002');
+    await until(at(10));
+    expect((await p.got())[0].body).toBe('New. Sat 2 Jan, 18:00 – 20:00\nUs two');
   });
   it('reminds once more when asked to', async () => {
     const p = await phone();

@@ -4,6 +4,7 @@ import { countryName as country, span, within } from '../core/locale.ts';
 import { deviceZoneId } from '../core/tz.ts';
 import { findPlaces, knownPlaces, placeForZone, type Place } from '../core/weather.ts';
 import { lang, LANGS, langOf, tr } from '../core/words.ts';
+import { on } from '../data/bell.ts';
 import { backup } from '../data/library.ts';
 import { Seg, Toggle } from '../ui/bits.tsx';
 import { Icon } from '../ui/Icon.tsx';
@@ -13,6 +14,7 @@ import { saveFile } from '../ui/save.ts';
 import { Sheet } from '../ui/Sheet.tsx';
 import { defaultCalendar, locale, names, place, pop, popAll, PREVIEW, push, say, set, settings, writable, zone, type ModuleId, type Settings as S } from '../state.ts';
 import { alarmText } from './actions.ts';
+import { bellState } from './Notify.tsx';
 
 const zones = (): string[] => {
   try {
@@ -48,6 +50,10 @@ export function SettingsSheet({ n, leaving }: { n: number; leaving?: boolean }) 
   const here = HOLIDAY_COUNTRIES.find(([c]) => c === locale.value.region);
   return (
     <Sheet n={n} leaving={leaving} title={tr`Settings`} class="settings" tall>
+      <div class="group">
+        <button class="line" onClick={() => push({ kind: 'notify' })}><span>{tr`Notifications`}<em>{tr`reminders and changes`}</em></span><em>{bellState()}</em><Icon name="caret-right" size={14} /></button>
+      </div>
+
       <h3>{tr`New events`}</h3>
       <div class="group">
         <label class="line"><span>{tr`Calendar`}</span>
@@ -60,12 +66,12 @@ export function SettingsSheet({ n, leaving }: { n: number; leaving?: boolean }) 
         </label>
         <label class="line"><span>{tr`Alert`}</span>
           <select value={s.alert ?? ''} onChange={(e) => set({ alert: e.currentTarget.value === '' ? null : Number(e.currentTarget.value) })}>
-            <option value="">{tr`None`}</option>
+            <option value="">{on.value && s.notify.usual !== null ? tr`As usual (${alarmText(-s.notify.usual || 0)})` : tr`None`}</option>
             {[0, -5, -10, -15, -30, -60, -120, -1440].map((m) => <option key={m} value={m}>{alarmText(m)}</option>)}
           </select>
         </label>
       </div>
-      <p class="fine">{tr`Alerts are saved inside the event. The iPhone’s own Calendar rings them, so leave its notifications on.`}</p>
+      <p class="fine">{on.value ? tr`Alerts are saved inside the event, and Eventide rings them.` : tr`Alerts are saved inside the event. The iPhone’s own Calendar rings them, or Eventide itself once you turn on its notifications.`}</p>
 
       <h3>{tr`What is shown`}</h3>
       <div class="group">
@@ -130,7 +136,7 @@ export function SettingsSheet({ n, leaving }: { n: number; leaving?: boolean }) 
           </dl>
         </>
       )}
-      <p class="fine about">Eventide 1.3. {tr`Forecasts by Open-Meteo, addresses by OpenStreetMap, icons by Phosphor. Sun, moon and holidays are worked out on the device.`}</p>
+      <p class="fine about">Eventide 1.4. {tr`Forecasts by Open-Meteo, addresses by OpenStreetMap, icons by Phosphor. Sun, moon and holidays are worked out on the device.`}</p>
     </Sheet>
   );
 }

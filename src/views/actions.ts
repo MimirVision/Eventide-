@@ -8,7 +8,8 @@ import { plainTitle, todoState } from '../core/store.ts';
 import { zoneFor } from '../core/tz.ts';
 import type { Occ } from '../core/types.ts';
 import { tr } from '../core/words.ts';
-import { canEdit, deleteOcc, duplicateOcc, menu, names, push, say, tickTodo, today, writable, zone } from '../state.ts';
+import { on } from '../data/bell.ts';
+import { canEdit, deleteOcc, duplicateOcc, menu, names, push, say, settings, tickTodo, today, writable, zone } from '../state.ts';
 import { draftOf, lastDay } from '../core/event.ts';
 import type { Point } from '../ui/press.ts';
 
@@ -26,6 +27,15 @@ export function alarmText(min: number, allDay = false): string {
   const d = Math.ceil(-min / 1440);
   const at = names.value.time(((min % 1440) + 1440) % 1440);
   return d < 1 ? tr`That day, ${at}` : d === 1 ? tr`The day before, ${at}` : tr`${d % 7 ? many(d, 'day') : many(d / 7, 'week')} before, ${at}`;
+}
+
+/** How something without an alert of its own is told of, when there are notifications. Null: not at all. */
+export function usualAlert(calId: string, allDay: boolean, travel = 0): string | null {
+  const { notify, quiet } = settings.value;
+  const m = allDay ? notify.whole : notify.usual;
+  if (!on.value || m === null || quiet.includes(calId)) return null;
+  if (!allDay && m && travel && notify.leave) return tr`${span(m)} before you have to leave, as usual`;
+  return tr`${alarmText(allDay ? m : -m || 0, allDay)}, as usual`;
 }
 
 /** "Every Tuesday, until 17 June", of an event that starts at this time on the clock. */

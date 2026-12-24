@@ -5,11 +5,13 @@ import { many, relativeDay } from '../core/locale.ts';
 import { contacts } from '../core/people.ts';
 import { heard, tr } from '../core/words.ts';
 import { account, links, remote, stuck, sync } from '../data/account.ts';
+import { on } from '../data/bell.ts';
 import { bin, fresh, told } from '../data/journal.ts';
 import { COLORS, dress, freshColor, lock, newCalendar, removeCalendar } from '../data/library.ts';
 import { Chip, Toggle } from '../ui/bits.tsx';
 import { Icon, type IconName } from '../ui/Icon.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
+import { bellState, hush } from './Notify.tsx';
 import { mode, now, palette, pop, push, say, set, settings, inUse, store, today, toggleCalendar, useSet, writable, defaultCalendar, type Layer } from '../state.ts';
 
 /** "2 min ago", refreshed with the clock. */
@@ -190,10 +192,11 @@ export function MenuSheet({ n, leaving }: { n: number; leaving?: boolean }) {
         )}
       </ul>
       <ul class="rows">
-        {row('bell', tr`What’s new`, fresh.value.length ? <b class="count">{fresh.value.length}</b> : '', { kind: 'news' })}
+        {row('tray', tr`What’s new`, fresh.value.length ? <b class="count">{fresh.value.length}</b> : '', { kind: 'news' })}
         {bin.value.length > 0 && row('trash', tr`Recently deleted`, String(bin.value.length), { kind: 'bin' })}
         {row('users', tr`People`, drifting.length ? tr`${drifting.length > 1 ? tr`${drifting[0].name} and ${drifting.length - 1} more` : drifting[0].name} drifting` : '', { kind: 'people' })}
         {row('clipboard-text', tr`Free times`, '', { kind: 'free', from: today.value })}
+        {row('bell', tr`Notifications`, bellState(), { kind: 'notify' })}
         {row('palette', tr`Appearance`, <span class="ramp">{p.days.map((c, i) => <s key={i} style={`background:${toHex(c)}`} />)}<s style={`background:${toHex(p.today)}`} /></span>, { kind: 'themes' })}
         {row('gear-six', tr`Settings`, '', { kind: 'settings' })}
       </ul>
@@ -243,6 +246,12 @@ export function CalendarSheet({ n, leaving, id }: { n: number; leaving?: boolean
           <label class="line">
             <span>{tr`Changes count as news`}<em>{tr`those made elsewhere`}</em></span>
             <Toggle on={told(c)} onChange={(v) => set({ told: { ...s.told, [id]: v } })} label={tr`Tell changes in this calendar`} />
+          </label>
+        )}
+        {on.value && (c.source === 'icloud' || c.source === 'feed') && (
+          <label class="line">
+            <span>{tr`Notifications`}<em>{tr`alerts, changes and invitations`}</em></span>
+            <Toggle on={!s.quiet.includes(id)} onChange={(v) => hush(id, !v)} label={tr`Notifications from ${c.name}`} />
           </label>
         )}
       </div>

@@ -131,6 +131,7 @@ function signup(m: Record<string, unknown>, env: Env): Signup {
     fahrenheit: m.fahrenheit === true,
     place: p && typeof p.lat === 'number' && typeof p.lon === 'number' ? { name: words(p.name, 100), lat: p.lat, lon: p.lon } : null,
     off: list(m.off, 300).map((x) => words(x, 600)).filter(Boolean),
+    names: Object.fromEntries(Object.entries((m.names ?? {}) as object).filter((e) => typeof e[1] === 'string' && e[1]).slice(0, 300).map(([id, name]) => [id, words(name, 200)])),
     told: Object.fromEntries(Object.entries((m.told ?? {}) as object).filter((e): e is [string, boolean] => typeof e[1] === 'boolean').slice(0, 300)),
     links: list(m.links, 30).flatMap((x) => {
       const { id, url, name } = (x ?? {}) as Record<string, unknown>;
@@ -219,6 +220,7 @@ export class Bell {
       a.devices = [...a.devices.filter((d) => d.device !== s.device && d.box.endpoint !== s.box.endpoint), { ...s, seen: now, badge: was?.badge ?? 0 }].sort((x, y) => y.seen - x.seen).slice(0, 12);
       a.planned = 0;
       if (!was || s.links.some((l) => !was.links.some((x) => x.url === l.url))) a.next = 0;
+      if (a.kept.some((k) => k.read)) await this.replan(a); // so that the answer says what comes next by the new wishes
       await this.save(a);
       return this.standing(a, s.device);
     }
@@ -232,7 +234,7 @@ export class Bell {
         return { on: false, checked: null } satisfies Standing;
       case 'seen':
         if (device) {
-          Object.assign(device, { seen: now, badge: 0 });
+          Object.assign(device, { seen: now, badge: Math.max(0, Math.min(999, Math.round(Number(m.badge)) || 0)) });
           await this.save(a);
         }
         return this.standing(a, device?.device);
@@ -420,9 +422,9 @@ export class Bell {
 
   // ---------------------------------------------------------------- planning ahead
 
-  /** The calendars of the account, and those behind the links of this device by the names it has for them. */
+  /** The calendars of the account and those behind the links of this device, by the names it has for them. */
   private calendars(a: Account, d: Device): Calendar[] {
-    return a.kept.flatMap((k) => (k.cal.id.startsWith('link:') ? d.links.filter((l) => l.url === k.cal.url).map((l) => ({ ...k.cal, id: l.id, name: l.name || k.cal.name })) : [k.cal]));
+    return a.kept.flatMap((k) => (k.cal.id.startsWith('link:') ? d.links.filter((l) => l.url === k.cal.url).map((l) => ({ ...k.cal, id: l.id, name: l.name || k.cal.name })) : [{ ...k.cal, name: d.names[k.cal.id] ?? k.cal.name }]));
   }
   private async resources(a: Account, d: Device): Promise<Resource[]> {
     const out: Resource[] = [];

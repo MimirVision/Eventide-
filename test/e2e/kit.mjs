@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fakeICloud } from './fake-icloud.mjs';
+import { postOffice } from './post-office.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -61,14 +62,15 @@ export async function runAll(parts, { only = [], lanes = 5, ...setup } = {}) {
 let browsing;
 export async function world({ main = 5401, pod = 5402, port = 8790, servers, command } = {}) {
   const cloud = fakeICloud({ main, pod });
+  const post = await postOffice(port + 1000);
   const tmp = mkdtempSync(join(tmpdir(), 'eventide-'));
-  const env = { ...process.env, PORT: String(port), SECRET_FILE: join(tmp, 'secret'), CALDAV_SERVERS: servers ?? `http://localhost:${main},http://localhost:${pod}` };
+  const env = { ...process.env, PORT: String(port), SECRET_FILE: join(tmp, 'secret'), CALDAV_SERVERS: servers ?? `http://localhost:${main},http://localhost:${pod}`, PUSH_SERVERS: post.url, CHECK_EVERY: '0.02' };
   for (const k of Object.keys(env)) if (/_proxy$/i.test(k)) delete env[k];
   let server;
   const start = () =>
     new Promise((ok, no) => {
       // The same tests can be pointed at the Cloudflare version: WORKER=1 node test/e2e/sync.mjs
-      const worker = ['node_modules/wrangler/bin/wrangler.js', 'dev', '--port', String(port), '--ip', '127.0.0.1', '--inspector-port', String(port + 500), '--persist-to', join(tmp, 'state'), '--var', 'SESSION_SECRET:only-for-tests-0123456789abcdef', '--var', `CALDAV_SERVERS:${env.CALDAV_SERVERS}`, '--show-interactive-dev-session=false'];
+      const worker = ['node_modules/wrangler/bin/wrangler.js', 'dev', '--port', String(port), '--ip', '127.0.0.1', '--inspector-port', String(port + 500), '--persist-to', join(tmp, 'state'), '--var', 'SESSION_SECRET:only-for-tests-0123456789abcdef', '--var', `CALDAV_SERVERS:${env.CALDAV_SERVERS}`, '--var', `PUSH_SERVERS:${env.PUSH_SERVERS}`, '--var', `CHECK_EVERY:${env.CHECK_EVERY}`, '--show-interactive-dev-session=false'];
       server = spawn('node', process.env.WORKER ? worker : [join(root, 'dist-server/node.js')], { cwd: root, env: { ...env, WRANGLER_SEND_METRICS: 'false', CI: '1' }, stdio: ['ignore', 'pipe', process.env.WORKER ? 'pipe' : 'inherit'] });
       server.stdout.on('data', (d) => /running|Ready on/.test(String(d)) && ok());
       server.stderr?.on('data', (d) => /ERROR/i.test(String(d)) && console.log(String(d)));
@@ -76,7 +78,8 @@ export async function world({ main = 5401, pod = 5402, port = 8790, servers, com
     });
   const stop = () => new Promise((ok) => { server.once('exit', ok); server.kill(); });
   await start();
-  const browser = await (browsing ??= chromium.launch());
+  // The whole browser, not the small one that Playwright takes by itself: that one cannot show notifications.
+  const browser = await (browsing ??= chromium.launch({ channel: 'chromium' }));
   const url = `http://localhost:${port}`;
   const errors = [];
   const pages = [];
@@ -109,10 +112,11 @@ export async function world({ main = 5401, pod = 5402, port = 8790, servers, com
   const close = async () => {
     for (const c of contexts) await c.close();
     await stop();
+    await post.close();
     cloud.close();
     rmSync(tmp, { recursive: true, force: true });
   };
-  return { cloud, phone, watch, close, url, errors, pages, main, port, server: { start, stop }, browser };
+  return { cloud, post, tmp, phone, watch, close, url, errors, pages, main, port, server: { start, stop }, browser };
 }
 
 /**

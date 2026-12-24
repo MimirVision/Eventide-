@@ -205,6 +205,61 @@ describe('passing requests on', () => {
   });
 });
 
+describe('notifications', () => {
+  /** Whom the gateway talks to, and what it says. */
+  const withBell = () => {
+    const heard: { who: string; m: Record<string, unknown> }[] = [];
+    return { heard, env: { ...env, bell: async (who: string, m: object) => (heard.push({ who, m: m as Record<string, unknown> }), { on: true, checked: null }) } as Env };
+  };
+  const post = async (path: string, body: object, e: Env, cookie = '') => gateway(ask(path, { headers: { cookie }, body: JSON.stringify(body) }), e);
+  it('are offered by servers that can send them', async () => {
+    const me = async (e: Env) => (await gateway(ask('/api/me', { method: 'GET', headers: { cookie: await cookieOf() } }), e)).json();
+    expect((await me(withBell().env)).bell).toMatch(/^B[\w-]{86}$/);
+    expect((await me(env)).bell).toBeUndefined();
+    expect((await post('/api/bell', { do: 'look' }, env, await cookieOf())).status).toBe(501);
+  });
+  it('go to the one who watches the account, whose name says nothing', async () => {
+    const { heard, env: e } = withBell();
+    expect((await post('/api/bell', { do: 'look', device: 'd', session: 'made up', origin: 'https://evil.example' }, e)).status).toBe(401);
+    expect(heard).toEqual([]);
+    const r = await post('/api/bell', { do: 'look', device: 'd', session: 'made up', origin: 'https://evil.example' }, e, await cookieOf());
+    expect(await r.json()).toEqual({ on: true, checked: null });
+    await post('/api/bell', { do: 'later', device: 'd' }, e, await cookieOf({ u: 'ADA@example.com', o: 'https://p77-caldav.icloud.com' }));
+    await post('/api/bell', { do: 'look' }, e, await cookieOf({ u: 'ben@example.com' }));
+    expect(heard[0].m).toMatchObject({ do: 'look', device: 'd', session: { u: 'ada@example.com' }, origin: 'https://tide.example' });
+    expect(heard[1].who).toBe(heard[0].who);
+    expect(heard[2].who).not.toBe(heard[0].who);
+    expect(heard[0].who).toMatch(/^[\w-]{43}$/);
+    for (const m of ['signed', 'mine', '', 'constructor']) expect((await post('/api/bell', { do: m }, e, await cookieOf())).status).toBe(400);
+    expect(heard.length).toBe(3);
+  });
+  it('hear of a new password, and stop for the account that was here before', async () => {
+    const { heard, env: e } = withBell();
+    upstream((u) => new Response(u.pathname === '/' ? PRINCIPAL : HOME, { status: 207 }));
+    const login = (user: string, cookie: string) => post('/api/login', { user, password: 'aaaa-bbbb-cccc-dddd', device: 'phone' }, e, cookie);
+    await login('ada@example.com', '');
+    await login('ada@example.com', await cookieOf());
+    expect(heard.map((h) => h.m.do)).toEqual(['signed', 'signed']);
+    await login('ben@example.com', await cookieOf());
+    expect(heard.slice(2).map((h) => [h.m.do, h.m.device, h.who === heard[0].who])).toEqual([['signed', undefined, false], ['off', 'phone', true]]);
+  });
+  it('end with signing out, for that device', async () => {
+    const { heard, env: e } = withBell();
+    const r = await post('/api/logout', { device: 'phone' }, e, await cookieOf());
+    expect([r.status, r.headers.get('set-cookie')]).toEqual([200, expect.stringContaining('Max-Age=0')]);
+    expect(heard.map((h) => h.m)).toEqual([{ do: 'off', device: 'phone' }]);
+    expect((await post('/api/logout', {}, e, await cookieOf())).status).toBe(200);
+    expect((await post('/api/logout', { device: 'phone' }, e)).status).toBe(200);
+    expect(heard.length).toBe(1);
+  });
+  it('are no reason to fail when the one who sends them does', async () => {
+    const e = { ...env, bell: async () => { throw new Error('no'); } } as unknown as Env;
+    upstream((u) => new Response(u.pathname === '/' ? PRINCIPAL : HOME, { status: 207 }));
+    expect((await post('/api/login', { user: 'ada@example.com', password: 'aaaa-bbbb-cccc-dddd' }, e)).status).toBe(200);
+    expect((await post('/api/logout', { device: 'phone' }, e, await cookieOf())).status).toBe(200);
+  });
+});
+
 describe('public calendar links', () => {
   const feed = async (url: string, e: Env = env, signed = true) => gateway(ask('/api/feed', { headers: signed ? { cookie: await cookieOf() } : {}, body: JSON.stringify({ url }) }), e);
   const ics = 'BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n';

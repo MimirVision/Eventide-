@@ -129,7 +129,7 @@ function SignIn({ done }: { done: () => void }) {
         {busy ? <><span class="bobber" />{tr`Looking for your calendars`}</> : server ? tr`Connect` : tr`Connect iCloud`}
       </button>
       <p class="fine">
-        <Icon name="lock-key" size={15} /> {tr`The password goes to your own server, which seals it in a cookie on this device and keeps no copy.`} {!server && tr`You can revoke it at Apple whenever you like.`}
+        <Icon name="lock-key" size={15} /> {tr`The password goes to your own server, which seals it in a cookie on this device. It keeps a copy only if you turn on notifications.`} {!server && tr`You can revoke it at Apple whenever you like.`}
       </p>
     </form>
   );

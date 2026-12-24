@@ -15,7 +15,7 @@ import { clamp } from '../ui/motion.ts';
 import { PlaceField } from './PlaceField.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
 import { addDraft, blankDraft, layers, names, pop, push, saveDraft, say, store, weekStart, writable, zone } from '../state.ts';
-import { alarmText, ruleText } from './actions.ts';
+import { alarmText, ruleText, usualAlert } from './actions.ts';
 import { toneOf } from './EventSheet.tsx';
 import { colorOf } from './rows.ts';
 
@@ -115,6 +115,7 @@ export function Editor({ n: id, leaving, draft, todo: ticked, occ }: { n: number
     return () => watch.disconnect();
   }, [d.title]);
   const theirs = occ && occ.ev.people.length > 0;
+  const usual = usualAlert(d.calId, d.allDay, d.travel);
   return (
     <Sheet
       n={id}
@@ -198,17 +199,30 @@ export function Editor({ n: id, leaving, draft, todo: ticked, occ }: { n: number
         <div class="line">
           <span>{tr`Alert`}</span>
           <span class="chosen">
+            {usual !== null && !d.alarms.length && !d.mute && (
+              <button class="chip" onClick={() => up({ mute: true })} aria-label={tr`Remove alert ${usual}`}>
+                {usual}
+                <Icon name="x" size={12} />
+              </button>
+            )}
             {d.alarms.map((a) => (
-              <button key={a} class="chip" onClick={() => up({ alarms: d.alarms.filter((x) => x !== a) })} aria-label={tr`Remove alert ${alarmText(a, d.allDay)}`}>
+              <button key={a} class="chip" onClick={() => up({ alarms: d.alarms.filter((x) => x !== a), ...(usual !== null && { mute: true }) })} aria-label={tr`Remove alert ${alarmText(a, d.allDay)}`}>
                 {alarmText(a, d.allDay)}
                 <Icon name="x" size={12} />
               </button>
             ))}
             <span class="chip live">
               <Icon name="plus" size={14} />
-              {!d.alarms.length && tr`Add`}
-              <select value="" aria-label={tr`Add an alert`} onChange={(e) => { const v = Number(e.currentTarget.value); if (e.currentTarget.value && !d.alarms.includes(v)) up({ alarms: [...d.alarms, v].sort((a, b) => a - b) }); e.currentTarget.value = ''; }}>
+              {!d.alarms.length && (usual === null || d.mute) && tr`Add`}
+              <select value="" aria-label={tr`Add an alert`} onChange={(e) => {
+                const { value } = e.currentTarget;
+                const v = Number(value);
+                if (value === 'usual') up({ alarms: [], mute: false });
+                else if (value && !d.alarms.includes(v)) up({ alarms: [...d.alarms, v].sort((a, b) => a - b) });
+                e.currentTarget.value = '';
+              }}>
                 <option value="">{tr`Add an alert`}</option>
+                {usual !== null && (d.mute || d.alarms.length > 0) && <option value="usual">{usual}</option>}
                 {(d.allDay ? [540, -1440 + 540, -2880 + 540, -10080 + 540] : [0, -5, -10, -15, -30, -60, -120, -1440, -2880, -10080]).map((m) => (
                   <option key={m} value={m}>{alarmText(m, d.allDay)}</option>
                 ))}

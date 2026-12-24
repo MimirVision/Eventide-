@@ -529,7 +529,7 @@ export function endAt(min: number, start: number, was: number): number {
 /** What was changed in `mine` since `base`, on top of `now`: whatever somebody else has changed in the meantime stays. */
 export function rebase(mine: Draft, base: Draft, now: Draft): Draft {
   const out = { ...now };
-  const together: (keyof Draft)[][] = [['title'], ['calId'], ['allDay', 'start', 'end', 'tz'], ['place', 'geo'], ['notes'], ['url'], ['rule'], ['alarms'], ['travel']];
+  const together: (keyof Draft)[][] = [['title'], ['calId'], ['allDay', 'start', 'end', 'tz'], ['place', 'geo'], ['notes'], ['url'], ['rule'], ['alarms', 'mute'], ['travel']];
   for (const keys of together)
     if (keys.some((k) => JSON.stringify(mine[k]) !== JSON.stringify(base[k]))) Object.assign(out, Object.fromEntries(keys.map((k) => [k, mine[k]])));
   return out;

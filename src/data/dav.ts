@@ -108,6 +108,7 @@ export interface Who {
   home?: string;
   server?: string;
   servers?: string[];
+  bell?: string;
 }
 let feeling: Promise<Who> | null = null;
 /**
@@ -130,7 +131,7 @@ async function knock(): Promise<Who> {
       const who = (await r.json()) as Who;
       sure = true;
       servers.value = who.servers ?? [];
-      house.value = { at: Date.now(), open: !!who.open };
+      house.value = { at: Date.now(), open: !!who.open, user: !!who.user, bell: who.bell };
       return who;
     } catch (e) {
       if (e instanceof Trouble) throw e;

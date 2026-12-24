@@ -319,6 +319,21 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bord
 .slotset button { min-height: 44px; padding: 0 12px; border-radius: 23px; font-size: 15.500px; font-weight: 560; font-variant-numeric: tabular-nums; box-shadow: inset 0 0 0 1.500px color-mix(in srgb, currentColor 45%, transparent); text-decoration: line-through; transition: background-color .2s; }
 .slotset .on { background: var(--ink); color: var(--bg); text-decoration: none; }
 
+/* Notifications */
+.notice { display: flex; gap: 12px; margin: 4px 0 18px; padding: 13px 16px 14px 13px; border-radius: 24px; background: color-mix(in srgb, var(--paper) 40%, var(--paper-2)); box-shadow: 0 1px 2px rgb(0 0 0 / .07), 0 10px 28px rgb(0 0 0 / .11); }
+.notice svg { flex: none; width: 40px; height: 40px; margin-top: 2px; border-radius: 10px; }
+.notice > div { flex: 1; min-width: 0; }
+.notice p { font-size: 15.500px; line-height: 20px; white-space: pre-line; overflow-wrap: anywhere; }
+.notice p:first-child { display: flex; justify-content: space-between; gap: 12px; }
+.notice b { font-weight: 620; }
+.notice em { flex: none; font-size: 14px; opacity: .8; }
+.notify p { line-height: 1.42; }
+.notify .callout { margin-top: 14px; }
+.notify > .primary, .notify .sheet-body > .primary { margin: 18px 0 14px; }
+.calname { display: flex; align-items: center; gap: 11px; min-width: 0; overflow-wrap: anywhere; }
+.again { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 4px 0 14px; }
+.again > span { flex: 0 0 100%; font-size: 14.500px; opacity: .9; }
+
 /* Settings, arrange, connect */
 .settings kbd { display: inline-block; min-width: 26px; padding: 0 7px; margin-right: 4px; text-align: center; font: 560 14px/26px 'Familjen'; border-radius: 7px; background: color-mix(in srgb, currentColor 10%, transparent); }
 .keys > div { display: flex; gap: 12px; padding: 5px 0; }

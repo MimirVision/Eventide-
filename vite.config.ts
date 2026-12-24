@@ -29,6 +29,12 @@ self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.me
 const page=e.request.mode==='navigate';
 if(page&&u.pathname!=='/'){e.respondWith(fetch(e.request).catch(()=>caches.match('/')));return}
 e.respondWith(caches.match(page?'/':e.request).then(h=>h||fetch(e.request)))});
+self.addEventListener('push',e=>{let m={};try{m=e.data.json()}catch{}const n=m.notification||{};
+e.waitUntil(Promise.all([self.registration.showNotification(n.title||'Eventide',{body:n.body||'',lang:n.lang,tag:n.tag,icon:'/icon-192.png',data:n.navigate||'/'}),
+m.app_badge===undefined||!navigator.setAppBadge?0:navigator.setAppBadge(Number(m.app_badge)).catch(()=>0)]))});
+self.addEventListener('notificationclick',e=>{e.notification.close();const to=new URL(e.notification.data||'/',location.origin);
+e.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(w=>{const c=w.find(x=>x.visibilityState==='visible')||w[0];
+if(!c)return self.clients.openWindow(to.href);c.postMessage({open:to.search});return c.focus()}))});
 `,
       });
       const all = Object.entries(SECURITY).map(([k, v]) => `  ${k}: ${v}`).join('\n');

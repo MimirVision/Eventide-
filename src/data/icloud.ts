@@ -17,6 +17,7 @@ import { resKey, type Calendar, type Resource } from '../core/types.ts';
 import { tr } from '../core/words.ts';
 import { local, mode, outbox, say, store } from '../state.ts';
 import { account, LEAVING, links, remote, setSync, stuck, sync } from './account.ts';
+import { mine, quit } from './bell.ts';
 import { api, bodyOf, changesSince, del, feel, fetchBetween, fetchEvents, icsOf, listAll, listCalendars, put, stop, Trouble } from './dav.ts';
 import { db, later, noRoom, type CalendarRow, type Queued } from './db.ts';
 import { came, close, reread } from './journal.ts';
@@ -581,7 +582,7 @@ async function connect(user: string, password: string, server?: string): Promise
   await parting;
   const due = local.get<boolean>(LEAVING);
   local.set(LEAVING, null);
-  const r = await api('login', { method: 'POST', body: JSON.stringify({ user, password, ...(server ? { server } : {}) }), headers: { 'content-type': 'application/json' } }).catch((e) => {
+  const r = await api('login', { method: 'POST', body: JSON.stringify({ user, password, device: mine.peek().device, ...(server ? { server } : {}) }), headers: { 'content-type': 'application/json' } }).catch((e) => {
     if (due) local.set(LEAVING, true);
     throw e;
   });
@@ -621,13 +622,14 @@ async function leave(): Promise<void> {
 let parting: Promise<void> | null = null;
 /** Only the server can take back the sealed cookie. Without a connection this is tried again as soon as there is one. */
 const farewell = (): Promise<void> =>
-  (parting ??= api('logout', { method: 'POST', body: '{}' })
+  (parting ??= api('logout', { method: 'POST', body: JSON.stringify({ device: mine.peek().device }) })
     .then((r) => void (r.ok && local.set(LEAVING, null)), () => undefined)
     .finally(() => (parting = null)));
 async function disconnect(): Promise<void> {
   local.set(LEAVING, true);
+  const quiet = quit();
   await leave();
-  void farewell();
+  void quiet.then(farewell);
 }
 
 function retry(key: string): void {

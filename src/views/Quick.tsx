@@ -11,6 +11,7 @@ import { asTodo, plainTitle } from '../core/store.ts';
 import { habitFor, offers, placeNames, suggest, usualHour, whole, type Habit, type Spot } from '../core/suggest.ts';
 import type { Draft } from '../core/types.ts';
 import { tr } from '../core/words.ts';
+import { on as ringing } from '../data/bell.ts';
 import { Field } from '../ui/bits.tsx';
 import { Icon, type IconName } from '../ui/Icon.tsx';
 import { draft } from '../ui/hot.ts';
@@ -73,7 +74,7 @@ export function toDraft(p: Parse, base: { day?: Day; from?: number; to?: number 
     d.alarms = [];
   }
   d.rule = rule && p.until !== null ? { ...rule, until: untilOn(Math.max(day, p.until), allDay, zone.value) } : rule;
-  if (m.alert === null) d.alarms = [];
+  if (m.alert === null) Object.assign(d, { alarms: [], mute: ringing.value }); // taken away by hand: then it should not ring as usual either
   else if (p.alert !== null) {
     // Something without an hour rings at nine in the morning, on the day itself or as many days before.
     const at = allDay ? 540 - Math.floor(p.alert / 1440) * 1440 : -p.alert;

@@ -5,6 +5,7 @@ import { copyIcs, createIcs, draftOf, newRhythm, rebase, removeOcc, saveEdit, se
 import { partyOf } from './core/guests.ts';
 import { andList, detectLocale, homeAfter, many, Names, type Home } from './core/locale.ts';
 import { merge3 } from './core/merge.ts';
+import { WISHES, type Wishes } from './core/notify.ts';
 import type { Friend } from './core/people.ts';
 import { asTodo, plainTitle, Store, todoState } from './core/store.ts';
 import { cssVars, DEFAULT_MIX, palette as makePalette, themeById, type Mix } from './core/theme.ts';
@@ -96,6 +97,9 @@ export interface Settings extends Layout {
   set: string | null;
   /** Whether changes in a calendar are told, where it is not as usual. */
   told: Record<string, boolean>;
+  /** What this device wants notifications of, and the calendars that send none. */
+  notify: Wishes;
+  quiet: string[];
   /** What is in several calendars at once is shown once. */
   once: boolean;
   /** How a copy for another calendar was last made: with what it is, or only as taken. */
@@ -117,7 +121,7 @@ const DEFAULTS: Settings = {
   ...STANDARD, form: 1, lang: null, theme: 'eventide', mix: DEFAULT_MIX, appearance: 'auto', place: null, tz: null, fahrenheit: null, h12: null, weekStart: null,
   phoneWords: false, holidays: null, dayFrom: 7, dayTo: 23, fullDay: false, hourPx: 52, length: 60, alert: null,
   defaultCal: null, hidden: [], friends: [], family: [], modules: ['schedule', 'todos', 'weather', 'birthdays', 'back'], modulesOff: [], schedule: 'cards', week: null, month: 'swell',
-  year: 'ridge', motion: 'auto', welcomed: false, looks: {}, locked: [], sets: [], set: null, told: {}, once: true, copy: { busy: false, as: '' },
+  year: 'ridge', motion: 'auto', welcomed: false, looks: {}, locked: [], sets: [], set: null, told: {}, notify: WISHES, quiet: [], once: true, copy: { busy: false, as: '' },
 };
 
 const KEY = 'eventide.settings';
@@ -155,7 +159,7 @@ function read(): Settings {
     // And this word follows the language.
     if (was.copy?.as === 'Busy') was.copy = { ...was.copy, as: '' };
   }
-  return { ...DEFAULTS, ...was, form: 1 };
+  return { ...DEFAULTS, ...was, notify: { ...WISHES, ...was.notify }, form: 1 };
 }
 export const settings = signal<Settings>(read());
 export function set(patch: Partial<Settings>): void {
@@ -437,7 +441,8 @@ export const dayOnShow = (): Day | undefined => openedDay.value?.day ?? (view.va
 // ---------------------------------------------------------------- layers
 
 export type Layer =
-  | { kind: 'event'; occ: Occ }
+  /** `rung`: a notification led to it. */
+  | { kind: 'event'; occ: Occ; rung?: boolean }
   | { kind: 'edit'; draft: Draft; todo?: boolean; occ?: Occ }
   | { kind: 'quick'; text?: string; day?: Day; from?: number; to?: number; todo?: boolean; set?: ByHand }
   | { kind: 'search'; text?: string }
@@ -450,6 +455,7 @@ export type Layer =
   | { kind: 'place' }
   | { kind: 'arrange' }
   | { kind: 'news' }
+  | { kind: 'notify' }
   | { kind: 'bin' }
   | { kind: 'copy'; occ: Occ }
   | { kind: 'free'; from: Day }

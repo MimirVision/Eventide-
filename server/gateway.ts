@@ -94,7 +94,7 @@ const fields = async (req: Request): Promise<Record<string, string>> => Object.f
 /** The accounts this installation is for. None: whoever has one. */
 const listed = (env: Env) => (env.ALLOWED_USERS ?? '').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean);
 
-async function login(req: Request, env: Env, secure: boolean): Promise<Response> {
+async function login(req: Request, env: Env, secure: boolean, before: Session | null): Promise<Response> {
   secretOf(env); // a server that is not set up says so before it takes a password anywhere
   const f = await fields(req);
   const user = (f.user ?? '').trim();
@@ -117,6 +117,8 @@ async function login(req: Request, env: Env, secure: boolean): Promise<Response>
   }
   const s: Session = { u: user, p: password, ...found, t: Date.now() };
   await ring(s, env, { do: 'signed', session: s });
+  // Somebody else's calendars from now on: the notifications of the account before must not come here any more.
+  if (before && f.device && env.bell && (await bellOf(before, env)) !== (await bellOf(s, env))) await ring(before, env, { do: 'off', device: f.device });
   return json(200, { user, home: s.h }, { 'set-cookie': cookie(secure, await seal(s, env), YEAR) });
 }
 
@@ -137,7 +139,7 @@ const ring = async (s: Session, env: Env, message: object): Promise<void> => {
 async function talk(req: Request, s: Session, env: Env): Promise<Response> {
   if (!env.bell) throw new Problem(501, 'nobell', 'This server cannot send notifications.');
   const m = await read(req, 200_000);
-  if (!['on', 'off', 'look', 'test', 'seen'].includes(String(m.do))) throw new Problem(400, 'form', 'That request could not be read.');
+  if (!['on', 'off', 'look', 'test', 'seen', 'later'].includes(String(m.do))) throw new Problem(400, 'form', 'That request could not be read.');
   const say = { ...m, session: s, origin: new URL(req.url).origin };
   return json(200, await env.bell(await bellOf(s, env), say));
 }
@@ -202,8 +204,8 @@ export async function gateway(req: Request, env: Env): Promise<Response> {
     const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(url.hostname);
     if (!secure && !local && env.ALLOW_HTTP !== '1') throw new Problem(403, 'insecure', 'Open the app over https. Over plain http the password could be read on the network.');
     const route = `${req.method} ${url.pathname}`;
-    if (route === 'POST /api/login') return await login(req, env, secure);
     const token = readCookie(req, cookieName(secure));
+    if (route === 'POST /api/login') return await login(req, env, secure, token && env.bell ? await unseal(token, env).catch(() => null) : null);
     const s = token && (route !== 'POST /api/logout' || env.bell) ? await unseal(token, env) : null;
     if (route === 'POST /api/logout') {
       const { device } = await fields(req).catch(() => ({ device: '' }));

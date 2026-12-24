@@ -1,17 +1,23 @@
 /** Everything about one event, on the colour of its day. */
 import type { ComponentChildren } from 'preact';
+import { useState } from 'preact/hooks';
 import { endWords, hoursOf } from '../core/briefing.ts';
+import { isoDate } from '../core/cal.ts';
 import { asLink, draftOf } from '../core/event.ts';
 import { many, relativeDay, span } from '../core/locale.ts';
+import { linkTo } from '../core/notify.ts';
 import { plainTitle, todoState } from '../core/store.ts';
+import { dueOf } from '../core/telling.ts';
 import { utcToWall, wallDay, wallMinutes, zoneFor } from '../core/tz.ts';
 import type { Occ } from '../core/types.ts';
 import { showTemp, SKY_NAME } from '../core/weather.ts';
 import { tr } from '../core/words.ts';
+import { later, on } from '../data/bell.ts';
+import { Chip } from '../ui/bits.tsx';
 import { Icon, WxIcon, type IconName } from '../ui/Icon.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
-import { canEdit, deleteOcc, depthOf, fahrenheit, forecast, names, now, openDay, openedDay, palette, pop, push, store, tickTodo, today, zone } from '../state.ts';
-import { alarmText, copy, eventText, ruleText, shareText, whenText } from './actions.ts';
+import { canEdit, deleteOcc, depthOf, fahrenheit, forecast, names, now, openDay, openedDay, palette, pop, push, say, store, tickTodo, today, zone } from '../state.ts';
+import { alarmText, copy, eventText, ruleText, shareText, usualAlert, whenText } from './actions.ts';
 import { Dot } from './Dot.tsx';
 import { ageOf, colorOf, MEET, onMap } from './rows.ts';
 
@@ -58,7 +64,33 @@ function there(o: Occ): string | null {
   return tr`${on}${b > a ? n.range(wallMinutes(a), wallMinutes(b)) : n.time(wallMinutes(a))} in ${z.id.split('/').pop()!.replace(/_/g, ' ')}`;
 }
 
-export function EventSheet({ n: id, leaving, occ: given }: { n: number; leaving?: boolean; occ: Occ }) {
+/** For whoever came from a notification: the same once more, a little later. */
+function Again({ o }: { o: Occ }) {
+  const [at, setAt] = useState(0);
+  const n = names.value;
+  const left = (o.allDay ? Infinity : o.start - now.value) / 60_000;
+  const put = async (min: number) => {
+    const t = min ? Date.now() + min * 60_000 : o.start;
+    setAt(t);
+    try {
+      await later(t, plainTitle(o.ev.title), [dueOf(o, n, today.value), o.ev.place.split('\n')[0]].filter(Boolean).join('\n'), linkTo(o.ev.key, isoDate(o.day), o.rid));
+      say(tr`You will hear of it again at ${n.time(wallMinutes(utcToWall(zone.value, t)))}`);
+    } catch {
+      setAt(0);
+      say(tr`That did not work. Check the connection`);
+    }
+  };
+  if (!on.value || at || (!o.allDay && o.end <= now.value)) return null;
+  return (
+    <div class="again" role="group" aria-label={tr`Remind me again`}>
+      <span>{tr`Remind me again`}</span>
+      {(left > 60 ? [10, 30, 60] : [5, 10, 30].filter((m) => left <= 0 || m < left)).map((m) => <Chip key={m} onClick={() => void put(m)}>{tr`In ${span(m)}`}</Chip>)}
+      {left > 1 && left < 24 * 60 && <Chip onClick={() => void put(0)}>{tr`When it begins`}</Chip>}
+    </div>
+  );
+}
+
+export function EventSheet({ n: id, leaving, occ: given, rung }: { n: number; leaving?: boolean; occ: Occ; rung?: boolean }) {
   // As it is now, also when a newer version comes in while this is open; as it was, once it has been deleted.
   const cur = store.current(given);
   const o = cur ?? given;
@@ -85,6 +117,8 @@ export function EventSheet({ n: id, leaving, occ: given }: { n: number; leaving?
   const local = there(o);
   const status = { accepted: tr`Going`, declined: tr`Not going`, tentative: tr`Maybe`, waiting: tr`No answer yet` };
   const again = !o.repeats ? echoes(o) : null;
+  // Without an alert of its own it rings as was chosen for such events, unless somebody said that it should not.
+  const usual = (o.allDay ? o.day > t : o.start > now.value) && todo !== 'done' ? usualAlert(ev.calId, o.allDay, ev.travel) : null;
   return (
     <Sheet
       n={id}
@@ -132,6 +166,7 @@ export function EventSheet({ n: id, leaving, occ: given }: { n: number; leaving?
           {tr`Join the call`}
         </a>
       )}
+      {rung && cur && <Again o={o} />}
       <ul class="facts">
         {where && (
           <Fact icon="map-pin" action={onMap(where) && <a class="chip" target="_blank" rel="noopener noreferrer" href={`https://maps.apple.com/?${ev.geo ? `ll=${ev.geo.join(',')}&` : ''}q=${encodeURIComponent(where.replace(/\n/g, ', '))}`}>{tr`Map`}</a>}>
@@ -142,6 +177,7 @@ export function EventSheet({ n: id, leaving, occ: given }: { n: number; leaving?
         {wx && <Fact icon={<WxIcon sky={wx.sky} size={21} night={o.startMin < 360 || o.startMin > 1260} />}>{tr(SKY_NAME[wx.sky])}, {showTemp(wx.temp, fahrenheit.value)}{wx.rain > 0 ? `, ${tr`${wx.rain}\u00a0mm that hour`}` : ''}</Fact>}
         {local && <Fact icon="clock">{local}</Fact>}
         {rule && <Fact icon="repeat">{ruleText(rule, p!.master!.start.tz, p!.master!.start.ms)}</Fact>}
+        {!ev.alarms.length && usual && <Fact icon="bell">{ev.mute ? tr`No alert` : usual}</Fact>}
         {ev.alarms.length > 0 && <Fact icon="bell">{ev.alarms.filter((a) => a.at === undefined).map((a) => (a.related ? (a.min ? tr`${alarmText(a.min)} the end` : tr`At the end`) : alarmText(a.min, o.allDay))).join(', ') || tr`At a set time`}</Fact>}
         {ev.people.length > 0 && (
           <Fact icon="users">

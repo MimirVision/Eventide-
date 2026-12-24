@@ -3,11 +3,11 @@ import { weatherLine } from '../src/core/briefing.ts';
 import { DAY_MS, isoDate, type Day } from '../src/core/cal.ts';
 import { occurrences, parseResource, setHomeZone } from '../src/core/event.ts';
 import { partyOf, isMe, type Me } from '../src/core/guests.ts';
-import { cap, Names, relativeDay, span } from '../src/core/locale.ts';
+import { Names, span } from '../src/core/locale.ts';
 import type { Difference } from '../src/core/news.ts';
 import { linkTo, type Signup } from '../src/core/notify.ts';
 import { plainTitle, Store, todoState } from '../src/core/store.ts';
-import { toldOf, whenOf } from '../src/core/telling.ts';
+import { dueOf, toldOf } from '../src/core/telling.ts';
 import { UTC, utcToWall, wallDay, wallMinutes, wallToUtc, zoneFor, type Zone } from '../src/core/tz.ts';
 import type { Calendar, CalEvent, Occ, Resource } from '../src/core/types.ts';
 import { placeForZone, type Forecast } from '../src/core/weather.ts';
@@ -45,13 +45,6 @@ export function shelfOf(d: Signup, calendars: Calendar[], resources: Resource[])
   return s;
 }
 
-/** "Today 14:00 – 15:00", "Tomorrow", "Fri 2 Jan 09:00 – 10:00". */
-function when(o: Occ, names: Names, today: Day): string {
-  const d = o.day - today;
-  const day = d === 0 || d === 1 ? relativeDay(o.day, today) : cap(names.date(o.day, today));
-  if (o.allDay) return o.endDay > o.day ? `${day} – ${names.date(o.endDay, today)}` : day;
-  return `${day} ${o.endDay > o.day && o.endMin > 0 && o.end - o.start >= DAY_MS / 2 ? names.time(o.startMin) : names.range(o.startMin, o.endMin)}`;
-}
 const spot = (e: CalEvent) => e.place.split('\n')[0].trim();
 const lines = (...l: (string | false | undefined | null)[]) => l.filter(Boolean).join('\n');
 
@@ -96,10 +89,10 @@ export function plan(d: Signup, store: Store, me: Me, from: number, to: number):
       seen.add(`${o.ev.key} ${t}`);
       add({
         kind: 'event', at: t, until: Math.max(t + 15 * MIN, o.allDay ? end : Math.min(end, start + 30 * MIN)), title: plainTitle(o.ev.title), to,
-        body: lines(when(o, names, dayIn(zone, t)), leave !== null && t < leave && tr`Leave by ${names.time(wallMinutes(utcToWall(zone, leave)))}.`, spot(o.ev)),
+        body: lines(dueOf(o, names, dayIn(zone, t)), leave !== null && t < leave && tr`Leave by ${names.time(wallMinutes(utcToWall(zone, leave)))}.`, spot(o.ev)),
       });
     }
-    if (leave !== null) add({ kind: 'leave', at: leave, until: Math.max(leave + 10 * MIN, o.start), title: tr`Time to leave: ${plainTitle(o.ev.title)}`, body: lines(`${when(o, names, dayIn(zone, leave))}`, [spot(o.ev), tr`${span(o.ev.travel)} away`].filter(Boolean).join(', ')), to });
+    if (leave !== null) add({ kind: 'leave', at: leave, until: Math.max(leave + 10 * MIN, o.start), title: tr`Time to leave: ${plainTitle(o.ev.title)}`, body: lines(dueOf(o, names, dayIn(zone, leave)), [spot(o.ev), tr`${span(o.ev.travel)} away`].filter(Boolean).join(', ')), to });
   }
   for (const [kind, min] of [['morning', w.morning], ['evening', w.evening]] as const)
     if (min !== null)
@@ -158,7 +151,7 @@ export function newsOf(d: Signup, h: Happened, me: Me, now: number): Notice {
   const what = invited ? tr`Invitation from ${invited.host}` : toldOf(h.d, names, today);
   return {
     kind: 'news', at: now, until: now + 2 * DAY_MS, title: g.title,
-    body: lines(`${what}. ${cap(whenOf(g, names, today))}`.replace(/\.\. /, '. '), g.place && h.d.kind !== 'deleted' && !h.d.parts.includes('place') && g.place, [h.cal.name, !invited && h.by].filter(Boolean).join(', ')),
+    body: lines(`${what}. ${dueOf(g, names, today)}`.replace(/\.\. /, '. '), g.place && h.d.kind !== 'deleted' && !h.d.parts.includes('place') && g.place, [h.cal.name, !invited && h.by].filter(Boolean).join(', ')),
     to: h.d.kind === 'deleted' ? '/?news' : linkTo(h.key, isoDate(g.day)),
   };
 }

@@ -30,8 +30,10 @@ export interface Signup {
   fahrenheit: boolean;
   /** Where the weather is wanted for. */
   place: { name: string; lat: number; lon: number } | null;
-  /** Calendars that say nothing: switched off, or told to be quiet. */
+  /** Calendars that say nothing. Those that are only not shown for the moment are not among them. */
   off: string[];
+  /** What a calendar is called here, where that is not its own name. */
+  names: Record<string, string>;
   /** Whether changes in a calendar count as news, where that was said. */
   told: Record<string, boolean>;
   /** Calendars behind a link, which only this device knows of. */

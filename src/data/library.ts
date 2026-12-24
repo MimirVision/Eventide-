@@ -39,7 +39,7 @@ export function dress(id: string, look: { name?: string; color?: string }): void
 }
 
 /** What the settings remember about someone's calendars. */
-const BLANK = { hidden: [], defaultCal: null, looks: {}, locked: [], friends: [], family: [], sets: [], set: null, told: {} };
+const BLANK = { hidden: [], defaultCal: null, looks: {}, locked: [], friends: [], family: [], sets: [], set: null, told: {}, quiet: [] };
 
 export function showSample(): void {
   batch(() => {
