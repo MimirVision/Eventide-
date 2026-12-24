@@ -403,7 +403,7 @@ export const NB: Record<string, string> = {
   '{0} drifting': 'lenge siden {0}',
   '{0} and {1} more': '{0} og {1} til',
   'Keep in touch': 'Hold kontakten',
-  'Worked out from names in your events. Nothing leaves this device.': 'Regnet ut fra navn i hendelsene dine. Ingenting forlater denne enheten.',
+  'Worked out on this device, from names in your events.': 'Regnet ut på denne enheten, fra navn i hendelsene dine.',
   'Add someone by name': 'Legg til noen med navn',
   'At home': 'Hjemme',
   'With one of these names in its title, an event can have their letter on its dot. Only here, not in iCloud.': 'Har en hendelse et av disse navnene i tittelen, kan den få bokstaven deres på prikken. Bare her, ikke i iCloud.',

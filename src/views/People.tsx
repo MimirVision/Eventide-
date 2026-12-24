@@ -32,7 +32,7 @@ export function People({ n, leaving }: { n: number; leaving?: boolean }) {
     <Sheet n={n} leaving={leaving} title={tr`People`} class="people" tall>
       <Home />
       <h3>{tr`Keep in touch`}</h3>
-      <p class="sub">{tr`Worked out from names in your events. Nothing leaves this device.`}</p>
+      <p class="sub">{tr`Worked out on this device, from names in your events.`}</p>
       <ul class="boats">
         {list.map((c) => (
           <Boat key={c.name} c={c} open={open === c.name} toggle={() => setOpen(open === c.name ? null : c.name)} change={(p) => change(c.name, p)} />
