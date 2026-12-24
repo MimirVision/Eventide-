@@ -127,6 +127,11 @@ export async function boot(ready?: (rows: CalendarRow[], waiting: Queued[]) => v
       cut = (await db.leave()).any;
     }
     [cals, res, waiting, acc] = await Promise.all([db.calendars(), db.resources(), db.queue(), db.meta<Account>('account')]);
+    // Left over from a calendar that is gone, or another window is in the middle of making one.
+    const have = new Set(cals.map((c) => c.id));
+    const lone = res.filter((r) => !have.has(r.calId));
+    if (lone.length) setTimeout(() => later(tidy(lone)), 10_000);
+    res = res.filter((r) => have.has(r.calId));
   } catch {
     /* storage is blocked: start clean */
   }
@@ -158,6 +163,12 @@ export async function boot(ready?: (rows: CalendarRow[], waiting: Queued[]) => v
   });
 }
 
+/** Takes out events that belonged to no calendar when the app was opened, and still do not. */
+async function tidy(lone: Resource[]): Promise<void> {
+  const have = new Set((await db.calendars()).map((c) => c.id));
+  await db.deleteResources(lone.filter((r) => !have.has(r.calId)).map((r) => resKey(r.calId, r.href)));
+}
+
 export const sortCals = <T extends Calendar>(c: T[]): T[] => [...c].sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
 
 /** Adds or refreshes a calendar and its events. */
@@ -176,6 +187,9 @@ export async function putCalendar(c: Calendar, resources: Resource[], extra: Par
   await db.putCalendars([{ ...c, ...extra }]);
 }
 
+/** Two devices may make a calendar at the same moment. */
+export const freshId = (kind: 'own' | 'file' | 'feed'): string => `${kind}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
 export interface Imported {
   name: string;
   count: number;
@@ -184,10 +198,10 @@ export interface Imported {
 export async function importFiles(files: File[]): Promise<Imported[]> {
   // All are read before the first is kept, so that a wrong one among them does not leave half of the rest behind.
   const read = await Promise.all(
-    files.map(async (f, i) => {
+    files.map(async (f) => {
       const source = decodeIcs(new Uint8Array(await f.arrayBuffer()));
       if (!/BEGIN:VCALENDAR/i.test(source)) throw new Error(tr`${f.name} is not a calendar file. Look for one that ends in .ics.`);
-      const id = `file-${Date.now().toString(36)}${i}`;
+      const id = freshId('file');
       const o = splitIcs(source, id, f.name.replace(/\.(ics|ical|ifb|icalendar)$/i, ''));
       if (!o.resources.length) throw new Error(tr`${f.name} has no events in it.`);
       return { ...o, id };
@@ -210,7 +224,7 @@ export async function importFiles(files: File[]): Promise<Imported[]> {
 }
 
 export async function newCalendar(name: string, color: string): Promise<string> {
-  const id = `own-${Date.now().toString(36)}`;
+  const id = freshId('own');
   await putCalendar({ id, name, color, source: 'local', readOnly: false, shared: false, order: 100 + store.calendars.value.length }, []);
   tell('anew');
   return id;

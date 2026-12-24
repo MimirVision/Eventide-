@@ -19,12 +19,12 @@ import { resKey, type Calendar, type Resource } from '../core/types.ts';
 import { lang, tr } from '../core/words.ts';
 import { chosen, local, mode, outbox, say, set, store } from '../state.ts';
 import { account, alone, behind, LEAVING, links, remote, setSync, stuck, sync } from './account.ts';
-import { anew, exchange, fetchOwn, isOwn, noted, part, putOwn, removed, together, turn, type Arrived, type Hands } from './bag.ts';
+import { anew, exchange, fetchOwn, holds, isOwn, noted, part, putOwn, removed, together, turn, type Arrived, type Hands } from './bag.ts';
 import { mine, quit } from './bell.ts';
 import { api, bodyOf, changesSince, del, feel, fetchBetween, fetchBorn, fetchEvents, icsOf, listAll, listCalendars, put, stop, Trouble } from './dav.ts';
 import { db, later, noRoom, type CalendarRow, type Queued } from './db.ts';
 import { came, close, reread } from './journal.ts';
-import { begin, COLORS, dressed, forgetAll, putCalendar, relay, removeCalendar, sortCals, tell, type News } from './library.ts';
+import { begin, COLORS, dressed, forgetAll, freshId, putCalendar, relay, removeCalendar, sortCals, tell, type News } from './library.ts';
 import { trail } from './trail.ts';
 
 const DAY = 86_400_000;
@@ -35,6 +35,11 @@ const etags = new Map<string, string>();
 const queue = new Map<string, Queued>();
 /** Edits the storage had no room for. */
 const loose = new Set<string>();
+/** The number of the last edit of each event that is through, or was taken back. What is still read about it from the storage is old. */
+const over = new Map<string, number>();
+/** The calendars that are in the storage, as far as this window knows, and those that were just removed here. */
+const stored = new Set<string>();
+const out = new Set<string>();
 let clock = 0;
 /** The time, but never the same twice. */
 const tick = (): number => (clock = Math.max(Date.now(), clock + 1));
@@ -69,10 +74,14 @@ function hold(list: Queued[]): void {
   tell({ wait: list });
   report();
 }
+function off(key: string, rev = 0): void {
+  queue.delete(key);
+  over.set(key, Math.max(rev, over.get(key) ?? 0));
+}
 function drop(keys: string[]): void {
   if (!keys.length) return;
   const done = keys.map((key) => ({ key, rev: queue.get(key)?.rev }));
-  for (const k of keys) queue.delete(k);
+  for (const { key, rev } of done) off(key, rev);
   later(db.deleteQueue(keys));
   tell({ done });
   report();
@@ -80,10 +89,10 @@ function drop(keys: string[]): void {
 /** Edits from the storage, which hears of everything at once: this window goes by them, too. */
 function adopt(list: Iterable<Queued>): void {
   for (const q of list) {
-    if ((queue.get(q.key)?.rev ?? 0) > (q.rev ?? 0) || loose.has(q.key)) continue;
+    if ((queue.get(q.key)?.rev ?? 0) > (q.rev ?? 0) || (over.get(q.key) ?? -1) >= (q.rev ?? 0) || loose.has(q.key)) continue;
     queue.set(q.key, q);
     if (q.etag) etags.set(q.key, q.etag);
-    if ((store.resource(q.key)?.ics ?? null) === q.ics) continue;
+    if ((store.resource(q.key)?.ics ?? null) === q.ics || !store.calendar(q.calId)) continue;
     if (q.ics === null) store.remove([q.key]);
     else store.add([{ calId: q.calId, href: q.href, etag: q.etag, ics: q.ics }]);
   }
@@ -107,15 +116,15 @@ function heard({ put: got = [], wait = [], done = [] }: News): void {
     if (etag) etags.set(resKey(calId, href), etag);
   }
   for (const q of wait) if ((queue.get(q.key)?.rev ?? 0) <= (q.rev ?? 0)) queue.set(q.key, q);
-  for (const { key, rev = 0 } of done) if ((queue.get(key)?.rev ?? 0) <= rev) queue.delete(key);
+  for (const { key, rev = 0 } of done) if ((queue.get(key)?.rev ?? 0) <= rev) off(key, rev);
   report();
   if (!wait.length) return;
   // It will send them itself, unless it is closed before.
   clearTimeout(watch);
   watch = setTimeout(() => void (queue.size && now()), 6000);
 }
-/** The oldest edit that can go now, to iCloud or to the own server. One that waits for another stays back until that one is through. */
-const next = (own: boolean): Queued | undefined => [...queue.values()].sort((a, b) => a.at - b.at).find((x) => isOwn(x.href) === own && !x.error && !(x.after && queue.has(x.after)) && !((x.hold ?? 0) > Date.now()));
+/** The oldest edit that can go now, to iCloud or to the own server. One that waits for another stays back until that one is through, and one in a new calendar until the server has that. */
+const next = (own: boolean): Queued | undefined => [...queue.values()].sort((a, b) => a.at - b.at).find((x) => isOwn(x.href) === own && !x.error && !(x.after && queue.has(x.after)) && !((x.hold ?? 0) > Date.now()) && (!own || holds(x.calId)));
 
 /** The calendar server writes to guests the moment it hears of a change, and that cannot be unsent. So it hears of it when "Undo" has gone from the screen. */
 const REGRET = 7_000;
@@ -150,7 +159,7 @@ function enqueue(changes: Change[], before: Change[]): void {
       continue;
     }
     const rev = tick();
-    const q: Queued = { key, calId: c.calId, href: c.href, ics: c.ics, etag, base, sent: old?.sent, tries: old?.tries ?? 0, at: old?.at ?? rev, rev };
+    const q: Queued = { key, calId: c.calId, href: c.href, ics: c.ics, etag, base, sent: old?.sent, nos: old?.nos, tries: old?.tries ?? 0, at: old?.at ?? rev, rev };
     if (!isOwn(c.href) && (guests(c.ics) || guests(base))) q.hold = Date.now() + REGRET;
     // When an event moves between calendars, the original goes only once the copy has arrived.
     if (between && copy && c.ics === null) q.after = copy;
@@ -169,12 +178,13 @@ function settle(q: Queued, got: { ics?: string; etag?: string } | null): void {
   const cur = queue.get(q.key);
   if (cur && cur.rev !== q.rev) {
     // Edited again while the last version was on its way: that edit now builds on what was just saved.
-    return hold([{ ...cur, etag: got?.etag, base: got ? (got.ics ?? q.ics) : null, sent: undefined, tries: 0 }]);
+    return hold([{ ...cur, etag: got?.etag, base: got ? (got.ics ?? q.ics) : null, sent: undefined, nos: undefined, tries: 0 }]);
   }
-  queue.delete(q.key);
+  off(q.key, q.rev);
   later(db.doneQueue(q.key, q.rev));
   const done = [{ key: q.key, rev: q.rev }];
-  if (got) {
+  if (!store.calendar(q.calId)) tell({ done }); // removed in the meantime, and the event with it
+  else if (got) {
     const r: Resource = { calId: q.calId, href: q.href, etag: got.etag, ics: got.ics ?? q.ics! };
     const have = store.resource(q.key);
     if (have?.ics === r.ics) have.etag = r.etag;
@@ -213,13 +223,21 @@ async function theirsAt(href: string): Promise<Remote | null> {
 
 /** Is that what we sent ourselves, and only the answer got lost? */
 const ours = (q: Queued, theirs: Remote | null): boolean => !!q.sent?.some((x) => (theirs ? x !== null && sameEvent(theirs.ics, x) : x === null));
+/** What somebody else's version was made from: what was sent from here and got there without an answer, or else what the server had before. */
+function origin(q: Queued, theirs: Remote): string | null {
+  const no = theirs.edits?.findLast((n) => q.nos?.includes(n));
+  const got = no === undefined ? null : q.sent!.at(q.nos!.lastIndexOf(no) - q.nos!.length);
+  return got ?? q.base ?? q.sent?.find((x) => x !== null) ?? null;
+}
 
 async function send(q: Queued): Promise<void> {
   if ((q.rounds = (q.rounds ?? 0) + 1) > 5) throw new Trouble('busy', 'An event keeps changing on the server.');
-  const cur = queue.get(q.key) ?? q;
-  if (navigator.onLine) hold([{ ...cur, tries: cur.tries + 1, sent: [...(cur.sent ?? []), q.ics].slice(-6) }]);
+  const cur = queue.get(q.key);
+  if (!cur) return; // taken back, or its calendar was removed
+  if (navigator.onLine) hold([{ ...cur, tries: cur.tries + 1, sent: [...(cur.sent ?? []), q.ics].slice(-6), nos: [...(cur.nos ?? []), q.rev ?? 0].slice(-6) }]);
+  const own = isOwn(q.href);
   if (q.ics === null) {
-    const r = await (isOwn(q.href) ? putOwn(q.href, null, q.etag) : del(q.href, q.etag));
+    const r = await (own ? putOwn(q.href, null, q.etag, q.rev) : del(q.href, q.etag));
     if (r.status < 300 || r.status === 404 || r.status === 410) return settle(q, null);
     if (r.status !== 412) return refuse(q, reason(q, r.status), r.status);
     const theirs = await theirsAt(q.href);
@@ -242,7 +260,9 @@ async function send(q: Queued): Promise<void> {
     return theirs?.etag === q.etag ? settle(q, theirs) : reconcile(q, theirs);
   }
 
-  const r = await (isOwn(q.href) ? putOwn : put)(q.href, q.ics, q.etag);
+  const r = await (own ? putOwn(q.href, q.ics, q.etag, q.rev) : put(q.href, q.ics, q.etag));
+  if (own && r.status === 410) return settle(q, null);
+  if (own && r.status === 404) return lose(q.calId); // on another device, just now
   if (r.status < 300) {
     if (r.etag && !r.weak) return settle(q, { etag: r.etag });
     // No version number back means the server may have changed something: read what it made of it.
@@ -258,9 +278,9 @@ async function send(q: Queued): Promise<void> {
 /** The server has something other than what this edit was made from. */
 async function reconcile(q: Queued, theirs: Remote | null): Promise<void> {
   const cur = queue.get(q.key);
-  if (cur?.ics === null) return; // deleted here in the meantime; that goes out next
-  const mine = cur?.ics ?? q.ics!;
-  const now: Queued = { ...q, ...cur, ics: mine, etag: theirs?.etag, base: theirs?.ics ?? null, sent: undefined };
+  if (!cur || cur.ics === null) return; // taken back, or deleted here in the meantime: that goes out next
+  const mine = cur.ics;
+  const now: Queued = { ...q, ...cur, etag: theirs?.etag, base: theirs?.ics ?? null, sent: undefined, nos: undefined };
   const go = (n: Queued) => {
     hold([n]);
     return send({ ...n, rounds: q.rounds });
@@ -277,7 +297,7 @@ async function reconcile(q: Queued, theirs: Remote | null): Promise<void> {
   if (q.base && sameEvent(theirs.ics, q.base)) return go(now);
   const cal = store.calendar(q.calId);
   if (cal && q.base) came(cal, [{ href: q.href, before: q.base, after: theirs.ics }]);
-  const m = merge3(q.base, mine, theirs.ics);
+  const m = merge3(origin(q, theirs), mine, theirs.ics);
   if (sameEvent(m.ics, theirs.ics)) return settle(now, theirs); // everything of ours is in there already
   const r: Resource = { calId: q.calId, href: q.href, etag: theirs.etag, ics: m.ics };
   store.add([r]);
@@ -493,10 +513,11 @@ async function subscribe(link: string): Promise<string> {
   const url = calendarLink(link);
   const here = [...rows.values()].find((r) => r.source === 'feed' && r.url === url);
   if (here) throw new Error(tr`You already have that one. It is called ${store.calendar(here.id)?.name ?? here.name}.`);
-  const id = `feed-${Date.now().toString(36)}`;
+  const id = freshId('feed');
   const used = new Set(store.calendars.value.map((c) => c.color));
   const name = await readFeed({ id, key: id, name: tr`Subscribed calendar`, color: COLORS.find((c, i) => i % 2 && !used.has(c)) ?? COLORS[9], source: 'feed', url, readOnly: true, shared: false, order: 200 + rows.size }, true);
   tell('anew');
+  if (together.peek()) briefly(100);
   return name;
 }
 
@@ -540,6 +561,7 @@ async function birthdays(byHand: boolean): Promise<void> {
 async function wantBirthdays(): Promise<number> {
   const n = await readBorn();
   if (n) tell('anew');
+  if (n && together.peek()) briefly(100);
   return n;
 }
 
@@ -636,11 +658,29 @@ function calm(e: unknown): void {
   if (e instanceof Trouble && (e.kind === 'offline' || e.kind === 'signin')) throw e;
 }
 
+/** Calendars that were made or removed since the last time, also by a window that was closed before it could tell. */
+async function others(): Promise<void> {
+  const saved = new Map((await db.calendars()).filter((r) => r.source !== 'icloud').map((r) => [r.id, r]));
+  for (const id of [...stored]) if (!saved.has(id) && stored.delete(id) && rows.has(id)) await lose(id);
+  const more = [...saved.values()].filter((r) => !rows.has(r.id) && !out.has(r.id));
+  for (const r of more) rows.set(r.id, r);
+  for (const id of saved.keys()) stored.add(id);
+  const unseen = more.filter((r) => !store.calendar(r.id)).map((r) => r.id);
+  if (unseen.length) {
+    const list = (await db.resources()).filter((r) => unseen.includes(r.calId));
+    for (const r of list) if (r.etag) etags.set(resKey(r.calId, r.href), r.etag);
+    batch(() => {
+      show();
+      store.add(list);
+    });
+  }
+  // An edit in a calendar that is gone everywhere.
+  drop([...queue.values()].filter((q) => isOwn(q.href) && !rows.has(q.calId) && !store.calendar(q.calId)).map((q) => q.key));
+}
 /** Settings, links and own calendars. What goes wrong here is no reason to hold up the calendars. Says whether all went well. */
 async function trade(byHand = false): Promise<boolean> {
   try {
-    // Made or imported since the last time.
-    for (const r of await db.calendars()) if (r.source === 'local' && !rows.has(r.id) && store.calendar(r.id)) rows.set(r.id, r);
+    await others();
     const got = await exchange(hands, byHand);
     if (together.peek()) {
       await push(true);
@@ -678,9 +718,10 @@ async function share(on: boolean): Promise<void> {
 }
 /** Removed by hand. */
 function discarded(id: string): void {
-  const row = rows.get(id);
-  if (!row) return;
-  removed(row);
+  const cal = store.calendar(id);
+  if (!cal || !account.peek()) return;
+  out.add(id);
+  removed(cal);
   forget(id);
   briefly(100);
 }
@@ -819,6 +860,8 @@ async function leave(): Promise<void> {
     etags.clear();
     queue.clear();
     loose.clear();
+    over.clear();
+    stored.clear();
     clearTimeout(watch);
     again = false;
   };
@@ -885,7 +928,10 @@ function putBack(key: string): void {
 /** What was on this device when the app was opened: which calendars come from where, and which edits still have to go. */
 export function ready(saved: CalendarRow[], waiting: Queued[]): void {
   Object.assign(remote, { connect, disconnect, now, subscribe, birthdays: wantBirthdays, together: share, retry, putBack });
-  for (const r of saved) rows.set(r.id, r);
+  for (const r of saved) {
+    rows.set(r.id, r);
+    if (r.source !== 'icloud') stored.add(r.id);
+  }
   big();
   for (const r of store.resources()) if (r.etag) etags.set(resKey(r.calId, r.href), r.etag);
   // The queue is saved before the calendar, so after a sudden stop it knows best.

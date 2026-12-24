@@ -66,12 +66,15 @@ describe('the bag on the server', () => {
   let bag: Bag;
   let clock = T0;
   let id = '';
-  const thing = (k: string, v: unknown, rev = 0, t = clock): Thing => ({ k, v, rev, t });
+  /** No two things are done in the same moment. */
+  let n = 0;
+  const thing = (k: string, v: unknown, rev = 0, t = clock - n++): Thing => ({ k, v, rev, t });
   const say = async (m: Say, { pass = 'p1', proven = false } = {}) => (await bag.answer(pass, proven, JSON.stringify({ id, ...m })))!;
   const put = (...things: Thing[]) => say({ put: things });
   const names = (h: Heard) => h.things.map((x) => x.k);
   beforeEach(async () => {
     clock = T0;
+    n = 0;
     env = { SESSION_SECRET: 'a-secret-that-is-long-enough-for-tests' };
     box = store();
     bag = new Bag(box, env, () => clock);
@@ -109,6 +112,20 @@ describe('the bag on the server', () => {
     // Sent twice, because the answer got lost: it is like that already.
     expect(await put(thing('set:theme', 'forest', 1))).toMatchObject({ done: { 'set:theme': 2 }, held: [] });
     expect(await say({ since: 0 })).toMatchObject({ seq: 2 });
+  });
+  it('knows a change again that was in already, though the device never heard so', async () => {
+    const [mine, theirs] = [T0 - 5000, T0 - 3000];
+    await put(thing('set:theme', 'dusk', 0, mine));
+    await put(thing('set:theme', 'forest', 1, theirs));
+    expect(await put(thing('set:theme', 'dusk', 0, mine))).toMatchObject({ done: {}, held: [{ v: 'forest', rev: 2, by: [mine, theirs] }] });
+    // Put in, and deleted by somebody else: sending it once more does not bring it back. Making it again does.
+    await put(thing('cal:own-1', { name: 'Cabin' }), thing('/own-1/a.ics', 'A', 0, mine));
+    await put(thing('/own-1/a.ics', null, 4, theirs));
+    expect(await put(thing('/own-1/a.ics', 'A', 0, mine))).toMatchObject({ done: {}, held: [{ k: '/own-1/a.ics', v: null, rev: 5, by: [mine, theirs] }] });
+    expect(await put(thing('/own-1/a.ics', 'A', 0, T0))).toMatchObject({ done: { '/own-1/a.ics': 6 } });
+    // It remembers the last few, as they were said, also by a clock that is ahead.
+    for (let i = 1; i < 6; i++) await put(thing('/own-1/a.ics', `A${i}`, 5 + i, T0 + i * DAY));
+    expect((await say({ get: ['/own-1/a.ics'] })).things).toEqual([{ k: '/own-1/a.ics', v: 'A5', rev: 11, t: T0, by: [2, 3, 4, 5].map((i) => T0 + i * DAY) }]);
   });
   it('can keep that nothing was chosen, and something again after that', async () => {
     await put(thing('set:tz', 'Europe/Oslo'));

@@ -9,7 +9,7 @@ import { computed, signal } from '@preact/signals';
 import { blend, same, type Heard, type Say, type Thing } from '../core/bag.ts';
 import type { Remote } from '../core/caldav.ts';
 import { BORN } from '../core/cards.ts';
-import type { Resource } from '../core/types.ts';
+import type { Calendar, Resource } from '../core/types.ts';
 import { DEFAULTS, local, set, settings, SHARED, type Settings } from '../state.ts';
 import { account, house } from './account.ts';
 import { api, bodyOf, Trouble, type Answer, type Fetched } from './dav.ts';
@@ -31,18 +31,21 @@ interface Known {
   has: Record<string, { v: unknown; rev: number }>;
   /** When a setting was last changed here, ms. */
   late: Record<string, number>;
+  /** Settings that were sent, and no answer came: they may be there or not. */
+  sent: Record<string, { v: unknown; t: number }[]>;
   /** Removed here by hand, and the server has not heard of it yet. */
   gone: string[];
 }
-const NEW: Known = { home: '', id: '', on: true, met: false, since: 0, has: {}, late: {}, gone: [] };
+const NEW: Known = { home: '', id: '', on: true, met: false, since: 0, has: {}, late: {}, sent: {}, gone: [] };
 export const known = signal<Known>(local.get<Known>(KEY) ?? NEW);
 if (typeof window !== 'undefined') addEventListener('storage', (e) => void (e.key === KEY && (known.value = local.get<Known>(KEY) ?? NEW)));
 /** Another window may have written in the meantime, so what is stored is what counts. */
+const read = (): Known => local.get<Known>(KEY) ?? known.peek();
 const keep = (p: Partial<Known>): void => {
-  known.value = { ...(local.get<Known>(KEY) ?? known.peek()), ...p };
+  known.value = { ...read(), ...p };
   local.set(KEY, known.value);
 };
-const there = (key: string): boolean => (known.peek().has[key]?.v ?? null) !== null;
+const there = (key: string): boolean => (read().has[key]?.v ?? null) !== null;
 
 /** Whether settings, links and own calendars are the same on every device. */
 export const together = computed(() => !!account.value && known.value.home === account.value.home && !!known.value.id && known.value.on);
@@ -51,27 +54,30 @@ export const possible = computed(() => !!account.value && (house.value?.bag ?? !
 
 /** Whether this is the address of a calendar of Eventide's own, or of an event in one. */
 export const isOwn = (href: string): boolean => /^\/(?:own|file)-/.test(href);
-const nameOf = (row: CalendarRow): string | null => (row.source === 'feed' ? `link:${row.id}` : row.source === 'birthdays' ? 'born' : row.source === 'local' ? `cal:${row.id}` : null);
+/** Whether the server has this own calendar, so that events can go into it. */
+export const holds = (calId: string): boolean => there(`cal:${calId}`);
+const nameOf = ({ id, source }: Calendar): string | null => (source === 'feed' ? `link:${id}` : source === 'birthdays' ? 'born' : source === 'local' ? `cal:${id}` : null);
 
 /** While settings from elsewhere are put in place, nobody has chosen anything here. */
 let quiet = false;
 /** Something was chosen here. Says whether any of it goes along. */
 export function noted(was: Settings, now: Settings): boolean {
   const changed = quiet || !together.peek() ? [] : SHARED.filter((f) => !same(was[f], now[f]));
-  if (changed.length) keep({ late: { ...known.peek().late, ...Object.fromEntries(changed.map((f) => [f, Date.now()])) } });
+  if (changed.length) keep({ late: { ...read().late, ...Object.fromEntries(changed.map((f) => [f, Date.now()])) } });
   return changed.length > 0;
 }
-const drop = (key: string): void => keep({ gone: [...new Set([...known.peek().gone, key])] });
+const drop = (key: string): void => keep({ gone: [...new Set([...read().gone, key])] });
 /** Removed by hand, so it goes everywhere. */
-export function removed(row: CalendarRow): void {
-  const key = nameOf(row);
+export function removed(cal: Calendar): void {
+  const key = nameOf(cal);
   if (key && together.peek()) drop(key);
 }
 /** Everything is to be asked for once more. */
 export const anew = (): void => keep({ since: 0 });
 /** On signing out. What belongs to the account is there again with the next sign-in, and nobody else should find it here. */
 export function part(): void {
-  if (known.peek().id && known.peek().on) set(Object.fromEntries(SHARED.map((f) => [f, DEFAULTS[f]])));
+  const { id, on } = read();
+  if (id && on) set(Object.fromEntries(SHARED.map((f) => [f, DEFAULTS[f]])));
   known.value = NEW;
   local.drop(KEY);
 }
@@ -79,22 +85,23 @@ export function part(): void {
 // ---------------------------------------------------------------- asking the server
 
 async function say(m: Say): Promise<Heard> {
-  const body = JSON.stringify({ id: known.peek().id, ...m });
+  const body = JSON.stringify({ id: read().id, ...m });
   return JSON.parse(await bodyOf(await api('bag', { method: 'POST', body, headers: { 'content-type': 'application/json' }, keepalive: body.length < 60_000 }))) as Heard;
 }
 /** The same for a question in between. If it is another bag by now, everything has to be compared first. */
 async function ask(m: Say): Promise<Heard> {
   const r = await say(m);
-  if (r.id !== known.peek().id || !r.on) throw new Trouble('busy', 'Your server is busy. Try again in a moment.');
+  if (r.id !== read().id || !r.on) throw new Trouble('busy', 'Your server is busy. Try again in a moment.');
   return r;
 }
-/** Saves an event of an own calendar, or takes it out, and answers as the calendar server would. */
-export async function putOwn(href: string, ics: string | null, etag?: string): Promise<Answer> {
-  const r = await ask({ put: [{ k: href, v: ics, rev: Number(etag) || 0, t: Date.now() }] });
+/** Saves an event of an own calendar, or takes it out, and answers as the calendar server would. 410: this very change was there already, and the event was deleted since. */
+export async function putOwn(href: string, ics: string | null, etag?: string, t = Date.now()): Promise<Answer> {
+  const r = await ask({ put: [{ k: href, v: ics, rev: Number(etag) || 0, t }] });
   if (href in r.done) return { status: 204, etag: String(r.done[href]), text: '' };
-  return { status: r.lost.length ? 404 : 412, text: '' };
+  const [now] = r.held;
+  return { status: !now ? 404 : now.v === null && now.by?.includes(t) ? 410 : 412, text: '' };
 }
-const remote = ({ k, v, rev }: Thing): Remote => ({ href: k, etag: String(rev), ics: v as string });
+const remote = ({ k, v, rev, by }: Thing): Remote => ({ href: k, etag: String(rev), ics: v as string, edits: by });
 export async function fetchOwn(hrefs: string[]): Promise<Fetched> {
   const got = (await ask({ get: hrefs })).things.filter((x) => x.v !== null).map(remote);
   return { got, gone: hrefs.filter((h) => !got.some((g) => g.href === h)), unclear: [] };
@@ -147,21 +154,23 @@ interface Card {
 }
 const card = ({ url, name, color, order }: CalendarRow): Card => ({ ...(url && { url }), name, color, order });
 
+/** Whether a setting is another one here than it was there the last time. */
+const differs = (f: keyof Settings, has: Known['has']): boolean => !same(settings.peek()[f], has[`set:${f}`] ? has[`set:${f}`].v : DEFAULTS[f]);
 /** What is different here from what the server has. `cal`: the calendar whose events are among it. */
 function pack(h: Hands): { put: Thing[]; cal?: CalendarRow } {
-  const { has, late, gone } = known.peek();
+  const { has, late, sent, gone } = read();
   const put: Thing[] = [];
   const add = (k: string, v: unknown, t = Date.now()) => void (never.has(k) || put.push({ k, v, rev: has[k]?.rev ?? 0, t }));
   for (const k of gone) add(k, null);
   for (const f of SHARED) {
-    const had = has[`set:${f}`];
-    if (!same(settings.peek()[f], had ? had.v : DEFAULTS[f])) add(`set:${f}`, settings.peek()[f], late[f]);
+    if (differs(f, has) || sent[`set:${f}`]) add(`set:${f}`, settings.peek()[f], late[f]);
   }
   let cal: CalendarRow | undefined;
   for (const row of h.rows.values()) {
     const k = nameOf(row);
     if (!k || row.alone || gone.includes(k)) continue;
-    if (!there(k)) add(k, k === 'born' ? true : card(row));
+    if (has[k]?.v === null && k !== 'born') continue; // removed on another device, and in a moment here
+    if (!has[k]?.v) add(k, k === 'born' ? true : card(row));
     if (row.source !== 'local' || cal) continue;
     let size = 0;
     for (const { href, ics } of h.fresh(row.id)) {
@@ -182,11 +191,11 @@ const fits = (v: unknown, usual: unknown) => v === null || usual === null || (ty
  * along, what they agree on already counts for more than what it brings.
  */
 function takeSettings(things: Thing[], first: boolean): Partial<Settings> {
-  const { late } = known.peek();
-  const has = { ...known.peek().has };
+  const { late, sent } = read();
+  const has = { ...read().has };
   const patch: Record<string, unknown> = {};
   const before: Record<string, unknown> = {};
-  for (const { k, v, rev, t } of things) {
+  for (const { k, v, rev, t, by } of things) {
     const f = k.slice(4) as keyof Settings;
     if (!k.startsWith('set:') || !SHARED.includes(f) || has[k]?.rev === rev) continue;
     const [mine, usual, had] = [settings.peek()[f], DEFAULTS[f], has[k]];
@@ -197,17 +206,20 @@ function takeSettings(things: Thing[], first: boolean): Partial<Settings> {
     const odd = !fits(v, usual); // written by an Eventide that knows more than this one
     has[k] = { v: odd ? mine : v, rev };
     if (odd) continue;
-    const now = blend(had ? had.v : usual, mine, v, !first && (late[f] ?? 0) > t, !LISTS.has(f));
+    const single = !LISTS.has(f);
+    // Something from here was there already, and only the answer got lost. Then what is different here was chosen after that.
+    const own = sent[k]?.findLast((x) => by?.includes(x.t));
+    const now = blend(own ? own.v : had ? had.v : usual, mine, v, (late[f] ?? 0) > t, single);
     if (same(now, mine)) continue;
     patch[f] = now;
-    if (first && !LISTS.has(f) && !same(mine, usual)) before[f] = mine;
+    if (first && single && !same(mine, usual)) before[f] = mine;
   }
   if (Object.keys(patch).length) {
     quiet = true;
     set(patch as Partial<Settings>);
     quiet = false;
   }
-  keep({ has, late: Object.fromEntries(Object.entries(late).filter(([f]) => !same(settings.peek()[f as keyof Settings], has[`set:${f}`]?.v))) });
+  keep({ has, late: Object.fromEntries(Object.entries(read().late).filter(([f]) => differs(f as keyof Settings, has))) });
   return before as Partial<Settings>;
 }
 
@@ -227,9 +239,9 @@ function rename(from: string, to: string): void {
 async function takeCalendars(h: Hands, just: Set<string>): Promise<{ came: string[]; more: boolean }> {
   const came: string[] = [];
   let more = false;
-  const { has, id: bag } = known.peek();
+  const { has, id: bag } = read();
   for (const [k, { v, rev }] of Object.entries(has)) {
-    if (k.startsWith('set:') || known.peek().gone.includes(k)) continue;
+    if (k.startsWith('set:') || read().gone.includes(k)) continue;
     const id = k === 'born' ? BORN : k.slice(k.indexOf(':') + 1);
     const row = h.rows.get(id);
     if (row?.alone) continue;
@@ -285,7 +297,7 @@ async function twins(h: Hands): Promise<string[]> {
 /** It is another bag, or there is none any more: what was known of the versions means nothing now. */
 async function renew(h: Hands, { id, on }: Heard): Promise<void> {
   for (const row of [...h.rows.values()]) if (row.source === 'local' && row.token && (!on || row.token !== id)) await h.unmark(row);
-  keep({ id, on, met: false, since: 0, has: {}, late: {}, gone: [] });
+  keep({ id, on, met: false, since: 0, has: {}, late: {}, sent: {}, gone: [] });
 }
 /** For all devices. Off, the server keeps nothing any more, and each device goes on with what it has. */
 export const turn = async (h: Hands, on: boolean): Promise<void> => renew(h, await say({ on }));
@@ -294,14 +306,19 @@ export const turn = async (h: Hands, on: boolean): Promise<void> => renew(h, awa
 export async function exchange(h: Hands, whole = false): Promise<Arrived | null> {
   const home = account.peek()?.home;
   if (!home || house.peek()?.bag === false) return null;
-  if (known.peek().home !== home) keep({ ...NEW, home });
+  if (read().home !== home) keep({ ...NEW, home });
   if (whole) anew();
   const arrived: Arrived = { calendars: [], before: {} };
   for (let idle = 0, n = 0; idle < 3 && n < 300; n++) {
-    const { id, on, met, since } = known.peek();
+    const { id, on, met, since } = read();
     // At first it only listens: what is there already need not be put in once more.
     const { put, cal }: ReturnType<typeof pack> = met && on ? pack(h) : { put: [] };
     let r: Heard;
+    const choices = put.filter((x) => x.k.startsWith('set:'));
+    if (choices.length && navigator.onLine) {
+      const was = read().sent;
+      keep({ sent: { ...was, ...Object.fromEntries(choices.map(({ k, v, t }) => [k, [...(was[k] ?? []).filter((x) => x.t !== t), { v, t }].slice(-8)])) } });
+    }
     try {
       r = await say({ since, ...(put.length && { put }) });
     } catch (e) {
@@ -315,11 +332,11 @@ export async function exchange(h: Hands, whole = false): Promise<Arrived | null>
     if (account.peek()?.home !== home) return null; // signed out in the meantime
     if (r.id !== id || r.on !== on) await renew(h, r);
     if (!r.on) return null;
-    const first = !known.peek().met;
+    const first = !read().met;
     idle = r.things.length || Object.keys(r.done).length ? 0 : idle + 1;
 
     // What has arrived there, and what is there now.
-    const has = { ...known.peek().has };
+    const has = { ...read().has };
     const up: Remote[] = [];
     for (const { k, v } of put) {
       if (!(k in r.done)) continue;
@@ -329,11 +346,12 @@ export async function exchange(h: Hands, whole = false): Promise<Arrived | null>
     for (const k of r.lost) never.add(k);
     const things = [...r.things, ...r.held];
     for (const x of things) if (!/^(?:set:|\/)/.test(x.k) && (r.held.includes(x) || (has[x.k]?.rev ?? -1) < x.rev)) has[x.k] = { v: x.v, rev: x.rev };
-    keep({ has, gone: known.peek().gone.filter((k) => (has[k]?.v ?? null) !== null) });
+    keep({ has, gone: read().gone.filter((k) => (has[k]?.v ?? null) !== null) });
     if (up.length) await h.sent(cal!.id, up);
 
     // The settings first: they know what the calendars are called here.
     Object.assign(arrived.before, takeSettings(things, first));
+    if (choices.length) keep({ sent: Object.fromEntries(Object.entries(read().sent).filter(([k]) => !choices.some((x) => x.k === k))) });
     const { came, more } = await takeCalendars(h, new Set(things.map((x) => x.k)));
     arrived.calendars.push(...came);
     const events = new Map<string, Thing[]>();

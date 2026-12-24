@@ -12,6 +12,8 @@ export interface Thing {
   rev: number;
   /** When somebody changed it, ms. */
   t: number;
+  /** The same of the last few changes, as the devices said it. So a device knows its own again when the answer got lost. */
+  by?: number[];
 }
 export interface Say {
   /** The bag this device knows. After it was emptied it is another one. */

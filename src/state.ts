@@ -174,7 +174,8 @@ export const settings = signal<Settings>(read());
 export const chosen: { tell?: (was: Settings, now: Settings) => void } = {};
 export function set(patch: Partial<Settings>): void {
   const was = settings.value;
-  settings.value = { ...was, ...patch };
+  // Another window may have written in the meantime, so what is stored is what counts.
+  settings.value = { ...(local.get(KEY) ? read() : was), ...patch };
   local.set(KEY, settings.value);
   chosen.tell?.(was, settings.peek());
 }

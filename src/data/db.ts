@@ -14,8 +14,9 @@ export interface Queued {
   base?: string | null;
   /** When it was last edited, to tell a newer edit from the one that was sent. */
   rev?: number;
-  /** What was tried before and may have arrived although no answer came. */
+  /** What was tried before and may have arrived although no answer came, and the number each of them had. */
   sent?: (string | null)[];
+  nos?: number[];
   /** Wait until this other entry has gone through. */
   after?: string;
   /** Attempts within one sending, to stop two devices from chasing each other. */

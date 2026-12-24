@@ -127,10 +127,13 @@ export class Bag {
         }
         const page = await this.page(name);
         const old = page.get(x.k);
+        const t = Number(x.t) || now;
+        // Put in before, and changed or taken out by somebody since: that nobody told this device so is no reason to start over.
+        const past = !!old?.by?.includes(t);
         if (old ? said(old.v) === said(v) : v === null) heard.done[x.k] = old?.rev ?? 0; // it is like that already
-        else if (there(old) || x.rev ? (old?.rev ?? 0) !== x.rev : false) heard.held.push({ k: x.k, v: null, rev: 0, t: 0, ...old });
+        else if (past || ((there(old) || x.rev) && (old?.rev ?? 0) !== x.rev)) heard.held.push({ k: x.k, v: null, rev: 0, t: 0, ...old });
         else {
-          page.set(x.k, { v, rev: ++c.seq, t: Math.min(Number(x.t) || now, now) });
+          page.set(x.k, { v, rev: ++c.seq, t: Math.min(t, now), by: [...(old?.by ?? []), t].slice(-4) });
           heard.done[x.k] = c.pages[name] = c.seq;
           changed.add(name);
           if (v !== null || !x.k.startsWith('cal:')) continue;

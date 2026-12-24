@@ -140,6 +140,8 @@ export interface Remote {
   ics: string;
   /** Who wrote it last, or made it, for servers that say so. */
   by?: Author;
+  /** In a calendar of Eventide's own: the last few edits that went into it, by their numbers. */
+  edits?: number[];
 }
 export interface Author {
   name: string;
