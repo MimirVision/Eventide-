@@ -802,13 +802,12 @@ part('files next to iCloud', async ({ a, check }) => {
   await calmPage(a);
   await syncNow(a);
   check('a file calendar lives beside the synced ones', (await found(a, 'bins')).length === 1 && (await found(a, 'cabin')).length === 1);
-  await menu(a);
-  await a.locator('.syncline button').first().click();
-  await a.getByRole('button', { name: 'Sign out' }).click();
-  await a.getByRole('button', { name: 'Yes, sign out' }).click();
+  await (await toggle(a)).click();
+  await says(a, /each device has its own/);
+  await signOut(a);
   await until(async () => (await stored(a, 'calendars')).length === 1);
   await calmPage(a);
-  check('and stays after signing out', (await found(a, 'bins')).length === 1 && (await found(a, 'cabin')).length === 0);
+  check('and stays after signing out, when each device has its own', (await found(a, 'bins')).length === 1 && (await found(a, 'cabin')).length === 0);
 }, 'ada');
 
 part('links to subscribe to', async ({ ada, a, check }) => {
@@ -987,8 +986,8 @@ part('birthdays from the contacts', async ({ ada, a, check, cloud }) => {
   check('they are there when the app is opened again', await until(() => shows(a, 'Kari Berg')));
   await menu(a);
   await a.getByRole('button', { name: 'Options for Birthdays' }).click();
-  await a.getByRole('button', { name: 'Remove from this device' }).click();
-  await a.getByRole('button', { name: /Yes, remove it/ }).click();
+  await a.getByRole('button', { name: 'Remove from all your devices' }).click();
+  await a.getByRole('button', { name: /^Yes, remove it everywhere/ }).click();
   check('and go when they are not wanted', await until(async () => !(await stored(a, 'resources')).some((r) => /Kari Berg/.test(r.ics))));
   await clear(a);
   await syncNow(a);
@@ -1011,6 +1010,7 @@ const linked = async (d, asked = []) => {
   });
   return asked;
 };
+const bins = () => ({ name: 'Bins.ics', mimeType: 'text/calendar', buffer: Buffer.from(event({ uid: 'BIN', title: 'Bins out', start: ymd(1), end: ymd(2) })) });
 const PC = { viewport: { width: 1280, height: 860 }, hasTouch: false, isMobile: false };
 const subscribe = async (p, link) => {
   await menu(p);
@@ -1161,7 +1161,7 @@ part('a calendar of one\'s own on two devices', async ({ w, check }) => {
   // Opened from a file on one of them.
   await menu(p);
   await p.getByRole('button', { name: 'Connect or import' }).click();
-  await p.locator('input[type=file]').setInputFiles({ name: 'Bins.ics', mimeType: 'text/calendar', buffer: Buffer.from(event({ uid: 'BIN', title: 'Bins out', start: ymd(1), end: ymd(2) })) });
+  await p.locator('input[type=file]').setInputFiles(bins());
   await until(async () => (await cals(p)).length === 2);
   await clear(p);
   await over(p, m);
@@ -1228,7 +1228,7 @@ part('two devices that were set up apart', async ({ w, check }) => {
     await calmPage(d.page);
     await menu(d.page);
     await d.page.getByRole('button', { name: 'Connect or import' }).click();
-    await d.page.locator('input[type=file]').setInputFiles({ name: 'Bins.ics', mimeType: 'text/calendar', buffer: Buffer.from(event({ uid: 'BIN', title: 'Bins out', start: ymd(1), end: ymd(2) })) });
+    await d.page.locator('input[type=file]').setInputFiles(bins());
     await until(async () => (await cals(d.page)).length === 1);
     await clear(d.page);
   }
@@ -1251,6 +1251,7 @@ part('two devices that were set up apart', async ({ w, check }) => {
   await clear(m);
 
   old = false;
+  for (const d of [p, m]) await d.evaluate(() => localStorage.removeItem('eventide.bag')); // the version before this one had no such thing
   await p.reload();
   await p.locator('.dock').waitFor();
   check('the first one brings what it has, and says nothing', (await along(p)) && (await toast(p)) === '' && (await chosen(p)).theme === 'boathouse', await toast(p));
@@ -1260,11 +1261,111 @@ part('two devices that were set up apart', async ({ w, check }) => {
   check('it has the look of the first', (await chosen(m)).theme === 'boathouse');
   await along(m);
   check('a link that both had is there once, by its first name, and still not shown here', (await until(async () => (await names(m)) === 'Bins,Club,Family,Home & away,Our choir,Work')) && (await chosen(m)).hidden.join() === (await cals(p)).find((c) => /choir/.test(c.url))?.id, `${await names(m)} ${JSON.stringify((await chosen(m)).hidden)}`);
+  check('the message can be read to its end', await m.locator('.toast span').evaluate((e) => e.scrollHeight <= e.clientHeight + 1));
+  const back = async () => (await toggle(m), m.getByRole('button', { name: 'Use the settings this device had before' }));
+  check('there is a way back, also later on', await (await back()).count());
+  await clear(m);
   await m.getByRole('button', { name: 'Keep those from here' }).click({ timeout: 9000 }).then(() => undefined, () => check('there is a way back', false));
+  check('and one is enough', !(await (await back()).count()));
+  await clear(m);
   await over(m, p);
   check('what was chosen here can be kept, and is the same on the other', (await chosen(m)).theme === 'kelp' && (await chosen(p)).theme === 'kelp', `${(await chosen(m)).theme} ${(await chosen(p)).theme}`);
   check('nothing is there twice', (await cals(p)).length === (await cals(m)).length && (await found(p, 'bins out')).length === 1 && (await found(p, 'only on the phone')).length === 1 && (await found(m, 'bins out')).length === 1, `${await names(p)} / ${await names(m)}`);
   check('nothing is different any more', await alike(p, m));
+}, 'none');
+
+const look = async (p) => {
+  await menu(p);
+  await p.locator('.menusheet').getByRole('button', { name: 'Appearance' }).click();
+  await atRest(p);
+  const t = await p.locator('.themes .tcard.on').first().innerText();
+  await clear(p);
+  return t.trim();
+};
+
+part('somebody else on the same device', async ({ w, check }) => {
+  const { p, m } = await pair(w);
+  await make(p, 'Allotment');
+  await quick(p, 'Dig the beds tomorrow at 10 in Allotment');
+  await subscribe(p, 'webcal://work.example/me.ics');
+  await theme(p, 'Boathouse');
+  await over(p, m);
+  await menu(m);
+  await m.locator('.syncline button').first().click();
+  await m.getByRole('button', { name: 'Sign out' }).click();
+  check('it says that they come back', await m.getByText('come back when you sign in again').count());
+  await m.getByRole('button', { name: 'Yes, sign out' }).click();
+  check('signed out, nothing of it is left', (await until(async () => !(await stored(m, 'calendars')).length && !(await stored(m, 'resources')).length)) && (await bag(m)) === null && (await chosen(m)).theme === 'eventide', `${(await cals(m)).map((c) => c.name)} ${JSON.stringify(await bag(m))} ${(await chosen(m)).theme}`);
+
+  await calmPage(m);
+  await menu(m);
+  await m.getByRole('button', { name: 'Use my calendar' }).click();
+  await connect(m, ...BEN, { welcome: false });
+  await until(async () => (await stored(m, 'resources')).length === 5);
+  await clear(m);
+  await along(m);
+  check('somebody else has only their own', (await names(m)) === 'Ben,Family' && (await chosen(m)).theme === 'eventide' && (await found(m, 'dig the beds')).length === 0, `${await names(m)} ${(await chosen(m)).theme}`);
+  await make(m, 'Boat');
+  await along(m);
+  await signOut(m);
+  await until(async () => !(await stored(m, 'calendars')).length);
+  await calmPage(m);
+
+  await menu(m);
+  await m.getByRole('button', { name: 'Use my calendar' }).click();
+  await connect(m, ...ADA, { welcome: false });
+  check('signed in again, everything is back', (await says(m, /came along from your other devices/, 9000)) === true && (await until(async () => (await stored(m, 'resources')).length === 10)));
+  await clear(m);
+  await along(m);
+  check('as it was', (await names(m)) === 'Allotment,Club,Family,Home & away,Work' && (await chosen(m)).theme === 'boathouse' && (await alike(p, m)), `${await names(m)} ${await alike(p, m)}`);
+  await syncNow(p);
+  check('and the other device has noticed nothing', (await names(p)) === (await names(m)) && (await alike(p, m)), await names(p));
+}, 'none');
+
+part('two windows and another device', async ({ w, check }) => {
+  const { pc, p, m } = await pair(w);
+  const two = await pc.ctx.newPage();
+  w.watch(two, 'second window');
+  await two.goto(w.url);
+  await two.locator('.dock').waitFor();
+  await make(m, 'Allotment');
+  await quick(m, 'Dig the beds tomorrow at 10 in Allotment');
+  await theme(m, 'Boathouse');
+  await over(m, p);
+  check('what comes from another device shows in both windows', (await until(async () => (await names(two)) === (await names(p)))) && (await names(two)) === 'Allotment,Club,Family,Home & away' && (await until(async () => (await found(two, 'dig the beds')).length === 1)), `${await names(p)} / ${await names(two)}`);
+  check('so does the look', (await look(p)) === 'Boathouse' && (await look(two)) === 'Boathouse', `${await look(p)} ${await look(two)}`);
+  await Promise.all([edit(two, 'Dig the beds', { Place: 'Behind the shed' }), quick(p, 'Water the peas tomorrow at 8 in Allotment')]);
+  await over(p, m);
+  check('what is done in both goes to the other device, once', (await found(m, 'peas')).length === 1 && (await stored(m, 'resources')).filter((r) => /Behind the shed/.test(r.ics)).length === 1 && (await alike(p, m)), String(await alike(p, m)));
+  const s = await calendar(m, 'Allotment');
+  await s.getByRole('button', { name: 'Remove from all your devices' }).click();
+  await s.getByRole('button', { name: /^Yes, remove it everywhere \(2 entries\)/ }).click();
+  await over(m, two);
+  check('and what is removed there goes from both', (await until(async () => (await names(p)) === 'Club,Family,Home & away' && (await names(two)) === 'Club,Family,Home & away')) && (await alike(p, m)), `${await names(p)} / ${await names(two)}`);
+}, 'none');
+
+part('a calendar that is too large to have everywhere', async ({ w, check }) => {
+  const { p, m } = await pair(w);
+  // Nothing that could be written shorter.
+  const noise = () => Buffer.from(Array.from({ length: 2250 }, () => Math.floor(Math.random() * 256))).toString('base64');
+  const all = Array.from({ length: 900 }, (_, i) => `BEGIN:VEVENT\r\nUID:big-${i}\r\nDTSTART:${ymd(1 + (i % 300))}T100000\r\nDTEND:${ymd(1 + (i % 300))}T110000\r\nSUMMARY:Entry ${i}\r\nDESCRIPTION:${noise()}\r\nEND:VEVENT\r\n`).join('');
+  await menu(p);
+  await p.getByRole('button', { name: 'Connect or import' }).click();
+  await p.locator('input[type=file]').setInputFiles({ name: 'Archive.ics', mimeType: 'text/calendar', buffer: Buffer.from(`BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//x//EN\r\n${all}END:VCALENDAR\r\n`) });
+  await until(async () => (await cals(p)).length === 1, 20_000);
+  await clear(p);
+  check('it stays on this device, and is marked so', await until(async () => (await cals(p))[0]?.alone, 30_000), JSON.stringify((await cals(p)).map(({ name, alone, token }) => [name, alone, token])));
+  await menu(p);
+  check('which the list says', /Archive\s+only on this device, too large for the others/i.test(await p.locator('.cals').innerText()), await p.locator('.cals').innerText());
+  const s = await calendar(p, 'Archive');
+  check('and it is removed from here alone', await s.getByRole('button', { name: 'Remove from this device' }).count());
+  await clear(p);
+  await make(p, 'Allotment');
+  await quick(p, 'Dig the beds tomorrow at 10 in Allotment');
+  await over(p, m);
+  check('the rest still goes along', (await names(m)) === 'Allotment,Club,Family,Home & away' && (await found(m, 'dig the beds')).length === 1, await names(m));
+  check('and nothing waits, or says that something is wrong', !(await (await toggle(p)).locator('xpath=../../..').locator('.oops').count()) && (await line(p)).startsWith('Up to date'), await line(p));
+  check('with all of it still here', (await stored(p, 'resources')).filter((r) => /big-/.test(r.ics)).length === 900);
 }, 'none');
 
 part('a link in an older alphabet', async ({ ada, a, check }) => {

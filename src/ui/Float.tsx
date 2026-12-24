@@ -25,7 +25,7 @@ export function Toast() {
   return (
     <div class="toast" ref={ref} role="status" aria-live="polite">
       {t && (
-        <div key={t.n}>
+        <div key={t.n} class={t.action && t.text.length + t.action.label.length > 62 ? 'tall' : undefined}>
           <span>{t.text}</span>
           {t.action && <button onClick={() => { toast.value = null; t.action!.run(); }}>{t.action.label}</button>}
         </div>

@@ -760,6 +760,8 @@ export const NB: Record<string, string> = {
   'Your settings came along from your other devices': 'Innstillingene kom med fra de andre enhetene dine',
   'the settings': 'innstillingene',
   'Keep those from here': 'Behold de herfra',
+  'Use the settings this device had before': 'Bruk innstillingene denne enheten hadde før',
+  'The settings from here apply from now on': 'Innstillingene herfra gjelder fra nå av',
   'Your server is busy. Try again in a moment.': 'Serveren din er opptatt. Prøv igjen om litt.',
   'That is too much to have on every device.': 'Det er for mye til å ha på alle enhetene.',
   'This server cannot keep anything.': 'Denne serveren kan ikke oppbevare noe.',

@@ -1,6 +1,6 @@
 # Eventide
 
-A calendar where every day is a layer of water: full days ride high, open days lie flat. It is a web app that you add to your Home Screen, with two-way iCloud sync, shared calendars included, and notifications that arrive while it is closed.
+A calendar where every day is a layer of water: full days ride high, open days lie flat. It is a web app that you add to your Home Screen, with two-way iCloud sync, shared calendars included, notifications that arrive while it is closed, and the same calendars and settings on your phone and your computer.
 
 Everything is already built. You need [Node.js](https://nodejs.org) 22.19 or newer, a terminal opened in this folder, and iPhones with iOS 17.5 or newer.
 
@@ -49,9 +49,21 @@ Every calendar in your iCloud appears, the ones others share with you too. Each 
 
 If you want to look around in your own calendars first, turn on **Only look, to begin with** before you connect. Nothing can then be changed from that phone, until you turn it off for a calendar: under *Calendars*, behind its three dots.
 
+### The same on every device
+
+Connect with the same Apple Account on each of your devices. On a computer, open the same address in a browser and connect there. That account is your user, there is no other one to make. These are then the same everywhere:
+
+- how the app looks, your place, the names and colours you give to calendars, and most other settings;
+- links you subscribe to, one for a work calendar included, and birthdays from your contacts;
+- calendars that are only in Eventide, also those opened from a file.
+
+Each device decides for itself which calendars are shown, how a week and the hours are laid out, whether it may only look, and what it notifies you of. If two devices were in use before they knew of each other, both keep all their links and calendars, the settings are those of the one you open first, and the other one offers *Keep those from here*.
+
+To have each device by itself, open *Calendars*, *iCloud*, and turn off *The same on all your devices*. Nothing disappears from them, and your server deletes its copy.
+
 ### A work calendar from Outlook
 
-It can be added to look at, not to change. In Outlook in the browser, go to **Settings**, **Calendar**, **Shared calendars**, and under **Publish a calendar** choose yours and press **Publish**. Copy the **ICS** link. In Eventide, open *Calendars*, *Connect or import*, and paste it there; each phone needs it once.
+It can be added to look at, not to change. In Outlook in the browser, go to **Settings**, **Calendar**, **Shared calendars**, and under **Publish a calendar** choose yours and press **Publish**. Copy the **ICS** link. In Eventide, open *Calendars*, *Connect or import*, and paste it there. Once is enough, your other devices then get it by themselves.
 
 Anyone who has that link can read the calendar, so ask at work whether you may. If there is nothing to publish, your employer has turned it off. Eventide reads the link again every 15 minutes while it is open, but Outlook itself can take longer to update it. With notifications turned on, your server reads it too, about every half hour, and rings for what is in it.
 
@@ -107,16 +119,20 @@ It prints an `https` address that only your own devices can open. Install the ap
 
 ## Where your data is
 
-- **On the phone:** a full copy of your calendars, so the app opens instantly and works offline.
-- **At Apple:** the calendars themselves, as before. Stop using Eventide and nothing is lost.
-- **On your server:** nothing, as long as notifications are off. It passes requests on to iCloud. Your app-specific password sits in an encrypted cookie on your phone, and only your server has the key.
-- **On your server, with notifications on:** it has to look at your calendars while the app is closed. So it keeps that password, the events still to come, the birthdays if you have those in Eventide, what you want to be told, and the address of each phone at Apple. All of it is encrypted with `SESSION_SECRET`, and deleted when the last phone turns notifications off or signs out. On Cloudflare it lies in a Durable Object of your own account, at home in the `.data` folder.
+- **On each device:** a full copy of your calendars, so the app opens instantly and works offline.
+- **At Apple:** your iCloud calendars themselves, as before. Stop using Eventide and nothing in them is lost.
+- **On your server, so that every device has the same:** your settings, the links you subscribe to, and the calendars that are only in Eventide, with what is in them. Nothing of your iCloud calendars. It is deleted when you turn *The same on all your devices* off, or when no device has asked for it for 400 days.
+- **On your server, with notifications on:** it has to look at your calendars while the app is closed. So it keeps your app-specific password, the events still to come, the birthdays if you have those in Eventide, what you want to be told, and the address of each phone at Apple. It is deleted when the last phone turns notifications off or signs out.
+- **On your server, with both of these off:** nothing but a note that they are off. It passes requests on to iCloud. Your app-specific password sits in an encrypted cookie on the device, and only your server has the key.
+
+What the server keeps is encrypted with `SESSION_SECRET`. On Cloudflare it lies in Durable Objects of your own account, at home in the `.data` folder.
+
 - **Notifications** travel through Apple's servers, encrypted so that only your phone can read them.
 - **Birthdays:** if you ask for them, the app looks once a day whether your iCloud contacts have changed, and then fetches the cards of those with a birthday. iCloud sends whole cards. The app keeps the name and the date of birth and throws the rest away; your server only passes them on.
 - **Addresses** are looked up while you type in the *Place* field of an event, at [Photon](https://photon.komoot.io), a free service on top of [OpenStreetMap](https://www.openstreetmap.org/copyright). It receives what you type there, roughly where your calendar's place is (to about 10 km), and your IP address. The same goes for a place you name while writing something new ("at Corner Café"): those words are looked up, and nothing else about the event.
 - **Weather** comes from [Open-Meteo](https://open-meteo.com), which receives the coordinates of the place you picked and, like any website, your IP address. No account, no name, no events.
 
-Signing out removes the iCloud calendars from the device. To cut off access completely, delete the app-specific password at Apple.
+Signing out removes from the device all that is at Apple or kept on your server, and it comes back when you sign in again. To cut off access completely, delete the app-specific password at Apple.
 
 ## Good to know
 
@@ -150,7 +166,7 @@ Signing out removes the iCloud calendars from the device. To cut off access comp
 | Name | What it does |
 | --- | --- |
 | `ALLOWED_USERS` | Only these Apple Accounts may sign in, separated by commas. |
-| `SESSION_SECRET` | The key for the encrypted cookie and for all that is kept for notifications. Made for you. Change it to sign everybody out and delete the rest. |
+| `SESSION_SECRET` | The key for the encrypted cookie and for all that the server keeps. Made for you. Change it to sign everybody out and delete the rest. |
 | `CALDAV_SERVERS` | Other CalDAV servers to offer besides iCloud, for example `https://dav.example.com`. |
 | `CHECK_EVERY` | How often the server looks for changes while notifications are on, in minutes. Left out: every 5 by day, every 20 at night. |
 
@@ -173,6 +189,6 @@ npm run dev
 | `src/core` | The calendar itself: dates, time zones, repeats, holidays, sun and moon, colours. No screens. |
 | `src/data` | Storage on the device and the sync with iCloud. |
 | `src/views`, `src/ui` | What you see and touch. |
-| `server` | The part that talks to Apple and sends the notifications, for Node and (through `worker.ts`) Cloudflare. |
+| `server` | The part that talks to Apple, sends the notifications and keeps what is to be the same on every device, for Node and (through `worker.ts`) Cloudflare. |
 
 Typefaces: Familjen Grotesk, Newsreader and Anybody (SIL Open Font License). Icons: Phosphor (MIT). Both come with the app and load from nowhere else. Their licences are in `public/licenses.txt`.

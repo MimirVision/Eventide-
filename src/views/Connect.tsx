@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { many } from '../core/locale.ts';
 import { heard, tr, trx } from '../core/words.ts';
 import { account, behind, house, remote, servers, sync } from '../data/account.ts';
-import { known, possible, together } from '../data/bag.ts';
+import { former, goBack, known, possible, together } from '../data/bag.ts';
 import { forgetAll, importFiles, lock } from '../data/library.ts';
 import { report } from '../data/report.ts';
 import { Toggle } from '../ui/bits.tsx';
@@ -208,6 +208,7 @@ function Along() {
       </div>
       {wrong && <p class="oops" role="alert"><Icon name="warning-circle" size={17} />{wrong}</p>}
       <p class="fine">{on ? tr`Sign in the same way on another device, and they are there. Your server keeps them, encrypted. What is shown, how, and what you are notified of is up to each device.` : tr`Each device has its own, and your server keeps nothing of it.`}</p>
+      {former.value && <button class="linkish" onClick={goBack}>{tr`Use the settings this device had before`}</button>}
     </>
   );
 }

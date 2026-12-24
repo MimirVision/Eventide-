@@ -366,6 +366,8 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bord
 .signin .fine svg { display: inline; vertical-align: -2px; margin-right: 3px; }
 .connect p { font-size: 16px; line-height: 1.42; }
 .connect p.fine { font-size: 13.500px; }
+/* What is said below a switch belongs to it. */
+.connect .group { margin: 8px 0 4px; }
 .connect .primary { margin-top: 12px; }
 .bobber { width: 13px; height: 13px; border-radius: 50%; background: currentColor; animation: hop .7s ease-in-out infinite alternate; }
 @keyframes hop { from { transform: translateY(5px); } to { transform: translateY(-5px); } }

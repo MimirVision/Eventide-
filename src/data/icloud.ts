@@ -17,9 +17,9 @@ import { mark } from '../core/news.ts';
 import { plainTitle } from '../core/store.ts';
 import { resKey, type Calendar, type Resource } from '../core/types.ts';
 import { lang, tr } from '../core/words.ts';
-import { chosen, local, mode, outbox, say, set, store } from '../state.ts';
+import { chosen, local, mode, outbox, say, store } from '../state.ts';
 import { account, alone, behind, LEAVING, links, remote, setSync, stuck, sync } from './account.ts';
-import { anew, exchange, fetchOwn, holds, isOwn, joined, noted, part, putOwn, removed, together, turn, type Arrived, type Hands } from './bag.ts';
+import { anew, exchange, fetchOwn, goBack, holds, isOwn, joined, noted, part, putOwn, removed, together, turn, type Arrived, type Hands } from './bag.ts';
 import { mine, quit } from './bell.ts';
 import { api, bodyOf, changesSince, del, feel, fetchBetween, fetchBorn, fetchEvents, icsOf, listAll, listCalendars, put, stop, Trouble } from './dav.ts';
 import { db, later, noRoom, type CalendarRow, type Queued } from './db.ts';
@@ -710,7 +710,7 @@ function greet({ calendars, before }: Arrived): void {
   const names = calendars.length > 3 ? [many(calendars.length, 'calendar')] : calendars;
   if (!Object.keys(before).length) return void (names.length && say(tr`${andList(names)} came along from your other devices`, undefined, 5000));
   const what = names.length ? tr`${andList([...names, tr`the settings`])} came along from your other devices` : tr`Your settings came along from your other devices`;
-  say(what, { label: tr`Keep those from here`, run: () => set(before) }, 15_000);
+  say(what, { label: tr`Keep those from here`, run: goBack }, 15_000);
 }
 async function share(on: boolean): Promise<void> {
   await locked(() => turn(hands, on));

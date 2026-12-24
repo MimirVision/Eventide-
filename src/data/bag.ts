@@ -11,7 +11,8 @@ import type { Remote } from '../core/caldav.ts';
 import { BORN } from '../core/cards.ts';
 import { mark } from '../core/news.ts';
 import type { Calendar, Resource } from '../core/types.ts';
-import { DEFAULTS, local, set, settings, SHARED, type Settings } from '../state.ts';
+import { tr } from '../core/words.ts';
+import { DEFAULTS, local, say, set, settings, SHARED, type Settings } from '../state.ts';
 import { account, house } from './account.ts';
 import { api, bodyOf, Trouble, type Answer, type Fetched } from './dav.ts';
 import type { CalendarRow } from './db.ts';
@@ -36,6 +37,8 @@ interface Known {
   sent: Record<string, { v: unknown; t: number }[]>;
   /** Removed here by hand, and the server has not heard of it yet. */
   gone: string[];
+  /** What was chosen here before this device took over what the others had, and when that was. */
+  before?: { at: number; was: Partial<Settings> };
 }
 const NEW: Known = { home: '', id: '', on: true, met: false, since: 0, has: {}, late: {}, sent: {}, gone: [] };
 export const known = signal<Known>(local.get<Known>(KEY) ?? NEW);
@@ -75,6 +78,16 @@ export function noted(was: Settings, now: Settings): boolean {
   if (changed.length) keep({ late: { ...read().late, ...Object.fromEntries(changed.map((f) => [f, Date.now()])) } });
   return changed.length > 0 && joined();
 }
+/** For some days one can go back to that. */
+export const former = computed(() => (known.value.before && Date.now() - known.value.before.at < 7 * 86_400_000 ? known.value.before.was : null));
+export function goBack(): void {
+  const was = former.peek();
+  if (!was) return;
+  set(was);
+  keep({ before: undefined });
+  say(tr`The settings from here apply from now on`);
+}
+
 const drop = (key: string): void => keep({ gone: [...new Set([...read().gone, key])] });
 /** Removed by hand, so it goes everywhere. */
 export function removed(cal: Calendar): void {
@@ -93,13 +106,13 @@ export function part(): void {
 
 // ---------------------------------------------------------------- asking the server
 
-async function say(m: Say): Promise<Heard> {
+async function call(m: Say): Promise<Heard> {
   const body = JSON.stringify({ id: read().id, ...m });
   return JSON.parse(await bodyOf(await api('bag', { method: 'POST', body, headers: { 'content-type': 'application/json' }, keepalive: body.length < 60_000 }))) as Heard;
 }
 /** The same for a question in between. If it is another bag by now, everything has to be compared first. */
 async function ask(m: Say): Promise<Heard> {
-  const r = await say(m);
+  const r = await call(m);
   if (r.id !== read().id || !r.on) throw new Trouble('busy', 'Your server is busy. Try again in a moment.');
   return r;
 }
@@ -225,6 +238,7 @@ function takeSettings(things: Thing[], first: boolean): Partial<Settings> {
     patch[f] = now;
     if (first && single && !same(mine, usual)) before[f] = mine;
   }
+  if (Object.keys(before).length) keep({ before: { at: Date.now(), was: { ...former.peek(), ...before } } });
   if (Object.keys(patch).length) settle(patch as Partial<Settings>);
   keep({ has, late: Object.fromEntries(Object.entries(read().late).filter(([f]) => differs(f as keyof Settings, has))) });
   return before as Partial<Settings>;
@@ -308,7 +322,7 @@ async function renew(h: Hands, { id, on }: Heard): Promise<void> {
   keep({ id, on, met: false, since: 0, has: {}, late: read().id ? {} : read().late, sent: {}, gone: [] });
 }
 /** For all devices. Off, the server keeps nothing any more, and each device goes on with what it has. */
-export const turn = async (h: Hands, on: boolean): Promise<void> => renew(h, await say({ on }));
+export const turn = async (h: Hands, on: boolean): Promise<void> => renew(h, await call({ on }));
 
 /** Compares this device with the bag, in both directions. `whole`: with everything in it, in case something was missed. */
 export async function exchange(h: Hands, whole = false): Promise<Arrived | null> {
@@ -328,7 +342,7 @@ export async function exchange(h: Hands, whole = false): Promise<Arrived | null>
       keep({ sent: { ...was, ...Object.fromEntries(choices.map(({ k, v, t }) => [k, [...(was[k] ?? []).filter((x) => x.t !== t), { v, t }].slice(-8)])) } });
     }
     try {
-      r = await say({ since, ...(put.length && { put }) });
+      r = await call({ since, ...(put.length && { put }) });
     } catch (e) {
       if (!(e instanceof Trouble) || e.status !== 413 || !cal) throw e;
       // Too much to have on every device. It stays on this one, and the rest goes on.
