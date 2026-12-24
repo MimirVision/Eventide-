@@ -18,6 +18,7 @@ import { Pager } from '../ui/Pager.tsx';
 import { Swell } from '../ui/swell.ts';
 import { dayBg, dayBlock, dayInk, fahrenheit, focus, forecast, goTo, landing, names, nowMin, openDay, push, set, settings, store, tintChrome, today, view, weekStart } from '../state.ts';
 import { carried, carriedFrom, dropDay, holdEvents } from './drop.ts';
+import { Dot } from './Dot.tsx';
 import { firstLines, goesOn, isBar, rowsFor, tint, type Row } from './rows.ts';
 import { HourGrid, hourPx, hourRange } from './HourGrid.tsx';
 import { sky, skyVars, Stars } from './Sky.tsx';
@@ -277,7 +278,7 @@ function Cards({ first }: { first: Day }) {
             <ul ref={i ? undefined : list}>
               {show.map((r, k) => (
                 <li key={r.key} data-occ={r.occ?.id} class={`${r.kind}${r.done ? ' done' : ''}${r.occ && carried.value === r.occ.id ? ' lifted' : ''}`}>
-                  {r.occ && <s class="dot" style={tint(r.occ)} />}
+                  {r.occ && <Dot o={r.occ} />}
                   <span class="tx"><span>{r.time && <time>{r.time}</time>}{r.text}</span>{isBar(r) && <small>{goesOn(r)}</small>}</span>
                   {more > 0 && k === show.length - 1 && <em>+{more}</em>}
                 </li>

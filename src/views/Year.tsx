@@ -5,6 +5,7 @@ import { toHex } from '../core/color.ts';
 import { many } from '../core/locale.ts';
 import { shade } from '../core/theme.ts';
 import { crestPath, seeded, smooth } from '../core/waves.ts';
+import { tr } from '../core/words.ts';
 import { Seg } from '../ui/bits.tsx';
 import { away } from '../ui/Dock.tsx';
 import { HeadActions, Title, Turn } from '../ui/Head.tsx';
@@ -48,7 +49,7 @@ export function YearView() {
       </header>
       <div class="tools">
         <CalendarChips />
-        {!cramped && <Seg small label="Year layout" value={mode} options={[['ridge', 'Swell'], ['dates', 'Dates']]} onChange={(v) => set({ year: v })} />}
+        {!cramped && <Seg small label={tr`Year layout`} value={mode} options={[['ridge', tr`Waves`], ['dates', tr`Dates`]]} onChange={(v) => set({ year: v })} />}
       </div>
       <div class="year-pages" ref={box} style={wide.value ? undefined : `--mini:${row.toFixed(1)}px`}>
         <Pager axis="y" index={y} min={thisYear - 60} max={thisYear + 60} onNear={go} onIndex={() => undefined} deep={mode === 'ridge' ? 86 : undefined} label="Years">

@@ -1,5 +1,6 @@
 /** Everything that depends on the device's language and region, in one place. */
 import { DAY_MS, dow, fromDay, type Day } from './cal.ts';
+import { lang, tr } from './words.ts';
 
 export interface LocaleInfo {
   tag: string;
@@ -139,10 +140,20 @@ export class Names {
 }
 
 /** "Monday, Tuesday and Friday" */
-export const andList = (words: string[]): string => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`);
+export const andList = (words: string[]): string => (words.length < 2 ? words.join('') : tr`${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`);
 
-/** "1 calendar", "2 calendars" */
-export const many = (n: number, one: string, more = `${one}s`): string => `${n} ${n === 1 ? one : more}`;
+/** "1 calendar", "2 calendars", in English here as everywhere. */
+export const many = (n: number, one: string, more = `${one}s`): string => `${n} ${tr(n === 1 ? one : more)}`;
+
+/** "Norway", in the language of the interface. */
+export function countryName(code: string, english: string): string {
+  if (lang.value === 'en') return english;
+  try {
+    return new Intl.DisplayNames([lang.value], { type: 'region' }).of(code) ?? english;
+  } catch {
+    return english;
+  }
+}
 
 /** Keeps "Stand-up" in one piece when a sentence wraps. */
 export const unbroken = (s: string): string => s.replace(/(\S-)(?=\S)/g, '$1\u2060');
@@ -150,12 +161,12 @@ export const unbroken = (s: string): string => s.replace(/(\S-)(?=\S)/g, '$1\u20
 /** "2 h 15 min", used for lengths and gaps. */
 export function span(min: number): string {
   min = Math.round(min);
-  if (min < 60) return `${min} min`;
+  if (min < 60) return tr`${min} min`;
   const d = Math.floor(min / 1440);
   const h = Math.floor((min % 1440) / 60);
   const m = min % 60;
-  if (d) return `${d} ${d === 1 ? 'day' : 'days'}${h ? ` ${h} h` : ''}`;
-  return `${h} h${m ? ` ${m} min` : ''}`;
+  if (d) return `${many(d, 'day')}${h ? ` ${tr`${h} h`}` : ''}`;
+  return `${tr`${h} h`}${m ? ` ${tr`${m} min`}` : ''}`;
 }
 
 /** "28 March" is the one that comes next, or was not long ago. Any other needs its year. */
@@ -163,16 +174,12 @@ export const distant = (d: Day, today: Day): boolean => d < today - 180 || d > t
 
 export function relativeDay(d: Day, today: Day): string {
   const n = d - today;
-  if (n === 0) return 'Today';
-  if (n === 1) return 'Tomorrow';
-  if (n === -1) return 'Yesterday';
+  if (n === 0) return tr`Today`;
+  if (n === 1) return tr`Tomorrow`;
+  if (n === -1) return tr`Yesterday`;
   const a = Math.abs(n);
-  let s: string;
-  if (a < 14) s = `${a} days`;
-  else if (a < 60) s = `${Math.round(a / 7)} weeks`;
-  else if (a < 700) s = `${Math.round(a / 30.44)} months`;
-  else s = `${Math.round(a / 365.25)} years`;
-  return n > 0 ? `In ${s}` : `${s} ago`;
+  const s = a < 14 ? many(a, 'day') : a < 60 ? many(Math.round(a / 7), 'week') : a < 700 ? many(Math.round(a / 30.44), 'month') : many(Math.round(a / 365.25), 'year');
+  return n > 0 ? tr`In ${s}` : tr`${s} ago`;
 }
 
 export const sameMonth = (a: Day, b: Day) => {

@@ -34,6 +34,12 @@ export function tr(s: string | TemplateStringsArray, ...args: unknown[]): string
   return fill(BOOKS[lang.value]?.[key] ?? bare(key), args);
 }
 
+/** The same for a sentence with something in it that is no text: a link, a name in bold. */
+export function trx<T>(s: TemplateStringsArray, ...parts: T[]): (string | T)[] {
+  const key = keyOf(s.map((x, i) => x ?? s.raw[i]));
+  return (BOOKS[lang.value]?.[key] ?? bare(key)).split(/\{(\d)\}/).map((x, i) => (i % 2 ? parts[Number(x)] : x));
+}
+
 let shapes: { of: Lang; list: [RegExp, string][] } | undefined;
 /** What was put into words elsewhere, by the server or before the language was changed. */
 export function heard(said: string): string {

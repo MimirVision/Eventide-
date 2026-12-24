@@ -76,6 +76,12 @@ export function contrast(a: RGB, b: RGB): number {
   return (x + 0.05) / (y + 0.05);
 }
 
+/** Black or white, whichever is easier to read on this. */
+export function inkOn(hex: string): string {
+  const rgb = hexToRgb(hex);
+  return ['#08131c', '#ffffff'].sort((a, b) => contrast(hexToRgb(b), rgb) - contrast(hexToRgb(a), rgb))[0];
+}
+
 /** Interpolate two OKLCH colours, taking the short way round the hue wheel. */
 export function mix(a: LCH, b: LCH, t: number): LCH {
   let dh = ((b.h - a.h + 540) % 360) - 180;

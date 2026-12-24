@@ -1,9 +1,9 @@
 /** Calendars first, then the rest of the house. */
-import { useState } from 'preact/hooks';
+import { useMemo, useState } from 'preact/hooks';
 import { toHex } from '../core/color.ts';
 import { many, relativeDay } from '../core/locale.ts';
-import { contacts } from '../core/people.ts';
-import { tr } from '../core/words.ts';
+import { contacts, suggestFamily } from '../core/people.ts';
+import { heard, tr } from '../core/words.ts';
 import { account, links, remote, stuck, sync } from '../data/account.ts';
 import { bin, fresh, told } from '../data/journal.ts';
 import { COLORS, dress, freshColor, lock, newCalendar, removeCalendar } from '../data/library.ts';
@@ -15,13 +15,13 @@ import { mode, now, palette, pop, push, say, set, settings, inUse, store, today,
 /** "2 min ago", refreshed with the clock. */
 export const ago = (t: number): string => {
   const m = Math.round((now.value - t) / 60_000);
-  return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : relativeDay(Math.floor(t / 86_400_000), Math.floor(now.value / 86_400_000)).toLowerCase();
+  return m < 1 ? tr`just now` : m < 60 ? tr`${tr`${m} min`} ago` : m < 1440 ? tr`${tr`${Math.round(m / 60)} h`} ago` : relativeDay(Math.floor(t / 86_400_000), Math.floor(now.value / 86_400_000)).toLowerCase();
 };
 
 /** One missed answer is nothing to worry about, an hour of them is. */
 const silent = (id: string): string => {
   const l = links.value[id];
-  return l?.mute && now.value - l.read > 3_600_000 ? `the link does not answer, last read ${ago(l.read)}` : '';
+  return l?.mute && now.value - l.read > 3_600_000 ? tr`the link does not answer, last read ${ago(l.read)}` : '';
 };
 
 const sentence = (parts: string[]) => {
@@ -31,13 +31,13 @@ const sentence = (parts: string[]) => {
 
 export function SyncLine() {
   const s = sync.value;
-  const wait = s.waiting ? `${many(s.waiting, 'change')} waiting` : '';
+  const wait = s.waiting ? tr`${many(s.waiting, 'change')} waiting` : '';
   const text =
-    s.phase === 'signin' ? 'Apple wants you to sign in again'
-      : s.phase === 'offline' ? [s.note || 'Offline', wait || (s.last ? `last checked ${ago(s.last)}` : '')].filter(Boolean).join(', ')
-        : s.phase === 'problem' ? s.note || 'Could not reach iCloud'
-          : s.phase === 'working' ? s.note || 'Checking iCloud'
-            : s.last ? `Up to date, ${ago(s.last)}` : 'Connected';
+    s.phase === 'signin' ? tr`Apple wants you to sign in again`
+      : s.phase === 'offline' ? [heard(s.note) || tr`Offline`, wait || (s.last ? tr`last checked ${ago(s.last)}` : '')].filter(Boolean).join(', ')
+        : s.phase === 'problem' ? heard(s.note) || tr`Could not reach iCloud`
+          : s.phase === 'working' ? heard(s.note) || tr`Checking iCloud`
+            : s.last ? tr`Up to date, ${ago(s.last)}` : tr`Connected`;
   const icon: IconName = s.phase === 'signin' || s.phase === 'problem' ? 'cloud-x' : s.phase === 'offline' ? 'cloud-slash' : s.phase === 'working' ? 'cloud-arrow-up' : 'cloud-check';
   return (
     <div class="syncline">
@@ -48,7 +48,7 @@ export function SyncLine() {
           <em>{text}</em>
         </span>
       </button>
-      <button class={`round${s.phase === 'working' ? ' spin' : ''}`} onClick={() => void remote.now?.(true)} aria-label="Check iCloud now">
+      <button class={`round${s.phase === 'working' ? ' spin' : ''}`} onClick={() => void remote.now?.(true)} aria-label={tr`Check iCloud now`}>
         <Icon name="arrows-clockwise" size={19} />
       </button>
     </div>
@@ -62,10 +62,10 @@ export function Stuck() {
     <ul class="stuck">
       {stuck.value.map((s) => (
         <li key={s.key} class="callout">
-          <p>{s.why}. Your version is still on this device.</p>
+          <p>{heard(s.why)}. {tr`Your version is still on this device.`}</p>
           <div>
-            <button class="primary small" onClick={() => remote.retry?.(s.key)}>Try again</button>
-            <button class="linkish" onClick={() => remote.putBack?.(s.key)}>Discard my change</button>
+            <button class="primary small" onClick={() => remote.retry?.(s.key)}>{tr`Try again`}</button>
+            <button class="linkish" onClick={() => remote.putBack?.(s.key)}>{tr`Discard my change`}</button>
           </div>
         </li>
       ))}
@@ -92,19 +92,19 @@ function Sets() {
   };
   return (
     <div class="sets">
-      <div class="wrapchips" role="group" aria-label="Sets of calendars">
-        <Chip on={shown.length === cals.length && !cur} onClick={() => useSet(null)}>All</Chip>
+      <div class="wrapchips" role="group" aria-label={tr`Sets of calendars`}>
+        <Chip on={shown.length === cals.length && !cur} onClick={() => useSet(null)}>{tr`All`}</Chip>
         {sets.map((s) => <Chip key={s.id} on={cur?.id === s.id} onClick={() => useSet(s)}>{s.name}</Chip>)}
-        {naming === null && !cur && <Chip icon="plus" onClick={() => setNaming('')}>Set</Chip>}
+        {naming === null && !cur && <Chip icon="plus" onClick={() => setNaming('')}>{tr`Set¦of calendars`}</Chip>}
       </div>
       {naming !== null && (
         <form class="setname" onSubmit={(e) => { e.preventDefault(); save(); }}>
-          <input ref={(x) => x?.focus()} value={naming} onInput={(e) => setNaming(e.currentTarget.value)} onBlur={() => !naming.trim() && setNaming(null)} placeholder={shown.length < cals.length ? `Name the ${many(shown.length, 'calendar')} ticked below` : 'Name it, then untick what is not in it'} aria-label="Name of the set" maxLength={24} autocomplete="off" />
-          {naming.trim() && <button class="primary small">Save</button>}
+          <input ref={(x) => x?.focus()} value={naming} onInput={(e) => setNaming(e.currentTarget.value)} onBlur={() => !naming.trim() && setNaming(null)} placeholder={shown.length < cals.length ? tr`Name the ${many(shown.length, 'calendar')} ticked below` : tr`Name it, then untick what is not in it`} aria-label={tr`Name of the set`} maxLength={24} autocomplete="off" />
+          {naming.trim() && <button class="primary small">{tr`Save`}</button>}
         </form>
       )}
-      {was && naming === null && <button class="setact" onClick={() => set({ sets: sets.map((s) => (s.id === was.id ? { ...s, cals: shown } : s)) })}>Make {was.name} look like this</button>}
-      {cur && <button class="setact" onClick={() => { const { value: s } = settings; set({ sets: s.sets.filter((x) => x.id !== cur.id), set: null }); say(`${cur.name} is no longer a set`, { label: 'Undo', run: () => set({ sets: s.sets, set: s.set }) }); }}>Remove the set {cur.name}</button>}
+      {was && naming === null && <button class="setact" onClick={() => set({ sets: sets.map((s) => (s.id === was.id ? { ...s, cals: shown } : s)) })}>{tr`Make ${was.name} look like this`}</button>}
+      {cur && <button class="setact" onClick={() => { const { value: s } = settings; set({ sets: s.sets.filter((x) => x.id !== cur.id), set: null }); say(tr`${cur.name} is no longer a set`, { label: tr`Undo`, run: () => set({ sets: s.sets, set: s.set }) }); }}>{tr`Remove the set ${cur.name}`}</button>}
     </div>
   );
 }
@@ -113,6 +113,8 @@ export function MenuSheet({ n, leaving }: { n: number; leaving?: boolean }) {
   const cals = store.calendars.value;
   const hidden = settings.value.hidden;
   const drifting = contacts(store, settings.value.friends, today.value, now.value).filter((c) => c.drift > 1 && !c.next);
+  const { family } = settings.value;
+  const unknown = useMemo(() => !family.length && suggestFamily(store, family, today.value).length > 0, [family, store.version.value]);
   const p = palette.value;
   // Themes are tried on against the app itself, so this sheet steps aside.
   const go = (l: Layer) => {
@@ -131,11 +133,11 @@ export function MenuSheet({ n, leaving }: { n: number; leaving?: boolean }) {
     </li>
   );
   return (
-    <Sheet n={n} leaving={leaving} title="Calendars" class="menusheet">
+    <Sheet n={n} leaving={leaving} title={tr`Calendars`} class="menusheet">
       {mode.value === 'sample' ? (
         <div class="callout">
-          <p>You are looking at a made-up household. Bring in your own calendar when you want to see how it feels.</p>
-          <button class="primary small" onClick={() => go({ kind: 'connect' })}>Use my calendar</button>
+          <p>{tr`You are looking at a made-up household. Bring in your own calendar when you want to see how it feels.`}</p>
+          <button class="primary small" onClick={() => go({ kind: 'connect' })}>{tr`Use my calendar`}</button>
         </div>
       ) : (
         account.value && <SyncLine />
@@ -149,15 +151,15 @@ export function MenuSheet({ n, leaving }: { n: number; leaving?: boolean }) {
             <li key={c.id}>
               <label>
                 <span class={`box${on ? ' on' : ''}`} style={`--c:${c.color}`}>
-                  <input type="checkbox" checked={on} onChange={() => toggleCalendar(c.id)} aria-label={`Show ${c.name}`} />
+                  <input type="checkbox" checked={on} onChange={() => toggleCalendar(c.id)} aria-label={tr`Show ${c.name}`} />
                   <Icon name="check" size={15} />
                 </span>
                 <span class="cname">
                   <b>{c.name}</b>
-                  <em>{sentence([c.shared ? (c.owner ? `shared with ${c.owner}` : 'shared') : '', c.source === 'feed' ? silent(c.id) || 'subscribed' : c.locked ? tr`only looked at from here` : c.readOnly ? 'view only' : '', c.id === defaultCalendar.value?.id ? 'new events go here' : ''])}</em>
+                  <em>{sentence([c.shared ? (c.owner ? tr`shared with ${c.owner}` : tr`shared`) : '', c.source === 'feed' ? silent(c.id) || tr`subscribed` : c.locked ? tr`only looked at from here` : c.readOnly ? tr`view only` : '', c.id === defaultCalendar.value?.id ? tr`new events go here` : ''])}</em>
                 </span>
               </label>
-              <button class="round" onClick={() => go({ kind: 'calendar', id: c.id })} aria-label={`Options for ${c.name}`}>
+              <button class="round" onClick={() => go({ kind: 'calendar', id: c.id })} aria-label={tr`Options for ${c.name}`}>
                 <Icon name="dots-three" size={22} />
               </button>
             </li>
@@ -168,20 +170,20 @@ export function MenuSheet({ n, leaving }: { n: number; leaving?: boolean }) {
             <li class="addcal">
               <button onClick={() => go({ kind: 'connect' })}>
                 <span class="box plus"><Icon name="cloud-arrow-up" size={16} /></span>
-                Connect or import
+                {tr`Connect or import`}
               </button>
             </li>
             <li class="addcal">
               {naming === null ? (
                 <button onClick={() => setNaming('')}>
                   <span class="box plus"><Icon name="plus" size={15} /></span>
-                  New calendar, on this device only
+                  {tr`New calendar, on this device only`}
                 </button>
               ) : (
                 <form onSubmit={(e) => { e.preventDefault(); if (naming.trim()) void newCalendar(naming.trim(), freshColor()); setNaming(null); }}>
                   <span class="box plus"><Icon name="plus" size={15} /></span>
-                  <input ref={(x) => x?.focus()} value={naming} onInput={(e) => setNaming(e.currentTarget.value)} onBlur={() => !naming.trim() && setNaming(null)} placeholder="Name it" aria-label="Name of the calendar" />
-                  {naming.trim() && <button class="primary small">Add</button>}
+                  <input ref={(x) => x?.focus()} value={naming} onInput={(e) => setNaming(e.currentTarget.value)} onBlur={() => !naming.trim() && setNaming(null)} placeholder={tr`Name it`} aria-label={tr`Name of the calendar`} />
+                  {naming.trim() && <button class="primary small">{tr`Add`}</button>}
                 </form>
               )}
             </li>
@@ -189,12 +191,12 @@ export function MenuSheet({ n, leaving }: { n: number; leaving?: boolean }) {
         )}
       </ul>
       <ul class="rows">
-        {row('bell', 'What’s new', fresh.value.length ? <b class="count">{fresh.value.length}</b> : '', { kind: 'news' })}
-        {bin.value.length > 0 && row('trash', 'Recently deleted', String(bin.value.length), { kind: 'bin' })}
-        {row('users', 'People', drifting.length ? `${drifting[0].name}${drifting.length > 1 ? ` and ${drifting.length - 1} more` : ''} drifting` : '', { kind: 'people' })}
-        {row('clipboard-text', 'Free times', '', { kind: 'free', from: today.value })}
-        {row('palette', 'Themes', <span class="ramp">{p.days.map((c, i) => <s key={i} style={`background:${toHex(c)}`} />)}<s style={`background:${toHex(p.today)}`} /></span>, { kind: 'themes' })}
-        {row('gear-six', 'Settings', '', { kind: 'settings' })}
+        {row('bell', tr`What’s new`, fresh.value.length ? <b class="count">{fresh.value.length}</b> : '', { kind: 'news' })}
+        {bin.value.length > 0 && row('trash', tr`Recently deleted`, String(bin.value.length), { kind: 'bin' })}
+        {row('users', tr`People`, unknown ? tr`who lives here?` : drifting.length ? tr`${drifting.length > 1 ? tr`${drifting[0].name} and ${drifting.length - 1} more` : drifting[0].name} drifting` : '', { kind: 'people' })}
+        {row('clipboard-text', tr`Free times`, '', { kind: 'free', from: today.value })}
+        {row('palette', tr`Appearance`, <span class="ramp">{p.days.map((c, i) => <s key={i} style={`background:${toHex(c)}`} />)}<s style={`background:${toHex(p.today)}`} /></span>, { kind: 'themes' })}
+        {row('gear-six', tr`Settings`, '', { kind: 'settings' })}
       </ul>
     </Sheet>
   );
@@ -203,33 +205,33 @@ export function MenuSheet({ n, leaving }: { n: number; leaving?: boolean }) {
 export function CalendarSheet({ n, leaving, id }: { n: number; leaving?: boolean; id: string }) {
   const c = store.calendar(id);
   const [sure, setSure] = useState(false);
-  if (!c) return <Sheet n={n} leaving={leaving} title="Removed">{null}</Sheet>;
+  if (!c) return <Sheet n={n} leaving={leaving} title={tr`Removed`}>{null}</Sheet>;
   const s = settings.value;
   const count = store.resources().filter((r) => r.calId === id).length;
   const own = c.source === 'local' || c.source === 'feed';
   return (
-    <Sheet n={n} leaving={leaving} title="Calendar" class="calsheet">
-      <input class="bigname" value={c.name} aria-label="Name" onChange={(e) => dress(id, { name: e.currentTarget.value.trim() || c.name })} />
+    <Sheet n={n} leaving={leaving} title={tr`Calendar`} class="calsheet">
+      <input class="bigname" value={c.name} aria-label={tr`Name`} onChange={(e) => dress(id, { name: e.currentTarget.value.trim() || c.name })} />
       <p class="sub">
-        {[c.shared ? (c.owner ? `Shared with ${c.owner}.` : 'Shared.') : '', `${many(count, 'entry', 'entries')}.`, c.readOnly && !c.locked ? 'You can look, not change.' : '', silent(id) ? `${sentence([silent(id)])}.` : links.value[id] ? `Last read ${ago(links.value[id].read)}.` : ''].filter(Boolean).join(' ')}
+        {[c.shared ? (c.owner ? tr`Shared with ${c.owner}.` : tr`Shared.`) : '', `${many(count, 'entry', 'entries')}.`, c.readOnly && !c.locked ? tr`You can look, not change.` : '', silent(id) ? `${sentence([silent(id)])}.` : links.value[id] ? tr`Last read ${ago(links.value[id].read)}.` : ''].filter(Boolean).join(' ')}
       </p>
-      <div class="swatches" role="radiogroup" aria-label="Colour">
+      <div class="swatches" role="radiogroup" aria-label={tr`Colour`}>
         {[...new Set([...COLORS, c.color])].map((x) => (
           <button key={x} role="radio" aria-checked={x === c.color} aria-label={x} style={`--c:${x}`} onClick={() => dress(id, { color: x })}>
             <Icon name="check" size={18} />
           </button>
         ))}
       </div>
-      {c.source === 'icloud' && <p class="fine">Name and colour change here only. In Apple Calendar they stay as they are.</p>}
+      {c.source === 'icloud' && <p class="fine">{tr`Name and colour change here only. In Apple Calendar they stay as they are.`}</p>}
       <div class="group">
         <label class="line">
-          <span>Show</span>
-          <Toggle on={!s.hidden.includes(id)} onChange={() => toggleCalendar(id)} label="Show this calendar" />
+          <span>{tr`Show`}</span>
+          <Toggle on={!s.hidden.includes(id)} onChange={() => toggleCalendar(id)} label={tr`Show this calendar`} />
         </label>
         {writable.value.some((x) => x.id === id) && (
           <label class="line">
-            <span>New events go here</span>
-            <Toggle on={defaultCalendar.value?.id === id} onChange={(v) => set({ defaultCal: v ? id : null })} label="Use for new events" />
+            <span>{tr`New events go here`}</span>
+            <Toggle on={defaultCalendar.value?.id === id} onChange={(v) => set({ defaultCal: v ? id : null })} label={tr`Use for new events`} />
           </label>
         )}
         {(!c.readOnly || c.locked) && (
@@ -240,8 +242,8 @@ export function CalendarSheet({ n, leaving, id }: { n: number; leaving?: boolean
         )}
         {(c.shared || c.source === 'icloud' || c.source === 'feed') && (
           <label class="line">
-            <span>Changes count as news<em>those made elsewhere</em></span>
-            <Toggle on={told(c)} onChange={(v) => set({ told: { ...s.told, [id]: v } })} label="Tell changes in this calendar" />
+            <span>{tr`Changes count as news`}<em>{tr`those made elsewhere`}</em></span>
+            <Toggle on={told(c)} onChange={(v) => set({ told: { ...s.told, [id]: v } })} label={tr`Tell changes in this calendar`} />
           </label>
         )}
       </div>
@@ -249,10 +251,10 @@ export function CalendarSheet({ n, leaving, id }: { n: number; leaving?: boolean
         <button class="danger wide" onClick={() => {
           if (!sure) return setSure(true);
           pop(n);
-          void removeCalendar(id).then(() => say(`${c.name} removed`));
+          void removeCalendar(id).then(() => say(tr`${c.name} removed`));
         }}>
           <Icon name="trash" size={18} />
-          {sure ? `Yes, remove it and its ${many(count, 'entry', 'entries')}` : c.source === 'feed' ? 'Unsubscribe' : 'Remove from this device'}
+          {sure ? tr`Yes, remove it and its ${many(count, 'entry', 'entries')}` : c.source === 'feed' ? tr`Unsubscribe` : tr`Remove from this device`}
         </button>
       )}
     </Sheet>

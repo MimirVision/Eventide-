@@ -2,7 +2,7 @@
 import type { ComponentChildren } from 'preact';
 import { endWords, hoursOf } from '../core/briefing.ts';
 import { asLink, draftOf } from '../core/event.ts';
-import { relativeDay, span } from '../core/locale.ts';
+import { many, relativeDay, span } from '../core/locale.ts';
 import { plainTitle, todoState } from '../core/store.ts';
 import { utcToWall, wallDay, wallMinutes, zoneFor } from '../core/tz.ts';
 import type { Occ } from '../core/types.ts';
@@ -12,6 +12,7 @@ import { Icon, WxIcon, type IconName } from '../ui/Icon.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
 import { canEdit, deleteOcc, depthOf, fahrenheit, forecast, names, now, openDay, openedDay, palette, pop, push, store, tickTodo, today, zone } from '../state.ts';
 import { alarmText, copy, eventText, ruleText, shareText, whenText } from './actions.ts';
+import { Dot } from './Dot.tsx';
 import { ageOf, colorOf, MEET, onMap } from './rows.ts';
 
 export const toneOf = (day: number) => {
@@ -54,7 +55,7 @@ function there(o: Occ): string | null {
   const [a, b] = [utcToWall(z, o.start), utcToWall(z, o.end)];
   const n = names.value;
   const on = wallDay(a) === o.day ? '' : `${n.weekday(wallDay(a), 'short')} `;
-  return `${on}${b > a ? n.range(wallMinutes(a), wallMinutes(b)) : n.time(wallMinutes(a))} in ${z.id.split('/').pop()!.replace(/_/g, ' ')}`;
+  return tr`${on}${b > a ? n.range(wallMinutes(a), wallMinutes(b)) : n.time(wallMinutes(a))} in ${z.id.split('/').pop()!.replace(/_/g, ' ')}`;
 }
 
 export function EventSheet({ n: id, leaving, occ: given }: { n: number; leaving?: boolean; occ: Occ }) {
@@ -80,9 +81,9 @@ export function EventSheet({ n: id, leaving, occ: given }: { n: number; leaving?
   const mins = Math.round((o.start - now.value) / 60_000);
   const days = o.endDay - o.day + 1;
   const midway = o.allDay && o.day < t && o.endDay >= t;
-  const when = live ? `Now, until ${endWords(o, t, n)}` : midway ? `Day ${t - o.day + 1} of ${days}` : !o.allDay && mins > 0 && mins < 24 * 60 ? `In ${span(mins)}` : relativeDay(o.day, t);
+  const when = live ? tr`Now, until ${endWords(o, t, n)}` : midway ? tr`Day ${t - o.day + 1} of ${days}` : !o.allDay && mins > 0 && mins < 24 * 60 ? tr`In ${span(mins)}` : relativeDay(o.day, t);
   const local = there(o);
-  const status = { accepted: 'Going', declined: 'Not going', tentative: 'Maybe', waiting: 'No answer yet' };
+  const status = { accepted: tr`Going`, declined: tr`Not going`, tentative: tr`Maybe`, waiting: tr`No answer yet` };
   const again = !o.repeats ? echoes(o) : null;
   return (
     <Sheet
@@ -93,24 +94,23 @@ export function EventSheet({ n: id, leaving, occ: given }: { n: number; leaving?
       class="event"
       footer={
         <div class="acts">
-          {edit && <button onClick={() => push({ kind: 'edit', draft: draftOf(o), occ: o })}><Icon name="pencil-simple" />Edit</button>}
-          <button onClick={() => { pop(id); copy(o); }}><Icon name="copy" />Copy</button>
-          <button onClick={() => void shareText(eventText(o))}><Icon name="export" />Share</button>
-          {edit && <button onClick={() => void deleteOcc(o, () => pop(id))}><Icon name="trash" />Delete</button>}
+          {edit && <button onClick={() => push({ kind: 'edit', draft: draftOf(o), occ: o })}><Icon name="pencil-simple" />{tr`Edit`}</button>}
+          <button onClick={() => { pop(id); copy(o); }}><Icon name="copy" />{tr`Copy`}</button>
+          <button onClick={() => void shareText(eventText(o))}><Icon name="export" />{tr`Share`}</button>
         </div>
       }
     >
       <p class="ecal">
-        <s class="dot" style={`--c:${cal?.color}`} />
+        <Dot o={o} />
         {cal?.name}
-        {cal?.shared && <em>{cal.owner ? `shared with ${cal.owner}` : 'shared'}</em>}
+        {cal?.shared && <em>{cal.owner ? tr`shared with ${cal.owner}` : tr`shared`}</em>}
         {cal?.readOnly && <em>{cal.locked ? tr`only looked at from here` : tr`view only`}</em>}
-        {!cur && <em>deleted just now</em>}
-        {twins.map((x) => <button key={x.id} onClick={() => { pop(id); push({ kind: 'event', occ: x }); }}><s class="dot" style={`--c:${colorOf(x)}`} />also in {store.calendar(x.ev.calId)?.name}</button>)}
+        {!cur && <em>{tr`deleted just now`}</em>}
+        {twins.map((x) => <button key={x.id} onClick={() => { pop(id); push({ kind: 'event', occ: x }); }}><s class="dot" style={`--c:${colorOf(x)}`} />{tr`also in ${store.calendar(x.ev.calId)?.name}`}</button>)}
       </p>
       <h2 class="etitle">
         {todo && (
-          <button class="tick big" aria-pressed={todo === 'done'} aria-label={todo === 'done' ? 'Mark as not done' : 'Mark as done'} style={`--c:${cal?.color}`} onClick={() => { tickTodo(o); pop(id); }}>
+          <button class="tick big" aria-pressed={todo === 'done'} aria-label={todo === 'done' ? tr`Mark as not done` : tr`Mark as done`} style={`--c:${cal?.color}`} onClick={() => { tickTodo(o); pop(id); }}>
             <Icon name="check" size={14} />
           </button>
         )}
@@ -122,33 +122,33 @@ export function EventSheet({ n: id, leaving, occ: given }: { n: number; leaving?
       <p class="erel">
         {when}
         {!o.allDay && o.end > o.start && ` · ${span(Math.round((o.end - o.start) / 60_000))}`}
-        {o.allDay && days > 1 && !midway && ` · ${days} days`}
-        {age !== null && ` · turns ${age}`}
-        {ev.status === 'tentative' && ' · not confirmed'}
+        {o.allDay && days > 1 && !midway && ` · ${many(days, 'day')}`}
+        {age !== null && ` · ${tr`turns ${age}`}`}
+        {ev.status === 'tentative' && ` · ${tr`not confirmed`}`}
       </p>
       {link && (
         <a class="primary" href={link} target="_blank" rel="noopener noreferrer">
           <Icon name="video-camera" size={20} />
-          Join the call
+          {tr`Join the call`}
         </a>
       )}
       <ul class="facts">
         {where && (
-          <Fact icon="map-pin" action={onMap(where) && <a class="chip" target="_blank" rel="noopener noreferrer" href={`https://maps.apple.com/?${ev.geo ? `ll=${ev.geo.join(',')}&` : ''}q=${encodeURIComponent(where.replace(/\n/g, ', '))}`}>Map</a>}>
+          <Fact icon="map-pin" action={onMap(where) && <a class="chip" target="_blank" rel="noopener noreferrer" href={`https://maps.apple.com/?${ev.geo ? `ll=${ev.geo.join(',')}&` : ''}q=${encodeURIComponent(where.replace(/\n/g, ', '))}`}>{tr`Map`}</a>}>
             {where.split('\n').map((l, i) => (i ? <em key={i}><Linked text={l} /></em> : <span key={i}><Linked text={l} /></span>))}
           </Fact>
         )}
-        {ev.travel > 0 && <Fact icon="car">Leave at {n.time(o.startMin - ev.travel)}, {span(ev.travel)} on the way</Fact>}
-        {wx && <Fact icon={<WxIcon sky={wx.sky} size={21} night={o.startMin < 360 || o.startMin > 1260} />}>{SKY_NAME[wx.sky]}, {showTemp(wx.temp, fahrenheit.value)}{wx.rain > 0 ? `, ${wx.rain}\u00a0mm that hour` : ''}</Fact>}
+        {ev.travel > 0 && <Fact icon="car">{tr`Leave at ${n.time(o.startMin - ev.travel)}, ${span(ev.travel)} on the way`}</Fact>}
+        {wx && <Fact icon={<WxIcon sky={wx.sky} size={21} night={o.startMin < 360 || o.startMin > 1260} />}>{tr(SKY_NAME[wx.sky])}, {showTemp(wx.temp, fahrenheit.value)}{wx.rain > 0 ? `, ${tr`${wx.rain}\u00a0mm that hour`}` : ''}</Fact>}
         {local && <Fact icon="clock">{local}</Fact>}
         {rule && <Fact icon="repeat">{ruleText(rule, p!.master!.start.tz, p!.master!.start.ms)}</Fact>}
-        {ev.alarms.length > 0 && <Fact icon="bell">{ev.alarms.filter((a) => a.at === undefined).map((a) => (a.related ? `${alarmText(a.min).replace('At the start', 'At the end')}${a.min ? ' the end' : ''}` : alarmText(a.min, o.allDay))).join(', ') || 'At a set time'}</Fact>}
+        {ev.alarms.length > 0 && <Fact icon="bell">{ev.alarms.filter((a) => a.at === undefined).map((a) => (a.related ? (a.min ? tr`${alarmText(a.min)} the end` : tr`At the end`) : alarmText(a.min, o.allDay))).join(', ') || tr`At a set time`}</Fact>}
         {ev.people.length > 0 && (
           <Fact icon="users">
             {ev.people.filter((x) => x.name || !x.organizer).map((x) => (
               <span key={x.at} class="person">
                 {x.name || tr`Guest`}
-                <em>{x.organizer ? 'Organiser' : status[x.status]}</em>
+                <em>{x.organizer ? tr`Organiser` : status[x.status]}</em>
               </span>
             ))}
           </Fact>
@@ -157,6 +157,12 @@ export function EventSheet({ n: id, leaving, occ: given }: { n: number; leaving?
         {ev.notes.trim() && <Fact icon="note-blank"><p class="notes"><Linked text={ev.notes.trim()} /></p></Fact>}
         {again && <Fact icon="clock-counter-clockwise">{again}</Fact>}
       </ul>
+      {edit && (
+        <button class="drop" onClick={() => void deleteOcc(o, () => pop(id))}>
+          <Icon name="trash" size={18} />
+          {tr`Delete`}
+        </button>
+      )}
     </Sheet>
   );
 }
@@ -173,8 +179,8 @@ function echoes(o: Occ): string | null {
   }
   const n = names.value;
   const say = (x: Occ) => n.dayMonth(x.day, 'short', Math.abs(x.day - today.value) > 300);
-  if (last && next) return `Before that ${say(last)}, after that ${say(next)}`;
-  if (last) return `Last time was ${say(last)}`;
-  if (next) return `Again on ${say(next)}`;
+  if (last && next) return tr`Before that ${say(last)}, after that ${say(next)}`;
+  if (last) return tr`Last time was ${say(last)}`;
+  if (next) return tr`Again on ${say(next)}`;
   return null;
 }

@@ -6,6 +6,7 @@ import { relativeDay } from '../core/locale.ts';
 import { smooth } from '../core/waves.ts';
 import type { Occ } from '../core/types.ts';
 import { showTemp } from '../core/weather.ts';
+import { tr } from '../core/words.ts';
 import { At, Chip, Seg } from '../ui/bits.tsx';
 import { away } from '../ui/Dock.tsx';
 import { HeadActions, Title, Turn } from '../ui/Head.tsx';
@@ -23,6 +24,7 @@ import { toHex } from '../core/color.ts';
 import { canEdit, dayBg, dayInk, fahrenheit, focus, forecast, landing, names, openDay, openedDay, push, set, settings, show, store, tintChrome, today, view, weekStart } from '../state.ts';
 import { eventMenu } from './actions.ts';
 import { carried, carriedFrom, carry, dropDay, holdEvents, type Trip } from './drop.ts';
+import { Dot } from './Dot.tsx';
 import { colorOf, firstLines, foremost, inLines, isBar, rowsFor, tint, type Row } from './rows.ts';
 import { sky, skyVars, Stars } from './Sky.tsx';
 
@@ -168,7 +170,7 @@ export function MonthView({ bare = false }: { bare?: boolean }) {
       </header>
       <div class="tools">
         <CalendarChips />
-        {!bare && !low.value && <Seg small label="Month layout" value={settings.value.month} options={[['swell', 'Swell'], ['detail', 'Titles']]} onChange={(v) => set({ month: v })} />}
+        {!bare && !low.value && <Seg small label={tr`Month layout`} value={settings.value.month} options={[['swell', tr`Dots`], ['detail', tr`Titles`]]} onChange={(v) => set({ month: v })} />}
       </div>
       <div class="wds" aria-hidden="true">
         {Array.from({ length: 7 }, (_, i) => (
@@ -476,7 +478,7 @@ function Panel({ d }: { d: Day }) {
           {show.map((r, i) => (
             <li key={r.key} class={`ln ${r.kind}${r.done ? ' done' : ''}${r.occ && carried.value === r.occ.id ? ' lifted' : ''}`} data-occ={r.occ?.id}>
               <At t={r.time} />
-              {r.occ ? <s class="dot" style={tint(r.occ)} /> : <s />}
+              {r.occ ? <Dot o={r.occ} /> : <s />}
               <button class="name">
                 <span>{r.text}</span>
                 {more > 0 && i === show.length - 1 && <em>+{more}</em>}

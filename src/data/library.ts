@@ -7,7 +7,7 @@ import { resKey, type Calendar, type Resource } from '../core/types.ts';
 import { layers, local, mode, outbox, PREVIEW, say, set, settings, store, today, zone } from '../state.ts';
 import { account, LEAVING, type Account } from './account.ts';
 import { db, later, type CalendarRow, type Queued } from './db.ts';
-import { DEMO_CALENDARS, DEMO_FRIENDS, demoNews, demoResources } from './demo.ts';
+import { DEMO_CALENDARS, DEMO_FAMILY, DEMO_FRIENDS, demoNews, demoResources } from './demo.ts';
 import { close, journal, look, open, spread } from './journal.ts';
 
 export const COLORS = ['#ff6b5e', '#ff9234', '#ffb02e', '#e6c229', '#7bc043', '#2fb58f', '#22b8cf', '#3f9bf2', '#5b7cfa', '#9b6df2', '#d65db1', '#f2679b', '#a07855', '#8a97a6'];
@@ -38,7 +38,7 @@ export function dress(id: string, look: { name?: string; color?: string }): void
 }
 
 /** What the settings remember about someone's calendars. */
-const BLANK = { hidden: [], defaultCal: null, looks: {}, locked: [], friends: [], sets: [], set: null, told: {} };
+const BLANK = { hidden: [], defaultCal: null, looks: {}, locked: [], friends: [], family: [], sets: [], set: null, told: {} };
 
 export function showSample(): void {
   batch(() => {
@@ -46,6 +46,7 @@ export function showSample(): void {
     mode.value = 'sample';
     journal.value = demoNews(store.resources(), today.peek(), zone.peek(), Date.now());
     if (!settings.peek().friends.length) set({ friends: DEMO_FRIENDS });
+    if (!settings.peek().family.length) set({ family: DEMO_FAMILY });
   });
 }
 
@@ -56,7 +57,12 @@ export function begin(): void {
     store.reset([], []);
     close();
     look();
-    set({ hidden: [], defaultCal: null, looks: {}, locked: [], sets: [], set: null, told: {}, ...(settings.peek().friends.every((f) => DEMO_FRIENDS.some((d) => d.name === f.name)) ? { friends: [] } : {}) });
+    const { friends, family } = settings.peek();
+    set({
+      ...BLANK,
+      friends: friends.every((f) => DEMO_FRIENDS.some((d) => d.name === f.name)) ? [] : friends,
+      family: family.filter((n) => !DEMO_FAMILY.includes(n)),
+    });
     mode.value = 'local';
   });
 }

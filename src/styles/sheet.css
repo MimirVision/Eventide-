@@ -73,6 +73,9 @@
 .acts { display: flex; justify-content: space-around; }
 .acts button { flex: 1; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 13.500px; font-weight: 560; border-radius: 16px; }
 .acts button:active { background: color-mix(in srgb, currentColor 12%, transparent); }
+/* Away from what is pressed often, at the end of what there is to read. */
+.drop { display: flex; align-items: center; gap: 14px; min-height: 48px; margin: 2px 0 4px; padding-right: 14px; font-size: 16.500px; font-weight: 540; border-radius: 14px; }
+.drop svg { width: 22px; }
 
 /* Quick add: hangs from the top so the keyboard never hides it */
 .quick { --bg: var(--paper); --ink: var(--paper-ink); position: absolute; left: 0; right: 0; top: 0; color: var(--ink); padding: calc(var(--st) + 16px) 20px 12px; transition: color .3s; will-change: transform; z-index: 1; }
@@ -108,6 +111,8 @@ input[type=date]::-webkit-calendar-picker-indicator, input[type=time]::-webkit-c
 .line > span:first-child em { display: block; font-size: 13.500px; opacity: .9; line-height: 17px; padding-bottom: 5px; }
 .line > em { margin-left: auto; opacity: .9; font-size: 15.500px; }
 .line .seg { margin-right: -6px; }
+.fold > svg { flex: none; transition: transform .3s var(--glide); }
+.fold[aria-expanded=true] > svg { transform: rotate(90deg); }
 .pair, .chosen { display: flex; gap: 6px; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
 .sheet input[type=date], .sheet input[type=time], .sheet input[type=number], .sheet select { position: relative; -webkit-appearance: none; appearance: none; height: 38px; border: 0; border-radius: 12px; padding: 0 11px; font-size: 16px; font-weight: 540; font-variant-numeric: tabular-nums; background-color: color-mix(in srgb, currentColor var(--f, 8.5%), transparent); min-width: 0; }
 .sheet input[type=number] { width: 72px; text-align: center; }
@@ -135,7 +140,7 @@ input[type=date]::-webkit-calendar-picker-indicator, input[type=time]::-webkit-c
 .calrow::-webkit-scrollbar { display: none; }
 .quicklen, .wrapchips { display: flex; flex-wrap: wrap; gap: 12px 6px; padding: 6px 0 14px; }
 .wrapchips { padding: 10px 0; }
-.savebar { display: flex; justify-content: space-between; align-items: center; }
+.savebar { display: flex; justify-content: space-between; align-items: center; margin: 0 4px; }
 .savebar .chip { height: 44px; padding: 0 20px; border-radius: 23px; font-size: 16px; }
 .toggle { -webkit-appearance: none; appearance: none; position: relative; flex: none; width: 50px; height: 30px; border-radius: 16px; background: color-mix(in srgb, currentColor 22%, transparent); transition: background-color .25s; cursor: pointer; }
 .toggle::before { content: ''; position: absolute; left: 3px; top: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / .3); transition: transform .45s var(--glide); }
@@ -229,6 +234,8 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bord
 .fonts .on { box-shadow: inset 0 0 0 2.500px var(--ink); }
 
 /* People */
+/* On a chip that is pressed, the letter has the colours the other way round. */
+.home .dot.who { --c: var(--bg); --on: var(--ink); box-shadow: none; margin: 0 -1px 0 -5px; }
 .boat { border-radius: 22px; margin: 0 -12px; padding: 0 12px; transition: background-color .3s; }
 .boat.open { background: color-mix(in srgb, currentColor 6.500%, transparent); }
 .bmain { width: 100%; min-height: 66px; display: flex; align-items: center; gap: 12px; }

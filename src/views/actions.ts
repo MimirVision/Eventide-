@@ -1,12 +1,13 @@
 /** Menus and sharing for events, used from every view. */
 import { DAY_MS } from '../core/cal.ts';
 import { yearOf } from '../core/find.ts';
-import { distant, span } from '../core/locale.ts';
+import { distant, many, span } from '../core/locale.ts';
 import { describeRule } from '../core/nlp.ts';
 import type { RRule } from '../core/rrule.ts';
 import { plainTitle, todoState } from '../core/store.ts';
 import { zoneFor } from '../core/tz.ts';
 import type { Occ } from '../core/types.ts';
+import { tr } from '../core/words.ts';
 import { canEdit, deleteOcc, duplicateOcc, menu, names, push, say, tickTodo, today, writable, zone } from '../state.ts';
 import { draftOf, lastDay } from '../core/event.ts';
 import type { Point } from '../ui/press.ts';
@@ -21,10 +22,10 @@ export function whenText(o: Occ, brief = false): string {
 
 /** "15 min before". For something that lasts all day that would count from midnight, so there it is the morning that is named. */
 export function alarmText(min: number, allDay = false): string {
-  if (!allDay) return min === 0 ? 'At the start' : min < 0 ? `${span(-min)} before` : `${span(min)} after`;
+  if (!allDay) return min === 0 ? tr`At the start` : min < 0 ? tr`${span(-min)} before` : tr`${span(min)} after`;
   const d = Math.ceil(-min / 1440);
   const at = names.value.time(((min % 1440) + 1440) % 1440);
-  return d < 1 ? `That day, ${at}` : d === 1 ? `The day before, ${at}` : d % 7 ? `${d} days before, ${at}` : `${d === 7 ? 'A week' : `${d / 7} weeks`} before, ${at}`;
+  return d < 1 ? tr`That day, ${at}` : d === 1 ? tr`The day before, ${at}` : tr`${d % 7 ? many(d, 'day') : many(d / 7, 'week')} before, ${at}`;
 }
 
 /** "Every Tuesday, until 17 June", of an event that starts at this time on the clock. */
@@ -34,7 +35,7 @@ export function ruleText(r: RRule, tz?: string, start = 0): string {
   return describeRule(r, (i, w) => n.wd(i, w), last === null ? '' : n.dayMonth(last, 'long', yearOf(last) !== yearOf(today.value)));
 }
 
-export async function shareText(text: string, done = 'Copied'): Promise<void> {
+export async function shareText(text: string, done = tr`Copied`): Promise<void> {
   if (typeof navigator.share === 'function' && matchMedia('(pointer: coarse)').matches) {
     try {
       await navigator.share({ text });
@@ -59,7 +60,7 @@ export async function copyText(text: string, done: string): Promise<void> {
     t.select();
     const ok = document.execCommand('copy');
     t.remove();
-    say(ok ? done : 'Copying is blocked here');
+    say(ok ? done : tr`Copying is blocked here`);
   }
 }
 
@@ -85,11 +86,11 @@ export function eventMenu(o: Occ | null, p?: Point, node?: Element): void {
     title: plainTitle(o.ev.title),
     sub: whenText(o, true),
     items: [
-      ...(todo ? [{ label: todo === 'done' ? 'Not done' : 'Done', icon: 'check', run: () => tickTodo(o) }] : []),
-      ...(edit ? [{ label: 'Edit', icon: 'pencil-simple', run: () => push({ kind: 'edit', draft: draftOf(o), occ: o }) }] : []),
-      { label: 'Copy', icon: 'copy', run: () => copy(o) },
-      { label: 'Share as text', icon: 'export', run: () => void shareText(eventText(o)) },
-      ...(edit ? [{ label: 'Delete', icon: 'trash', danger: true, run: () => void deleteOcc(o) }] : []),
+      ...(todo ? [{ label: todo === 'done' ? tr`Not done` : tr`Done`, icon: 'check', run: () => tickTodo(o) }] : []),
+      ...(edit ? [{ label: tr`Edit`, icon: 'pencil-simple', run: () => push({ kind: 'edit', draft: draftOf(o), occ: o }) }] : []),
+      { label: tr`Copy`, icon: 'copy', run: () => copy(o) },
+      { label: tr`Share as text`, icon: 'export', run: () => void shareText(eventText(o)) },
+      ...(edit ? [{ label: tr`Delete`, icon: 'trash', danger: true, run: () => void deleteOcc(o) }] : []),
     ],
   };
 }

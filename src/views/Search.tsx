@@ -13,7 +13,8 @@ import { byKeys, handTo, through } from '../ui/keyboard.ts';
 import { mouse } from '../ui/motion.ts';
 import { Sheet } from '../ui/Sheet.tsx';
 import { dayBg, dayInk, goTo, holidayCountry, locale, names, now, nowMin, openDay, pop, popAll, push, settings, show, store, today, view } from '../state.ts';
-import { tint, whereOf } from './rows.ts';
+import { Dot } from './Dot.tsx';
+import { whereOf } from './rows.ts';
 
 const PAGE = 30;
 const keys = through('.found li > button:first-child');
@@ -79,7 +80,7 @@ export function Search({ n, leaving, text = '' }: { n: number; leaving?: boolean
                 <span class="fbody">
                   <b>{plainTitle(o.ev.title)}</b>
                   <em>
-                    <s class="dot" style={tint(o)} />
+                    <Dot o={o} />
                     <span class="ell">{[day(o), o.allDay ? '' : w.time(o.startMin), whereOf(o)].filter(Boolean).join(', ')}</span>
                   </em>
                 </span>

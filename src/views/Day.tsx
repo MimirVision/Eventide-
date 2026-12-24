@@ -26,6 +26,7 @@ import { backOf, Birthdays, birthdaysNear, LookingBack, Todos, Weather } from '.
 import { carried, carriedFrom, dropDay, holdEvents } from './drop.ts';
 import { rise, sink } from './flood.ts';
 import { HOUR, HourGrid, hourPx, hourRange } from './HourGrid.tsx';
+import { Dot } from './Dot.tsx';
 import { nextUp, rowsFor, tint, whereOf } from './rows.ts';
 
 const REACH = 15000;
@@ -335,7 +336,7 @@ function Schedule({ d }: { d: Day }) {
         <div class="dayall">
           {rows.map((r) => (
             <button key={r.key} class={`chip${carried.value === r.occ!.id ? ' lifted' : ''}`} data-occ={r.occ!.id} onClick={() => push({ kind: 'event', occ: r.occ! })}>
-              {r.kind === 'birthday' ? <Icon name="cake-fill" size={15} /> : <s class="dot" style={tint(r.occ!)} />}
+              {r.kind === 'birthday' ? <Icon name="cake-fill" size={15} /> : <Dot o={r.occ!} />}
               {r.text}
               {r.part && <em>{r.part[0]} of {r.part[1]}</em>}
             </button>

@@ -1,6 +1,6 @@
 /** Who you have seen lately, worked out from event titles and invitations. */
 import type { Day } from './cal.ts';
-import type { Store } from './store.ts';
+import { plainTitle, type Store } from './store.ts';
 import { BIRTHDAY, WITH } from './talk.ts';
 import type { Occ } from './types.ts';
 
@@ -63,3 +63,77 @@ export function suggestFriends(store: Store, have: Friend[], today: Day): string
   }
   return [...tally].filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([n]) => n);
 }
+
+// ---------------------------------------------------------------- the family
+
+/** The letter that stands for each of them, or two where the first is not enough: Emma and Emil are Em and Ei. */
+export function lettersOf(names: string[]): string[] {
+  const all = names.map((n) => [...n.trim()]);
+  const low = (c: string | undefined) => c?.toLowerCase();
+  return all.map((me, i) => {
+    const first = (me[0] ?? '').toUpperCase();
+    const rivals = all.filter((x, j) => j !== i && low(x[0]) === low(me[0]));
+    if (!rivals.length) return first;
+    const k = me.findIndex((c, at) => at > 0 && rivals.every((r) => low(r[at]) !== low(c)));
+    return first + (low(me[k > 0 ? k : 1]) ?? '');
+  });
+}
+
+/** Names that are words as well count only with their capital: "Dag" is somebody, "første dag på skolen" is not. */
+const WORDS = new Set('dag mai juni august april may june bjørn stein liv sol storm saga even vår jan my odd ask grace faith hope joy will mark rose art bill'.split(' '));
+
+/** Who of them a title is about, as their letters in the order they come. When it is all of a larger family, that is nobody in particular. */
+export function finder(names: string[]): (title: string) => string[] {
+  const letters = lettersOf(names);
+  const forms = names.map((n) => new RegExp(`(?<![\\p{L}\\p{N}])${esc(n.trim())}(?:[’']?s|[’'])?(?![\\p{L}\\p{N}])`, WORDS.has(n.trim().toLowerCase()) ? 'u' : 'iu'));
+  const known = new Map<string, string[]>();
+  return (title) => {
+    let hit = known.get(title);
+    if (!hit) {
+      hit = forms.map((f, i) => [f.exec(title)?.index ?? -1, letters[i]] as const).filter(([at]) => at >= 0).sort(([a], [b]) => a - b).map(([, l]) => l);
+      if (names.length > 2 && hit.length === names.length) hit = [];
+      if (known.size > 5000) known.clear();
+      known.set(title, hit);
+    }
+    return hit;
+  };
+}
+
+const CAPITAL = /(?<![\p{L}\p{N}’'-])\p{Lu}\p{Ll}[\p{L}’'-]*/gu;
+/** After these comes a place, or somebody who is visited. */
+const BEFORE = new RegExp(`(?<!\\p{L})(?:${WITH}|i|på|til|fra|ved|in|at|to|from|on|near|im|am|nach|zu|en|à|a|de)\\s+$`, 'iu');
+
+/** First names that stand in titles by themselves and keep coming back: "Football Emma", "Emma to the dentist". */
+export function suggestFamily(store: Store, have: string[], today: Day): string[] {
+  const tally = new Map<string, { titles: Set<string>; n: number }>();
+  const begins = new Map<string, Set<string>>();
+  const known = new Set(have.map((n) => n.toLowerCase()));
+  for (const o of store.range(today - 200, today + 120)) {
+    const cal = store.calendar(o.ev.calId);
+    if (cal?.source === 'feed' || cal?.source === 'birthdays') continue;
+    const title = plainTitle(o.ev.title);
+    const where = o.ev.place.toLowerCase();
+    for (const m of title.matchAll(CAPITAL)) {
+      const word = m[0].replace(/[’']s$/, '');
+      const low = word.toLowerCase();
+      if (STOP.has(low) || known.has(low) || known.has(low.replace(/s$/, '')) || where.includes(low) || BIRTH.test(word)) continue;
+      const lead = title.slice(0, m.index);
+      // At the start of a sentence every word has a capital.
+      if (!/[\p{L}\p{N},&+/]\s*$/u.test(lead)) {
+        begins.set(word, (begins.get(word) ?? new Set()).add(title));
+        continue;
+      }
+      // "Kari Nordmann" is somebody from outside, and "to Bergen" is a place.
+      if (BEFORE.test(lead) || /^\s+\p{Lu}/u.test(title.slice(m.index + m[0].length)) || /\S\s+\p{Lu}[\p{L}’'-]*\s+$/u.test(lead)) continue;
+      const t = tally.get(word) ?? { titles: new Set(), n: 0 };
+      tally.set(word, { titles: t.titles.add(title), n: t.n + 1 });
+    }
+  }
+  return [...tally]
+    .map(([w, t]) => ({ w, n: t.n, titles: new Set([...t.titles, ...(begins.get(w) ?? [])]).size }))
+    .filter((x) => x.titles > 1 || x.n > 2)
+    .sort((a, b) => b.titles - a.titles || b.n - a.n)
+    .slice(0, 6)
+    .map((x) => x.w);
+}
+const BIRTH = new RegExp(`^(?:${BIRTHDAY})$`, 'i');

@@ -50,6 +50,8 @@ export interface Settings {
   defaultCal: string | null;
   hidden: string[];
   friends: Friend[];
+  /** Who lives here. Their letter is on the dot of what has their name in its title. */
+  family: string[];
   modules: ModuleId[];
   modulesOff: ModuleId[];
   schedule: 'cards' | 'hours';
@@ -84,7 +86,7 @@ export interface CalSet {
 const DEFAULTS: Settings = {
   form: 1, lang: null, theme: 'eventide', mix: DEFAULT_MIX, appearance: 'auto', heading: 'plain', place: null, tz: null, fahrenheit: null, h12: null, weekStart: null,
   phoneWords: false, holidays: null, moon: true, weekNumbers: true, weather: true, dayFrom: 7, dayTo: 23, fullDay: false, hourPx: 52, length: 60, alert: null,
-  defaultCal: null, hidden: [], friends: [], modules: ['schedule', 'todos', 'weather', 'birthdays', 'back'], modulesOff: [], schedule: 'cards', week: null, month: 'swell',
+  defaultCal: null, hidden: [], friends: [], family: [], modules: ['schedule', 'todos', 'weather', 'birthdays', 'back'], modulesOff: [], schedule: 'cards', week: null, month: 'swell',
   year: 'ridge', motion: 'auto', welcomed: false, looks: {}, locked: [], sets: [], set: null, told: {}, once: true, copy: { busy: false, as: 'Busy' },
 };
 
@@ -231,6 +233,7 @@ effect(() => {
 export const palette = computed(() => makePalette(themeById(settings.value.theme, settings.value.mix), isDark.value));
 // "12:45 pm" needs a wider column than "12:45".
 if (typeof document !== 'undefined') effect(() => void document.documentElement.toggleAttribute('data-h12', names.value.h12));
+if (typeof document !== 'undefined') effect(() => void document.documentElement.toggleAttribute('data-family', settings.value.family.length > 0));
 if (typeof document !== 'undefined')
   effect(() => {
     const root = document.documentElement;

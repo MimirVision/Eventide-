@@ -25,6 +25,8 @@ export const DEMO_FRIENDS: Friend[] = [
   { name: 'Sam', every: 30 },
 ];
 
+export const DEMO_FAMILY = ['Ella'];
+
 type Extra = Partial<Omit<Draft, 'rule'>> & { rule?: string };
 
 export function demoResources(today: Day, tz: string): Resource[] {

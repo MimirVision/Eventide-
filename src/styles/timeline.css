@@ -17,7 +17,7 @@
 .date u { display: block; font-size: 11.500px; line-height: 14px; opacity: .88; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .date b { display: block; font-size: 40px; line-height: 40px; letter-spacing: -.045em; font-variant-numeric: tabular-nums; margin-left: -1.5px; }
 .evs { position: relative; min-width: 0; margin-left: 15px; }
-.ln { display: grid; grid-template-columns: var(--time) 19px minmax(0, 1fr); align-items: center; min-height: var(--row); grid-auto-rows: var(--row); font-size: 16px; }
+.ln { display: grid; grid-template-columns: var(--time) minmax(19px, auto) minmax(0, 1fr); align-items: center; min-height: var(--row); grid-auto-rows: var(--row); font-size: 16px; }
 /* The weather takes up two lines; the ones below it run to the edge, and so do all of them where there is none. */
 .evs > :nth-child(n + 3 of .ln), .band-in:has(> .wx:empty) .ln { margin-right: calc(var(--wx) * -1); }
 .ln time { font-size: 14px; opacity: .92; font-variant-numeric: tabular-nums; white-space: nowrap; letter-spacing: -.01em; }
@@ -28,6 +28,7 @@
 .ln .name em { font-size: 13px; font-weight: 450; opacity: .92; white-space: nowrap; flex: none; }
 .ln .more { grid-column: 3; height: 19px; line-height: 15px; font-size: 14px; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ln:has(.more) { grid-template-rows: var(--row) 19px; }
+.ln .dot.who { margin: 0 5px 0 -4px; }
 .ln.hol { display: block; height: var(--row); line-height: var(--row); font-size: 15px; padding-left: calc(var(--time) + 19px); opacity: .88; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ln.past { opacity: .77; }
 .ln.past time { opacity: 1; }
@@ -117,7 +118,8 @@
   :root[data-h12] .band { --time: 57px; }
   .band-in { grid-template-columns: 50px minmax(0, 1fr) var(--wx); padding-inline: 16px 12px; }
   .evs { margin-left: 8px; }
-  .ln { grid-template-columns: var(--time) 17px minmax(0, 1fr); font-size: 15.500px; }
+  .ln { grid-template-columns: var(--time) minmax(17px, auto) minmax(0, 1fr); font-size: 15.500px; }
+  .ln .dot.who { margin-right: 3px; }
   .ln time { font-size: 13px; }
   .ln time.till, :root[data-h12] .ln time.till { font-size: 12px; letter-spacing: -.04em; }
   .ln.hol { padding-left: calc(var(--time) + 17px); }
