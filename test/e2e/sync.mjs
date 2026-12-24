@@ -1411,13 +1411,25 @@ part('two windows and another device', async ({ w, check }) => {
 
 part('trouble with what goes along', async ({ w, cloud, family, check }) => {
   const { phone, p, m } = await pair(w);
+  // A phone that needs a while to store the events, as it does when there are many: something else is writing there.
+  await m.evaluate(async () => {
+    const [{ name }] = await indexedDB.databases();
+    const db = await new Promise((ok) => (indexedDB.open(name).onsuccess = (e) => ok(e.target.result)));
+    window.hold = (ms) => {
+      const there = db.transaction('resources', 'readwrite').objectStore('resources');
+      const end = performance.now() + ms;
+      const go = () => (performance.now() < end ? (there.get('nothing').onsuccess = go) : db.close());
+      go();
+    };
+  });
   await menu(m);
   await m.getByRole('button', { name: 'Connect or import' }).click();
+  await m.evaluate(() => window.hold(2500));
   await m.locator('input[type=file]').setInputFiles({ name: 'Diary.ics', mimeType: 'text/calendar', buffer: Buffer.from(event({ uid: 'LONG', title: 'Long read', start: ymd(1), end: ymd(2), more: `DESCRIPTION:${'Blåbærsyltetøy '.repeat(3750)}\r\n` })) });
   await until(async () => (await cals(m)).length === 1);
   await clear(m);
   await over(m, p);
-  check('a long text whose letters take more room than they seem to goes along', (await found(p, 'long read')).length === 1 && (await alike(p, m)));
+  check('what takes a while to store goes along, and so does a text whose letters take more room than they seem to', (await found(p, 'long read')).length === 1 && (await alike(p, m)));
 
   await phone.ctx.route('**/api/bag', (r) => r.abort());
   await make(m, 'Allotment');

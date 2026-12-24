@@ -78,8 +78,8 @@ export interface News {
   /** Something was added to the journal. */
   noted?: boolean;
 }
-/** What also has to reach a server: edits, and calendars that were removed by hand. It is icloud.ts that fills this in; the preview goes without. */
-export const relay: { queue?: (c: Change[], before: Change[]) => void; heard?: (n: News) => void; removed?: (id: string) => void } = {};
+/** What also has to reach a server: edits, and calendars that were made here or removed by hand. It is icloud.ts that fills this in; the preview goes without. */
+export const relay: { queue?: (c: Change[], before: Change[]) => void; heard?: (n: News) => void; made?: () => void; removed?: (id: string) => void } = {};
 
 /** When calendars come or go, the others start over: 'anew'. */
 let others: BroadcastChannel | undefined;
@@ -186,6 +186,7 @@ export async function putCalendar(c: Calendar, resources: Resource[], extra: Par
   await db.putResources(resources);
   await db.putCalendars([{ ...c, ...extra }]);
   if (!store.calendar(c.id)) await db.deleteCalendar(c.id, [...now]); // removed while it was being stored
+  else if (c.source === 'local') relay.made?.(); // not before all of it is there: a large file takes a while
 }
 
 /** Two devices may make a calendar at the same moment. */

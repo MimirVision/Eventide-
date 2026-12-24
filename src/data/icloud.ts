@@ -949,6 +949,7 @@ export function ready(saved: CalendarRow[], waiting: Queued[]): void {
   adopt(waiting);
   relay.queue = enqueue;
   relay.heard = heard;
+  relay.made = () => void (together.peek() && briefly(100));
   relay.removed = discarded;
   chosen.tell = (was, now) => void (noted(was, now) && briefly(1500));
 }
@@ -958,12 +959,10 @@ export async function start(): Promise<void> {
   if (last && !sync.peek().last) setSync({ last });
 
   for (const r of rows.values()) if (r.source === 'feed') heardOf(r);
-  // What is removed elsewhere in the app is not refreshed again, and what is made there comes along.
+  // What is removed elsewhere in the app is not refreshed again.
   effect(() => {
-    const cals = store.calendars.value;
-    const ids = new Set(cals.map((c) => c.id));
+    const ids = new Set(store.calendars.value.map((c) => c.id));
     for (const id of [...rows.keys()]) if (!id.startsWith('ic:') && !ids.has(id)) rows.delete(id);
-    if (together.peek() && cals.some((c) => c.source === 'local' && !rows.has(c.id))) briefly(300);
   });
 
   // Back on the network, or back from the background: what was asked before that will hardly be answered. An edit that did
