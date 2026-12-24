@@ -23,7 +23,7 @@ import {
   dayBg, dayInk, dayTone, fahrenheit, focus, forecast, holidayCountry, landing, mode, names, now, openDay, openedDay, palette, place, push, seek, settings, show, store, tickTodo, tintChrome, today, tuning, view, weekStart, zone,
 } from '../state.ts';
 import { carried, carriedFrom, dropDay, holdEvents } from './drop.ts';
-import { Dot } from './Dot.tsx';
+import { Cake, Dot } from './Dot.tsx';
 import { goesOn, isBar, isPast, laneOf, LINES, nextUp, rowsFor, tint, type Row, whereOf, written } from './rows.ts';
 import { Disc, Falling, sky, skyAt, SkyFill } from './Sky.tsx';
 import { Strip } from './strip.ts';
@@ -545,7 +545,7 @@ function Line({ r, d, next, tab }: { r: Row; d: Day; next: Occ | null; tab?: num
           <Icon name="check" size={11} />
         </button>
       ) : r.kind === 'birthday' ? (
-        <Icon class="cake" name="cake-fill" size={15} />
+        <Cake o={o!} />
       ) : (
         <Dot o={o!} />
       )}

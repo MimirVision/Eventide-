@@ -953,8 +953,8 @@ part('birthdays from the contacts', async ({ ada, a, check, cloud }) => {
   check('which is offered once', (await a.getByRole('button', { name: 'Birthdays from your contacts' }).count()) === 0);
   await clear(a);
   const age = Number(ymd(0).slice(0, 4)) - 1986;
-  check('with the age', await until(() => shows(a, `Kari Berg’s birthday, ${age}`)), await a.locator('.timeline').innerText());
-  check('or without', await shows(a, 'Ola Lund’s birthday'));
+  check('with the age', await until(() => shows(a, `Kari Berg, ${age}`)), await a.locator('.timeline').innerText());
+  check('or without', await shows(a, 'Ola Lund'));
   check('and nothing else of a card is kept', !/555 01|Per Vik/.test(JSON.stringify(await stored(a, 'resources'))));
   check('only what is needed was asked for', cloud.seen.filter((r) => /addressbook-query/.test(r.body)).every((r) => !/TEL|PHOTO|ADR/.test(r.body)));
   await a.locator('.timeline .name', { hasText: 'Kari Berg' }).click();
@@ -978,7 +978,7 @@ part('birthdays from the contacts', async ({ ada, a, check, cloud }) => {
   await syncNow(a);
   await a.reload();
   await a.locator('.timeline .name').first().waitFor();
-  check('they are there when the app is opened again', await until(() => shows(a, 'Kari Berg’s birthday')));
+  check('they are there when the app is opened again', await until(() => shows(a, 'Kari Berg')));
   await menu(a);
   await a.getByRole('button', { name: 'Options for Birthdays' }).click();
   await a.getByRole('button', { name: 'Remove from this device' }).click();

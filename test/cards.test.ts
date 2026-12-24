@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { isoDate, toDay } from '../src/core/cal.ts';
 import { asking, bornIn, bornOf, isBorn, yearly } from '../src/core/cards.ts';
-import { ageOf, isBirthday, titled, whose } from '../src/core/people.ts';
+import { ageOf, isBirthday, titled } from '../src/core/people.ts';
 import { Store } from '../src/core/store.ts';
 
 const card = (...lines: string[]) => ['BEGIN:VCARD', 'VERSION:3.0', ...lines, 'END:VCARD', ''].join('\r\n');
@@ -45,7 +45,7 @@ describe('the day itself', () => {
     const s = shelf(['Kari’s birthday', '1985-04-12'], ['Bursdag Ola', '04-12']);
     const day = s.day(toDay(2027, 4, 12));
     expect(day.map((o) => titled(s, o)).sort()).toEqual(['Bursdag Ola', 'Kari’s birthday, 42']);
-    expect(day.map((o) => whose(o.ev.title)).sort()).toEqual(['Kari', 'Ola']);
+    expect(day.map((o) => titled(s, o, true)).sort()).toEqual(['Kari, 42', 'Ola']);
     expect(day.every((o) => isBirthday(s, o) && o.allDay && o.ev.free)).toBe(true);
     expect(s.day(toDay(2027, 4, 13))).toEqual([]);
   });

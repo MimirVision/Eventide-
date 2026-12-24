@@ -67,7 +67,7 @@ export function rowsFor(d: Day, only?: string | null): Row[] {
   for (const o of store.day(d, only)) {
     const state = o.allDay ? todoState(o.ev.title) : null;
     if (state) todos.push({ key: o.id, kind: 'todo', text: plainTitle(o.ev.title), time: '', occ: o, done: state === 'done' });
-    else if (o.allDay && isBirthday(o)) allday.unshift({ key: o.id, kind: 'birthday', text: people.titled(store, o), time: '', occ: o });
+    else if (o.allDay && isBirthday(o)) allday.unshift({ key: o.id, kind: 'birthday', text: people.titled(store, o, true), time: '', occ: o });
     else if (o.allDay) allday.push({ key: o.id, kind: 'allday', text: plainTitle(o.ev.title), time: '', occ: o, part: o.endDay > o.day ? [d - o.day + 1, o.endDay - o.day + 1] : undefined });
     else {
       const from = o.day < d;

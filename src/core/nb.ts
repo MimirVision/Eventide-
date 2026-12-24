@@ -456,7 +456,7 @@ export const NB: Record<string, string> = {
   'New calendar, on this device only': 'Ny kalender, bare på denne enheten',
   'Birthdays from your contacts': 'Bursdager fra kontaktene dine',
   'Reading your contacts…': 'Leser kontaktene dine …',
-  birthday: 'bursdag', birthdays: 'bursdager',
+  birthday: 'bursdag', birthdays: 'bursdager', Birthday: 'Bursdag',
   '{0} from your contacts': '{0} fra kontaktene dine',
   'from your contacts': 'fra kontaktene dine',
   'There are no birthdays in your contacts': 'Fant ingen bursdager i kontaktene dine',

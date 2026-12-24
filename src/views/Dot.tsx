@@ -1,10 +1,12 @@
 /** The dot in the colour of a calendar. It can be a bar instead, or carry the letter of somebody in the family whom the title names. */
 import { computed } from '@preact/signals';
 import { inkOn } from '../core/color.ts';
-import { finder } from '../core/people.ts';
+import { finder, fromContacts } from '../core/people.ts';
 import { plainTitle, todoState } from '../core/store.ts';
 import type { Occ } from '../core/types.ts';
-import { lettered, settings, unsure } from '../state.ts';
+import { tr } from '../core/words.ts';
+import { Icon } from '../ui/Icon.tsx';
+import { lettered, settings, store, unsure } from '../state.ts';
 import { colorOf, tint } from './rows.ts';
 
 const family = computed(() => settings.value.family);
@@ -26,3 +28,6 @@ export function Dot({ o }: { o: Occ }) {
     </s>
   );
 }
+
+/** Instead of a dot for a birthday. Where only the name is written beside it, it says what it is to whoever has this read out. */
+export const Cake = ({ o }: { o: Occ }) => <Icon class="cake" name="cake-fill" size={15} label={fromContacts(store, o) ? tr`Birthday` : undefined} />;

@@ -33,8 +33,9 @@ export const whose = (title: string): string => {
   return title.replace(new RegExp(`^(?:${BIRTHDAY})\\s+(?:(?:of|de|di|van|von|til|for)\\s+)?(?=\\S)`, 'i'), '');
 };
 const NAMED = new RegExp(`(?<!\\p{L})(?:${BIRTHDAY})(?!\\p{L})`, 'iu');
+export const fromContacts = (store: Store, o: Occ): boolean => store.calendar(o.ev.calId)?.source === 'birthdays';
 /** From the contacts, or written down as an event of its own. */
-export const isBirthday = (store: Store, o: Occ): boolean => store.calendar(o.ev.calId)?.source === 'birthdays' || (o.ev.allDay && NAMED.test(o.ev.title));
+export const isBirthday = (store: Store, o: Occ): boolean => fromContacts(store, o) || (o.ev.allDay && NAMED.test(o.ev.title));
 /** Age on this occurrence, when the series began in the birth year. */
 export function ageOf(store: Store, o: Occ): number | null {
   const p = store.get(o.ev.key);
@@ -42,10 +43,11 @@ export function ageOf(store: Store, o: Occ): number | null {
   const n = fromDay(o.day).y - fromDay(Math.floor(p.master.startUtc / DAY_MS)).y;
   return n > 0 && n < 120 ? n : null;
 }
-/** "Mia’s birthday, 8". Everything else as it is called. */
-export function titled(store: Store, o: Occ): string {
+/** "Mia’s birthday, 8". Everything else as it is called. `cake`: that stands beside it, and a name from the contacts is enough. */
+export function titled(store: Store, o: Occ, cake = false): string {
   const age = o.allDay && isBirthday(store, o) ? ageOf(store, o) : null;
-  return plainTitle(o.ev.title) + (age ? `, ${age}` : '');
+  const title = plainTitle(o.ev.title);
+  return (cake && fromContacts(store, o) ? whose(title) : title) + (age ? `, ${age}` : '');
 }
 /** A birthday in the calendar is not a meeting. */
 const seeing = (o: Occ, name: string) => !new RegExp(BIRTHDAY, 'i').test(o.ev.title) && mentions(o, name);
