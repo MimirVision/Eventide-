@@ -1,5 +1,6 @@
 /** CalDAV as the app needs it: requests through our own server, answers as plain objects. */
 import { answers, changesIn, eventsIn, question, readCalendars, strong, versionsIn, type Item, type Remote, type Shelf } from '../core/caldav.ts';
+import { bornOf, V, type Born } from '../core/cards.ts';
 import { decodeIcs } from '../core/ics.ts';
 import { account, house, servers } from './account.ts';
 import { named, trail } from './trail.ts';
@@ -308,3 +309,35 @@ export async function fetchBetween(url: string, from: number, to: number): Promi
 /** Saves one event. Without an etag it must not exist yet; with one, it must still be that version. */
 export const put = (href: string, ics: string, etag?: string) => dav('PUT', href, ics, { 'content-type': 'text/calendar; charset=utf-8', ...(etag ? { 'if-match': strong(etag)! } : { 'if-none-match': '*' }) });
 export const del = (href: string, etag?: string) => dav('DELETE', href, undefined, etag ? { 'if-match': strong(etag)! } : {});
+
+/** Everybody with a birthday in this account's contacts. */
+export async function fetchBorn(): Promise<Born[]> {
+  const ask = async (m: object) => {
+    const r = await api('contacts', { method: 'POST', body: JSON.stringify(m), headers: { 'content-type': 'application/json' } });
+    return { status: r.status, text: await bodyOf(r) };
+  };
+  const cards = (text: string) => {
+    const { items } = multistatus(text);
+    return { all: !items.some((i) => i.status === 507), list: items.flatMap((i) => i.prop(V, 'address-data')?.textContent ?? []) };
+  };
+  const no = (status: number) => new Trouble('server', `Your contacts could not be read (${status}).`, status);
+  const out: string[] = [];
+  for (const book of (JSON.parse((await ask({})).text) as { books: string[] }).books) {
+    const r = await ask({ book });
+    const got = r.status === 207 ? cards(r.text) : null;
+    if (got?.all && got.list.length) {
+      out.push(...got.list);
+      continue;
+    }
+    // Not every server knows how to look for them. Then all the cards are fetched, many at a time.
+    const l = await ask({ book, list: true });
+    if (l.status !== 207) throw no(l.status);
+    const hrefs = [...versionsIn(multistatus(l.text).items).keys()];
+    for (let k = 0; k < hrefs.length; k += 200) {
+      const some = await ask({ book, some: hrefs.slice(k, k + 200) });
+      if (some.status !== 207) throw no(some.status);
+      out.push(...cards(some.text).list);
+    }
+  }
+  return bornOf(out);
+}

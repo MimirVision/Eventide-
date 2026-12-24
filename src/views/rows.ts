@@ -1,8 +1,8 @@
 /** What a day shows, in order. Shared by every view so they never disagree. */
 import { dow, fromDay, type Day } from '../core/cal.ts';
 import { holidayOn } from '../core/holidays.ts';
+import * as people from '../core/people.ts';
 import { plainTitle, todoState } from '../core/store.ts';
-import { BIRTHDAY } from '../core/talk.ts';
 import type { Occ } from '../core/types.ts';
 import { tr } from '../core/words.ts';
 import { holidayCountry, names, now, store, today, weekStart } from '../state.ts';
@@ -39,16 +39,8 @@ export function whereOf(o: Occ, brief = false): string {
 /** Somewhere a map can find. */
 export const onMap = (place: string): boolean => !/https?:\/\//i.test(place) && !/^(?:(?:microsoft|ms) teams|teams|zoom|google meet|webex|skype|face ?time|online|remote|(?:video|phone|tele)?\s?call|(?:on )?(?:the )?phone|telefon|telephone)(?![\p{L}\d])/iu.test(place.trim());
 
-const NAMED = new RegExp(`(?<!\\p{L})(?:${BIRTHDAY})(?!\\p{L})`, 'iu');
-export const isBirthday = (o: Occ) => store.calendar(o.ev.calId)?.source === 'birthdays' || (o.ev.allDay && NAMED.test(o.ev.title));
-
-/** Age on this occurrence, when the series began in the birth year. */
-export function ageOf(o: Occ): number | null {
-  const p = store.get(o.ev.key);
-  if (!p?.master?.rule || p.master.rule.freq !== 'YEARLY') return null;
-  const n = fromDay(o.day).y - fromDay(Math.floor(p.master.startUtc / 86_400_000)).y;
-  return n > 0 && n < 120 ? n : null;
-}
+export const isBirthday = (o: Occ) => people.isBirthday(store, o);
+export const ageOf = (o: Occ) => people.ageOf(store, o);
 
 /** Open to-dos from the last two weeks, carried to today. Repeating ones only briefly: they come round again. */
 export function carried(): Occ[] {
@@ -75,10 +67,8 @@ export function rowsFor(d: Day, only?: string | null): Row[] {
   for (const o of store.day(d, only)) {
     const state = o.allDay ? todoState(o.ev.title) : null;
     if (state) todos.push({ key: o.id, kind: 'todo', text: plainTitle(o.ev.title), time: '', occ: o, done: state === 'done' });
-    else if (o.allDay && isBirthday(o)) {
-      const age = ageOf(o);
-      allday.unshift({ key: o.id, kind: 'birthday', text: plainTitle(o.ev.title) + (age ? `, ${age}` : ''), time: '', occ: o });
-    } else if (o.allDay) allday.push({ key: o.id, kind: 'allday', text: plainTitle(o.ev.title), time: '', occ: o, part: o.endDay > o.day ? [d - o.day + 1, o.endDay - o.day + 1] : undefined });
+    else if (o.allDay && isBirthday(o)) allday.unshift({ key: o.id, kind: 'birthday', text: people.titled(store, o), time: '', occ: o });
+    else if (o.allDay) allday.push({ key: o.id, kind: 'allday', text: plainTitle(o.ev.title), time: '', occ: o, part: o.endDay > o.day ? [d - o.day + 1, o.endDay - o.day + 1] : undefined });
     else {
       const from = o.day < d;
       const time = from ? (o.endDay > d ? tr`All day` : `– ${n.time(o.endMin)}`) : n.time(o.startMin);

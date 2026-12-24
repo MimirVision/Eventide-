@@ -205,6 +205,56 @@ describe('passing requests on', () => {
   });
 });
 
+describe('contacts', () => {
+  const ms = (inner: string) => `<multistatus xmlns="DAV:" xmlns:v="urn:ietf:params:xml:ns:carddav">${inner}</multistatus>`;
+  const prop = (href: string, p: string) => `<response><href>${href}</href><propstat><prop>${p}</prop><status>HTTP/1.1 200 OK</status></propstat></response>`;
+  const BOOKS = 'https://p42-contacts.icloud.com/1001/carddavhome/';
+  const apple = (u: URL) =>
+    new Response(
+      u.pathname === '/' ? PRINCIPAL
+        : u.pathname === '/1001/principal/' ? ms(prop('/1001/principal/', '<v:addressbook-home-set><href>https://p42-contacts.icloud.com:443/1001/carddavhome/</href></v:addressbook-home-set>'))
+          : u.pathname === '/1001/carddavhome/' ? ms(prop('/1001/carddavhome/', '<resourcetype><collection/></resourcetype>') + prop('/1001/carddavhome/card/', '<resourcetype><collection/><v:addressbook/></resourcetype>'))
+            : 'cards',
+      { status: 207 },
+    );
+  const contacts = async (body: object, over = {}, e = env) => gateway(ask('/api/contacts', { headers: { cookie: await cookieOf(over, e) }, body: JSON.stringify(body) }), e);
+  it('are looked for on the machine Apple keeps them on', async () => {
+    const calls = upstream(apple);
+    const r = await contacts({});
+    expect([r.status, await r.json()]).toEqual([200, { books: [`${BOOKS}card/`] }]);
+    expect(calls.map((c) => `${c.init.method} ${c.url.href} ${c.init.headers.depth}`)).toEqual(['PROPFIND https://contacts.icloud.com/ 0', 'PROPFIND https://contacts.icloud.com/1001/principal/ 0', `PROPFIND ${BOOKS} 1`]);
+    calls.length = 0;
+    await contacts({}, { o: 'https://p201-caldav.icloud.com.cn' });
+    expect(calls[0].url.href).toBe('https://contacts.icloud.com.cn/');
+  });
+  it('are asked for birthdays, and handed on as they come', async () => {
+    const calls = upstream(apple);
+    const r = await contacts({ book: `${BOOKS}card/` });
+    expect([r.status, await r.text()]).toEqual([207, 'cards']);
+    await contacts({ book: `${BOOKS}card/`, list: true });
+    await contacts({ book: `${BOOKS}card/`, some: ['/1001/carddavhome/card/a.vcf', 7] });
+    expect(calls.map((c) => [c.init.method, /<[dv]:([\w-]+)/.exec(String(c.init.body))?.[1]])).toEqual([['REPORT', 'addressbook-query'], ['PROPFIND', 'propfind'], ['REPORT', 'addressbook-multiget']]);
+    expect(String(calls[0].init.body)).toMatch(/prop-filter name="BDAY"/);
+    // A picture or a phone number is nobody's business here.
+    for (const c of [calls[0], calls[2]]) expect([...String(c.init.body).matchAll(/<v:prop name="(\w+)"/g)].map((m) => m[1])).toEqual(['VERSION', 'FN', 'N', 'NICKNAME', 'ORG', 'BDAY']);
+  });
+  it('are only read at Apple, and only by whoever is signed in', async () => {
+    const calls = upstream(apple);
+    for (const book of ['https://evil.example/card/', 'http://p42-contacts.icloud.com/card/', '/1001/card/', '']) expect((await contacts({ book })).status, book).toBe(403);
+    expect((await gateway(ask('/api/contacts'), env)).status).toBe(401);
+    expect(calls.length).toBe(0);
+  });
+  it('that may not be read sign nobody out', async () => {
+    upstream(() => new Response('', { status: 401 }));
+    for (const b of [{}, { book: `${BOOKS}card/` }]) {
+      const r = await contacts(b);
+      expect([r.status, (await r.json()).error, r.headers.get('set-cookie')]).toEqual([502, 'contacts', null]);
+    }
+    upstream(() => new Response(ms(''), { status: 207 }));
+    expect((await (await contacts({})).json()).message).toBe('No contacts were found for this account (207).');
+  });
+});
+
 describe('notifications', () => {
   /** Whom the gateway talks to, and what it says. */
   const withBell = () => {

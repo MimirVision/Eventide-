@@ -8,6 +8,7 @@
 import { answers, changesIn, eventsIn, pathOf, question, readCalendars, versionsIn, type Author, type Listed } from '../src/core/caldav.ts';
 import { splitIcs } from '../src/core/bundle.ts';
 import { DAY_MS } from '../src/core/cal.ts';
+import { isBorn } from '../src/core/cards.ts';
 import { isMe, type Me } from '../src/core/guests.ts';
 import { decodeIcs } from '../src/core/ics.ts';
 import { difference, steps, type Step } from '../src/core/news.ts';
@@ -138,6 +139,7 @@ function signup(m: Record<string, unknown>, env: Env): Signup {
       const at = words(url, 2000).trim().replace(/^webcals?:\/\//i, 'https://');
       return typeof id === 'string' && URL.canParse(at) && publicHost(new URL(at)) ? [{ id: id.slice(0, 600), url: at, name: words(name, 200) }] : [];
     }),
+    born: list(m.born, 2000).flatMap((x): [string, string][] => (Array.isArray(x) && words(x[0], 300) && isBorn(words(x[1], 10)) ? [[words(x[0], 300), x[1]]] : [])),
   };
 }
 

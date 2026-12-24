@@ -9,9 +9,11 @@
  * SESSION_SECRET, cannot be read by scripts, and is only ever sent back to this server. Only for those who
  * turn notifications on, a copy is handed to bell.ts, which has to ask the calendar server while the app is closed.
  */
+import { answers } from '../src/core/caldav.ts';
+import { asking, isBook } from '../src/core/cards.ts';
 import { allowed, APPLE, b64, basic, dav, enc, Problem, readLink, seal, secretOf, servers, silent, timed, unseal, WHOLE, YEAR, type Env, type Session } from './common.ts';
 import { publicKey } from './push.ts';
-import { plain } from './xml.ts';
+import { parseXml, plain } from './xml.ts';
 
 const METHODS = new Set(['PROPFIND', 'REPORT', 'GET', 'PUT', 'DELETE']);
 const MAX_BODY = 2_000_000;
@@ -48,9 +50,9 @@ async function ask(url: URL, auth: string, prop: string, body: string, env: Env,
   return { href: r.res.status < 300 ? hrefIn(text, prop) : null, url: r.url, status: r.res.status };
 }
 
+const who = '<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop><d:current-user-principal/></d:prop></d:propfind>';
 /** Who is this, and on which of Apple's machines are the calendars? */
 async function discover(start: URL, auth: string, env: Env): Promise<{ o: string; h: string }> {
-  const who = '<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop><d:current-user-principal/></d:prop></d:propfind>';
   const where = '<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><c:calendar-home-set/></d:prop></d:propfind>';
   const until = Date.now() + WHOLE; // for all the steps together
   let me = await ask(start, auth, 'current-user-principal', who, env, until);
@@ -196,6 +198,38 @@ async function feed(req: Request, env: Env): Promise<Response> {
   return new Response(file, { headers: h });
 }
 
+/**
+ * The contacts of this account, for the birthdays in them. The app asks for them only when somebody wants that. First it hears where
+ * the address books are, then it asks each for its cards. They are passed on as they come: nothing of them is read or kept here.
+ */
+async function contacts(req: Request, s: Session, env: Env): Promise<Response> {
+  const f = await read(req, 400_000);
+  const until = Date.now() + WHOLE;
+  const get = async (url: URL, body: string, depth = '0', method = 'PROPFIND') => {
+    const r = await dav(url, basic(s.u, s.p), { method, headers: { ...XML, depth }, body }, env, until);
+    // Not a word that would sign anybody out: the calendars may be read all the same.
+    if (r.res.status === 401 || r.res.status === 403) throw new Problem(502, 'contacts', 'This sign-in may not read your contacts.');
+    return r;
+  };
+  if (typeof f.book === 'string') {
+    const book = URL.canParse(f.book) ? new URL(f.book) : null;
+    if (!book || !allowed(book, env)) throw new Problem(403, 'path', 'That address is outside your contacts.');
+    const some = Array.isArray(f.some) ? f.some.filter((h): h is string => typeof h === 'string') : [];
+    const { res } = await (f.list === true ? get(book, asking.list, '1') : get(book, some.length ? asking.some(some) : asking.born, '1', 'REPORT'));
+    return new Response(res.body, { status: res.status, headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+  }
+  const step = async (url: URL, body: string, prop: string) => {
+    const { res, url: at } = await get(url, body);
+    const href = res.status < 300 ? hrefIn(await res.text(), prop) : null;
+    if (!href) throw new Problem(502, 'contacts', `No contacts were found for this account (${res.status}).`);
+    return new URL(href, at);
+  };
+  const start = servers(env).includes(s.o) ? new URL('/.well-known/carddav', s.o) : new URL(`https://contacts.icloud.com${s.o.endsWith('.cn') ? '.cn' : ''}/`);
+  const { res, url } = await get(await step(await step(start, who, 'current-user-principal'), asking.home, 'addressbook-home-set'), asking.books, '1');
+  const books = answers(parseXml(await res.text()))?.items.filter(isBook) ?? [];
+  return json(200, { books: books.map((b) => new URL(b.href, url).href) });
+}
+
 export async function gateway(req: Request, env: Env): Promise<Response> {
   const url = new URL(req.url);
   const secure = url.protocol === 'https:';
@@ -225,6 +259,7 @@ export async function gateway(req: Request, env: Env): Promise<Response> {
     if (!s) throw new Problem(401, 'signin', 'Sign in again to keep syncing.');
     if (route === 'POST /api/dav') return await passDav(req, s, env, secure);
     if (route === 'POST /api/feed') return await feed(req, env);
+    if (route === 'POST /api/contacts') return await contacts(req, s, env);
     if (route === 'POST /api/bell') return await talk(req, s, env);
     throw new Problem(404, 'none', 'There is nothing at this address.');
   } catch (e) {

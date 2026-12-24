@@ -237,7 +237,7 @@ export async function forgetAll(): Promise<void> {
 }
 
 export function backup(): { name: string; text: string; count: number } {
-  const list = store.resources().filter((r) => store.calendar(r.calId)?.source !== 'feed');
+  const list = store.resources().filter((r) => !['feed', 'birthdays'].includes(store.calendar(r.calId)?.source ?? ''));
   const d = new Date();
   const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   return { name: `eventide-${day}.ics`, text: joinIcs(list, 'Eventide'), count: list.length };

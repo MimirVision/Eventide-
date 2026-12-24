@@ -112,6 +112,25 @@ function Sets() {
   );
 }
 
+/** They are in no calendar at Apple's: its own app works them out from the contacts, too. */
+function WantBirthdays() {
+  const [busy, setBusy] = useState(false);
+  const go = () => {
+    setBusy(true);
+    remote.birthdays!()
+      .then((n) => say(n ? tr`${many(n, 'birthday')} from your contacts` : tr`There are no birthdays in your contacts`, undefined, 5000), (e: Error) => say(heard(e.message), undefined, 6500))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <li class="addcal">
+      <button onClick={go} disabled={busy}>
+        <span class="box plus"><Icon name="cake-fill" size={16} /></span>
+        {busy ? tr`Reading your contacts…` : tr`Birthdays from your contacts`}
+      </button>
+    </li>
+  );
+}
+
 export function MenuSheet({ n, leaving }: { n: number; leaving?: boolean }) {
   const cals = store.calendars.value;
   const hidden = settings.value.hidden;
@@ -157,7 +176,7 @@ export function MenuSheet({ n, leaving }: { n: number; leaving?: boolean }) {
                 </span>
                 <span class="cname">
                   <b>{c.name}</b>
-                  <em>{sentence([c.shared ? (c.owner ? tr`shared with ${c.owner}` : tr`shared`) : '', c.source === 'feed' ? silent(c.id) || tr`subscribed` : c.locked ? tr`only looked at from here` : c.readOnly ? tr`view only` : '', c.id === defaultCalendar.value?.id ? tr`new events go here` : ''])}</em>
+                  <em>{sentence([c.shared ? (c.owner ? tr`shared with ${c.owner}` : tr`shared`) : '', c.source === 'birthdays' ? tr`from your contacts` : c.source === 'feed' ? silent(c.id) || tr`subscribed` : c.locked ? tr`only looked at from here` : c.readOnly ? tr`view only` : '', c.id === defaultCalendar.value?.id ? tr`new events go here` : ''])}</em>
                 </span>
               </label>
               <button class="round" onClick={() => go({ kind: 'calendar', id: c.id })} aria-label={tr`Options for ${c.name}`}>
@@ -174,6 +193,7 @@ export function MenuSheet({ n, leaving }: { n: number; leaving?: boolean }) {
                 {tr`Connect or import`}
               </button>
             </li>
+            {account.value && !cals.some((c) => c.source === 'birthdays') && <WantBirthdays />}
             <li class="addcal">
               {naming === null ? (
                 <button onClick={() => setNaming('')}>
@@ -210,7 +230,7 @@ export function CalendarSheet({ n, leaving, id }: { n: number; leaving?: boolean
   if (!c) return <Sheet n={n} leaving={leaving} title={tr`Removed`}>{null}</Sheet>;
   const s = settings.value;
   const count = store.resources().filter((r) => r.calId === id).length;
-  const own = c.source === 'local' || c.source === 'feed';
+  const own = c.source !== 'icloud';
   return (
     <Sheet n={n} leaving={leaving} title={tr`Calendar`} class="calsheet">
       <input class="bigname" value={c.name} aria-label={tr`Name`} onChange={(e) => dress(id, { name: e.currentTarget.value.trim() || c.name })} />
@@ -248,9 +268,9 @@ export function CalendarSheet({ n, leaving, id }: { n: number; leaving?: boolean
             <Toggle on={told(c)} onChange={(v) => set({ told: { ...s.told, [id]: v } })} label={tr`Tell changes in this calendar`} />
           </label>
         )}
-        {on.value && (c.source === 'icloud' || c.source === 'feed') && (
+        {on.value && c.source !== 'local' && (
           <label class="line">
-            <span>{tr`Notifications`}<em>{tr`alerts, changes and invitations`}</em></span>
+            <span>{tr`Notifications`}<em>{c.source === 'birthdays' ? tr`with the day ahead, and as all-day events do` : tr`alerts, changes and invitations`}</em></span>
             <Toggle on={!s.quiet.includes(id)} onChange={(v) => hush(id, !v)} label={tr`Notifications from ${c.name}`} />
           </label>
         )}

@@ -1,8 +1,11 @@
 /** Notifications on this device: saying yes to them, what the server is told about them, and the number on the icon. The server does the rest. */
 import { computed, effect, signal } from '@preact/signals';
+import { DAY_MS, isoDate } from '../core/cal.ts';
+import { BORN } from '../core/cards.ts';
 import { newUid } from '../core/event.ts';
 import { mark } from '../core/news.ts';
 import type { Signup, Standing } from '../core/notify.ts';
+import { resKey } from '../core/types.ts';
 import { lang } from '../core/words.ts';
 import { fahrenheit, local, mode, names, PREVIEW, settings, store, zone } from '../state.ts';
 import { account, house, sync } from './account.ts';
@@ -49,6 +52,14 @@ export const on = computed(() => mine.value.on && able.value === 'yes');
 
 // ---------------------------------------------------------------- what the server is told
 
+const born = computed((): Signup['born'] => {
+  void store.version.value;
+  if (!store.calendar(BORN)) return [];
+  return store.resources().filter((r) => r.calId === BORN).flatMap((r): Signup['born'] => {
+    const m = store.get(resKey(BORN, r.href))?.master;
+    return m ? [[m.title, isoDate(Math.floor(m.startUtc / DAY_MS)).replace(/^1604-/, '')]] : [];
+  });
+});
 const about = computed((): Omit<Signup, 'box' | 'device'> => {
   const s = settings.value;
   const cals = store.calendars.value;
@@ -57,6 +68,7 @@ const about = computed((): Omit<Signup, 'box' | 'device'> => {
     off: s.quiet, told: s.told,
     names: Object.fromEntries(cals.filter((c) => c.source === 'icloud' && s.looks[c.id]?.name).map((c) => [c.id, c.name])),
     links: cals.filter((c) => c.source === 'feed' && c.url).map((c) => ({ id: c.id, url: c.url!, name: c.name })),
+    born: born.value,
   };
 });
 const print = (endpoint: string) => mark(JSON.stringify([account.peek()?.user, endpoint, about.peek()]));

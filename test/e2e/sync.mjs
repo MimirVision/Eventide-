@@ -927,6 +927,73 @@ part('a work calendar from Outlook', async ({ ada, a, check }) => {
   check('until it answers again', await until(async () => /subscribed/i.test(await row())), await row());
 }, 'ada');
 
+const vcard = (name, bday) => `BEGIN:VCARD\r\nVERSION:3.0\r\nPRODID:-//Apple Inc.//iPhone OS 27.1//EN\r\nN:;${name};;;\r\nFN:${name}\r\nTEL;type=CELL:555 01 99\r\n${bday ? `BDAY${bday}\r\n` : ''}END:VCARD\r\n`;
+part('birthdays from the contacts', async ({ ada, a, check, cloud }) => {
+  const md = (days) => ymd(days).slice(4);
+  const book = cloud.cards[1001];
+  const add = async () => {
+    await menu(a);
+    await a.getByRole('button', { name: 'Birthdays from your contacts' }).click();
+  };
+  await add();
+  check('nobody has one', await says(a, /There are no birthdays in your contacts/));
+  await clear(a);
+  cloud.tricks.cards = 'no';
+  await add();
+  check('or they may not be read, which signs nobody out', (await says(a, /This sign-in may not read your contacts/)) && (await ada.ctx.cookies()).length > 0);
+  await clear(a);
+  cloud.tricks.cards = 'asks';
+  book.set('kari.vcf', vcard('Kari Berg', `;value=date:1986-${md(0).slice(0, 2)}-${md(0).slice(2)}`));
+  book.set('ola.vcf', vcard('Ola Lund', `;X-APPLE-OMIT-YEAR=1604;value=date:1604-${md(2).slice(0, 2)}-${md(2).slice(2)}`));
+  book.set('per.vcf', vcard('Per Vik'));
+  await add();
+  check('those that are there come', await says(a, /2 birthdays from your contacts/));
+  const names = () => a.locator('.cals .cname').allInnerTexts().then((x) => x.map((t) => t.replace(/\n/g, ' | ')).join(' ; '));
+  check('as a calendar of their own', /Birthdays \| From your contacts/.test(await names()), await names());
+  check('which is offered once', (await a.getByRole('button', { name: 'Birthdays from your contacts' }).count()) === 0);
+  await clear(a);
+  const age = Number(ymd(0).slice(0, 4)) - 1986;
+  check('with the age', await until(() => shows(a, `Kari Berg’s birthday, ${age}`)), await a.locator('.timeline').innerText());
+  check('or without', await shows(a, 'Ola Lund’s birthday'));
+  check('and nothing else of a card is kept', !/555 01|Per Vik/.test(JSON.stringify(await stored(a, 'resources'))));
+  check('only what is needed was asked for', cloud.seen.filter((r) => /addressbook-query/.test(r.body)).every((r) => !/TEL|PHOTO|ADR/.test(r.body)));
+  await a.locator('.timeline .name', { hasText: 'Kari Berg' }).click();
+  await sheet(a, 'Kari Berg’s birthday').waitFor();
+  check('it cannot be changed or deleted here', (await a.getByRole('button', { name: 'Delete' }).count()) === 0 && (await a.getByRole('button', { name: 'Edit', exact: true }).count()) === 0);
+  await clear(a);
+
+  // A server that does not know who has a birthday is asked for everybody.
+  cloud.tricks.cards = 'list';
+  book.set('eva.vcf', vcard('Eva Moe', `:19900${'101'}`));
+  await syncNow(a);
+  check('a server that cannot look for them is asked for all', await until(async () => (await found(a, 'Eva Moe')).length > 0));
+  book.delete('eva.vcf');
+  await syncNow(a);
+  check('who is no longer there goes', await until(async () => (await found(a, 'Eva Moe')).length === 0));
+  const all = new Map(book);
+  book.clear();
+  await syncNow(a);
+  check('nobody at all is not believed the first time', (await found(a, 'Kari Berg')).length > 0);
+  for (const [k, v] of all) book.set(k, v);
+  await syncNow(a);
+  await a.reload();
+  await a.locator('.timeline .name').first().waitFor();
+  check('they are there when the app is opened again', await until(() => shows(a, 'Kari Berg’s birthday')));
+  await menu(a);
+  await a.getByRole('button', { name: 'Options for Birthdays' }).click();
+  await a.getByRole('button', { name: 'Remove from this device' }).click();
+  await a.getByRole('button', { name: /Yes, remove it/ }).click();
+  check('and go when they are not wanted', await until(async () => !(await stored(a, 'resources')).some((r) => /Kari Berg/.test(r.ics))));
+  await clear(a);
+  await syncNow(a);
+  check('for good', !(await shows(a, 'Kari Berg')) && (await stored(a, 'calendars')).every((c) => c.source !== 'birthdays'));
+  await add();
+  await says(a, /2 birthdays/);
+  await clear(a);
+  await signOut(a);
+  check('signing out takes them along', await until(async () => !(await stored(a, 'resources')).length));
+}, 'ada');
+
 part('a link in an older alphabet', async ({ ada, a, check }) => {
   const asked = [];
   await ada.ctx.route('**/api/feed', (r) => {
@@ -1644,6 +1711,13 @@ part('notifications', async ({ w, check, cloud, family }) => {
   await sheet(a, 'Dinner at Ola’s').waitFor();
   check('a closed app opens on the event', true);
   check('and the address is a plain one again', (await a.evaluate(() => location.search)) === '');
+  await clear(a);
+  const heard = [];
+  a.on('request', (r) => /api\/bell/.test(r.url()) && heard.push(r.postData()));
+  cloud.cards[1001].set('kari.vcf', vcard('Kari Berg', ';value=date:1986-05-17'));
+  await menu(a);
+  await a.getByRole('button', { name: 'Birthdays from your contacts' }).click();
+  check('the server hears of birthdays, which it does not read by itself', await until(() => heard.some((h) => h?.includes('"born":[["Kari Berg’s birthday","1986-05-17"]]')), 12_000), heard.join('\n'));
   await clear(a);
   cloud.remove?.(family, 'NEW.ics');
   await a.goto(`${w.url}/?news`);

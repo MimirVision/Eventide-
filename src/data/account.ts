@@ -60,4 +60,6 @@ export const remote: {
   disconnect?: () => Promise<void>;
   now?: (byHand?: boolean) => Promise<void>;
   subscribe?: (url: string) => Promise<string>;
+  /** Makes a calendar of the birthdays in the contacts, and says how many there are. */
+  birthdays?: () => Promise<number>;
 } = {};

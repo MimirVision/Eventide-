@@ -38,6 +38,8 @@ export interface Signup {
   told: Record<string, boolean>;
   /** Calendars behind a link, which only this device knows of. */
   links: { id: string; url: string; name: string }[];
+  /** Birthdays from the contacts, which the server does not read by itself: what they are called, and the date (see Born). */
+  born: [title: string, date: string][];
 }
 
 /** What the server says about itself. */

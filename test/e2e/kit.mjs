@@ -102,6 +102,15 @@ export async function world({ main = 5401, pod = 5402, port = 8790, servers, who
     const page = await ctx.newPage();
     pages.push(page);
     watch(page, name);
+    // While the app starts, a picture of it stands in front. The tests want the app itself.
+    for (const way of ['goto', 'reload']) {
+      const go = page[way].bind(page);
+      page[way] = async (...x) => {
+        const r = await go(...x);
+        await page.waitForFunction(() => !document.getElementById('first')?.firstChild, null, { timeout: 9000 }).catch(() => undefined);
+        return r;
+      };
+    }
     await page.goto(at);
     return { ctx, page, name };
   }

@@ -184,7 +184,7 @@ export function NotifySheet({ n, leaving }: { n: number; leaving?: boolean }) {
 function Which() {
   const s = settings.value;
   const cals = store.calendars.value;
-  const seen = (c: Calendar) => c.source === 'icloud' || c.source === 'feed' || able.value === 'preview';
+  const seen = (c: Calendar) => c.source !== 'local' || able.value === 'preview';
   const here = cals.filter((c) => !seen(c));
   return (
     <>

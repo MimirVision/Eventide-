@@ -1,5 +1,5 @@
 /** Who you have seen lately, worked out from event titles and invitations. */
-import type { Day } from './cal.ts';
+import { DAY_MS, fromDay, type Day } from './cal.ts';
 import { plainTitle, type Store } from './store.ts';
 import { BIRTHDAY, WITH } from './talk.ts';
 import type { Occ } from './types.ts';
@@ -32,6 +32,21 @@ export const whose = (title: string): string => {
   if (m) return !m[2] && /s$/.test(m[1]) && /^(?:bursdag|fødselsdag|födelsedag|geburtstag)/i.test(m[3]) && !OWN_S.test(m[1]) ? m[1].slice(0, -1) : m[1];
   return title.replace(new RegExp(`^(?:${BIRTHDAY})\\s+(?:(?:of|de|di|van|von|til|for)\\s+)?(?=\\S)`, 'i'), '');
 };
+const NAMED = new RegExp(`(?<!\\p{L})(?:${BIRTHDAY})(?!\\p{L})`, 'iu');
+/** From the contacts, or written down as an event of its own. */
+export const isBirthday = (store: Store, o: Occ): boolean => store.calendar(o.ev.calId)?.source === 'birthdays' || (o.ev.allDay && NAMED.test(o.ev.title));
+/** Age on this occurrence, when the series began in the birth year. */
+export function ageOf(store: Store, o: Occ): number | null {
+  const p = store.get(o.ev.key);
+  if (!p?.master?.rule || p.master.rule.freq !== 'YEARLY') return null;
+  const n = fromDay(o.day).y - fromDay(Math.floor(p.master.startUtc / DAY_MS)).y;
+  return n > 0 && n < 120 ? n : null;
+}
+/** "Mia’s birthday, 8". Everything else as it is called. */
+export function titled(store: Store, o: Occ): string {
+  const age = o.allDay && isBirthday(store, o) ? ageOf(store, o) : null;
+  return plainTitle(o.ev.title) + (age ? `, ${age}` : '');
+}
 /** A birthday in the calendar is not a meeting. */
 const seeing = (o: Occ, name: string) => !new RegExp(BIRTHDAY, 'i').test(o.ev.title) && mentions(o, name);
 

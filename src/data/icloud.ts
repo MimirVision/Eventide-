@@ -8,17 +8,19 @@
 import { batch, effect } from '@preact/signals';
 import { splitIcs } from '../core/bundle.ts';
 import { pathOf, type Listed, type Remote, type Shelf } from '../core/caldav.ts';
+import { BORN, yearly } from '../core/cards.ts';
 import { calendarLink, isOutlook, newUid, withUid, type Change } from '../core/event.ts';
 import { parseICS, text } from '../core/ics.ts';
 import { andList, many } from '../core/locale.ts';
 import { merge3, sameEvent } from '../core/merge.ts';
+import { mark } from '../core/news.ts';
 import { plainTitle } from '../core/store.ts';
 import { resKey, type Calendar, type Resource } from '../core/types.ts';
-import { tr } from '../core/words.ts';
+import { lang, tr } from '../core/words.ts';
 import { local, mode, outbox, say, store } from '../state.ts';
 import { account, LEAVING, links, remote, setSync, stuck, sync } from './account.ts';
 import { mine, quit } from './bell.ts';
-import { api, bodyOf, changesSince, del, feel, fetchBetween, fetchEvents, icsOf, listAll, listCalendars, put, stop, Trouble } from './dav.ts';
+import { api, bodyOf, changesSince, del, feel, fetchBetween, fetchBorn, fetchEvents, icsOf, listAll, listCalendars, put, stop, Trouble } from './dav.ts';
 import { db, later, noRoom, type CalendarRow, type Queued } from './db.ts';
 import { came, close, reread } from './journal.ts';
 import { begin, COLORS, dressed, forgetAll, putCalendar, relay, removeCalendar, sortCals, tell, type News } from './library.ts';
@@ -485,6 +487,42 @@ async function subscribe(link: string): Promise<string> {
   return name;
 }
 
+// ---------------------------------------------------------------- birthdays from the contacts
+
+let looked = 0;
+/** Names and dates of birth, and nothing else of what the contacts hold. */
+async function readBorn(): Promise<number> {
+  looked = Date.now();
+  const list = await fetchBorn();
+  const row = rows.get(BORN);
+  if (!list.length && row && !row.doubt) {
+    // All of them gone at once is more likely a hiccup. Said twice, it is believed.
+    row.doubt = true;
+    return 0;
+  }
+  if (!list.length && !row) return 0;
+  const cal: Calendar = { id: BORN, name: tr`Birthdays`, color: '#f2679b', source: 'birthdays', readOnly: true, shared: false, order: 300 };
+  const entry: CalendarRow = { ...cal, key: BORN, ctag: `${lang.peek()} ${mark(JSON.stringify(list))}`, checked: Date.now() };
+  rows.set(BORN, entry);
+  if (row?.ctag === entry.ctag) await db.putCalendars([entry]);
+  else await putCalendar(cal, list.map((b) => yearly(BORN, tr`${b.name}’s birthday`, b.date)), entry);
+  return list.length;
+}
+/** Once a day, and when the app has begun to speak another language. */
+async function birthdays(byHand: boolean): Promise<void> {
+  const row = rows.get(BORN);
+  if (!row || (!byHand && (Date.now() - looked < 600_000 || (Date.now() - (row.checked ?? 0) < DAY && row.ctag?.startsWith(`${lang.peek()} `))))) return;
+  await readBorn().catch((e) => {
+    // The calendars are what matters: only a dead line stops everything.
+    if (e instanceof Trouble && e.kind === 'offline') throw e;
+  });
+}
+async function wantBirthdays(): Promise<number> {
+  const n = await readBorn();
+  if (n) tell('anew');
+  return n;
+}
+
 // ---------------------------------------------------------------- when to do it
 
 let running: Promise<void> | null = null;
@@ -537,6 +575,7 @@ async function round(byHand: boolean): Promise<void> {
     await take(found);
     await pullAll(found.list, byHand);
     await feeds(byHand);
+    await birthdays(byHand);
     trouble = 0;
     const last = Date.now();
     if (next()) again = true;
@@ -661,8 +700,8 @@ function putBack(key: string): void {
 
 /** What was on this device when the app was opened: which calendars come from where, and which edits still have to go. */
 export function ready(saved: CalendarRow[], waiting: Queued[]): void {
-  Object.assign(remote, { connect, disconnect, now, subscribe, retry, putBack });
-  for (const r of saved) if (r.source === 'icloud' || r.source === 'feed') rows.set(r.id, r);
+  Object.assign(remote, { connect, disconnect, now, subscribe, birthdays: wantBirthdays, retry, putBack });
+  for (const r of saved) if (r.source === 'icloud' || r.source === 'feed' || r.source === 'birthdays') rows.set(r.id, r);
   for (const r of store.resources()) if (r.etag) etags.set(resKey(r.calId, r.href), r.etag);
   // The queue is saved before the calendar, so after a sudden stop it knows best.
   adopt(waiting);
@@ -675,10 +714,10 @@ export async function start(): Promise<void> {
   if (last && !sync.peek().last) setSync({ last });
 
   for (const r of rows.values()) if (r.source === 'feed') heardOf(r);
-  // A subscription that is removed elsewhere in the app is not refreshed again.
+  // A subscription that is removed elsewhere in the app is not refreshed again. Nor are the birthdays.
   effect(() => {
     const ids = new Set(store.calendars.value.map((c) => c.id));
-    for (const id of [...rows.keys()]) if (id.startsWith('feed-') && !ids.has(id)) rows.delete(id);
+    for (const id of [...rows.keys()]) if ((id.startsWith('feed-') || id === BORN) && !ids.has(id)) rows.delete(id);
   });
 
   // Back on the network, or back from the background: what was asked before that will hardly be answered. An edit that did

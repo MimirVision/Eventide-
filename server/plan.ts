@@ -1,11 +1,13 @@
 /** What to notify of and when, worked out from the calendars. Nothing here waits for anything: language and time zone are set for one device at a time. */
 import { weatherLine } from '../src/core/briefing.ts';
 import { DAY_MS, isoDate, type Day } from '../src/core/cal.ts';
+import { BORN, yearly } from '../src/core/cards.ts';
 import { occurrences, parseResource, setHomeZone } from '../src/core/event.ts';
 import { partyOf, isMe, type Me } from '../src/core/guests.ts';
 import { Names, span } from '../src/core/locale.ts';
 import type { Difference } from '../src/core/news.ts';
 import { linkTo, type Signup } from '../src/core/notify.ts';
+import { titled } from '../src/core/people.ts';
 import { plainTitle, Store, todoState } from '../src/core/store.ts';
 import { dueOf, toldOf } from '../src/core/telling.ts';
 import { UTC, utcToWall, wallDay, wallMinutes, wallToUtc, zoneFor, type Zone } from '../src/core/tz.ts';
@@ -41,7 +43,8 @@ export function shelfOf(d: Signup, calendars: Calendar[], resources: Resource[])
   const s = new Store();
   s.zone = zoneOf(d);
   s.hidden.value = new Set(d.off);
-  s.reset(calendars, resources.filter((r) => r.ics && !d.off.includes(r.calId)));
+  const born: Calendar[] = d.born.length ? [{ id: BORN, name: '', color: '#888888', source: 'birthdays', readOnly: true, shared: false, order: 99 }] : [];
+  s.reset([...calendars, ...born], [...resources, ...d.born.map(([title, date]) => yearly(BORN, title, date))].filter((r) => r.ics && !d.off.includes(r.calId)));
   return s;
 }
 
@@ -88,7 +91,7 @@ export function plan(d: Signup, store: Store, me: Me, from: number, to: number):
       if (alarms.some((a) => a.at === t) && o.repeats && seen.has(`${o.ev.key} ${t}`)) continue;
       seen.add(`${o.ev.key} ${t}`);
       add({
-        kind: 'event', at: t, until: Math.max(t + 15 * MIN, o.allDay ? end : Math.min(end, start + 30 * MIN)), title: plainTitle(o.ev.title), to,
+        kind: 'event', at: t, until: Math.max(t + 15 * MIN, o.allDay ? end : Math.min(end, start + 30 * MIN)), title: titled(store, o), to,
         body: lines(dueOf(o, names, dayIn(zone, t)), leave !== null && t < leave && tr`Leave by ${names.time(wallMinutes(utcToWall(zone, leave)))}.`, spot(o.ev)),
       });
     }
@@ -114,7 +117,7 @@ export function summary(d: Signup, store: Store, me: Me, kind: 'morning' | 'even
   const timed = list.filter((o) => !o.allDay && (o.end > now || o.start === o.end));
   const sky = weatherLine({ day, today, now, store, zone, names, wx, place: d.place ?? placeForZone(d.tz) });
   const items = [
-    ...(whole.length ? [whole.map((o) => plainTitle(o.ev.title)).join(', ')] : []),
+    ...(whole.length ? [whole.map((o) => titled(store, o)).join(', ')] : []),
     ...timed.map((o) => `${o.day < day ? `– ${names.time(o.endMin)}` : names.time(o.startMin)} ${plainTitle(o.ev.title)}${spot(o.ev) ? `, ${spot(o.ev)}` : ''}`),
   ];
   const shown = items.length > SHOWN ? items.slice(0, SHOWN - 1) : items;

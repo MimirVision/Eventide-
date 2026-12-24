@@ -62,7 +62,7 @@ async function phone(over: Partial<Signup> = {}, wishes: Partial<Wishes> = {}) {
   const at = (post.address() as AddressInfo).port;
   const id = over.device ?? 'device-one';
   const d = await device(`http://localhost:${at}/${id}`);
-  const signup: Signup = { device: id, box: d.box, wishes: { ...WISHES, morning: null, ...wishes }, lang: 'en', tag: 'en-GB', h12: false, tz: 'Europe/Oslo', fahrenheit: false, place: null, off: [], names: {}, told: {}, links: [], ...over };
+  const signup: Signup = { device: id, box: d.box, wishes: { ...WISHES, morning: null, ...wishes }, lang: 'en', tag: 'en-GB', h12: false, tz: 'Europe/Oslo', fahrenheit: false, place: null, off: [], names: {}, told: {}, links: [], born: [], ...over };
   const got = async (): Promise<Got[]> => {
     const out: Got[] = [];
     for (const s of sent.filter((x) => x.path === `/${id}`)) {
@@ -103,6 +103,34 @@ afterEach(() => {
   cloud.close();
   post.closeAllConnections();
   post.close();
+});
+
+describe('birthdays from the contacts', () => {
+  it('are in the summaries, and ring as whole days do', async () => {
+    const born: [string, string][] = [['Kari’s birthday', '1985-12-25'], ['Ola’s birthday', '12-25'], ['Not today', '1990-12-27']];
+    const p = await phone({ born }, { morning: 420, evening: 20 * 60, whole: 540 });
+    await p.on();
+    put(home, 'lunch', 'Lunch', '20261225T120000', '20261225T130000');
+    await until(at(12, 0, 25));
+    const got = await p.got();
+    expect(got.filter((x) => x.title === 'Tomorrow, Friday 25 December').map((x) => x.body.split('\n')[0])).toEqual(['Kari’s birthday, 41, Ola’s birthday']);
+    expect(got.filter((x) => x.title === 'Friday 25 December').map((x) => x.body.split('\n').slice(0, 2))).toEqual([['Kari’s birthday, 41, Ola’s birthday', '12:00 Lunch']]);
+    expect(got.filter((x) => x.at === at(9, 0, 25)).map((x) => x.title).sort()).toEqual(['Kari’s birthday, 41', 'Ola’s birthday']);
+  });
+  it('are quiet when their calendar is, and only for the device that has them', async () => {
+    const born: [string, string][] = [['Kari’s birthday', '1985-12-25']];
+    const [quiet, without] = [await phone({ born, off: ['contacts'] }, { morning: 420, whole: 540 }), await phone({ device: 'device-two' }, { morning: 420, whole: 540 })];
+    await quiet.on();
+    await without.on();
+    await until(at(12, 0, 25));
+    for (const p of [quiet, without]) expect((await p.got()).filter((x) => /Kari/.test(x.title + x.body))).toEqual([]);
+  });
+  it('are only taken when they make sense', async () => {
+    const p = await phone({ born: [['A', '1985-13-01'], ['', '1985-12-25'], [3, '1985-12-25'], 'x', null, ['Kari’s birthday', '1985-12-25']] as never }, { whole: 540 });
+    await p.on();
+    await until(at(12, 0, 25));
+    expect((await p.got()).map((x) => x.title)).toEqual(['Kari’s birthday, 41']);
+  });
 });
 
 describe('before something begins', () => {

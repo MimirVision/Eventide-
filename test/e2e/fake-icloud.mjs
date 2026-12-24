@@ -48,7 +48,9 @@ export function fakeICloud({ main = 5401, pod = 5402 } = {}) {
     const to = [...ics.matchAll(/^ATTENDEE[^:]*:(?:mailto:)?(\S+)/gm)].map((m) => m[1]);
     if (to.length) mails.push({ what, to, title: /^SUMMARY:(.*?)\r?$/m.exec(ics)?.[1] });
   };
-  const tricks = { etagOnPut: false, breakAnswer: 0, fail: [], wait: 0, absolute: true, redirectTo: null, twist: null, weak: false, alone: false, who: 'silent' }; // who: 'silent', 'says' who changed an event, or 'refuses' to be asked // twist: (request, answer) => another body
+  /** Cards by whose they are: name of the file, and what is in it. */
+  const cards = { 1001: new Map(), 1002: new Map() };
+  const tricks = { cards: 'asks', etagOnPut: false, breakAnswer: 0, fail: [], wait: 0, absolute: true, redirectTo: null, twist: null, weak: false, alone: false, who: 'silent' }; // cards: 'asks' answers who has a birthday, 'list' only knows them one by one, 'no' lets nobody read them // who: 'silent', 'says' who changed an event, or 'refuses' to be asked // twist: (request, answer) => another body
 
   const find = (id, slug) => cals.find((c) => c.slug[id] === slug);
   const own = (id, c) => `/${id}/calendars/${c.slug[id]}/`;
@@ -79,9 +81,23 @@ export function fakeICloud({ main = 5401, pod = 5402 } = {}) {
       if (path === '/' && method === 'PROPFIND') return { status: 207, body: answer([ok('/principal/', `<current-user-principal><href>/${me.id}/principal/</href></current-user-principal>`)]) };
       if (path === `/${me.id}/principal/` && method === 'PROPFIND') {
         if (headers.depth !== '0') return { status: 400, body: '' };
+        if (/addressbook-home-set/.test(body)) return { status: 207, body: answer([ok('/principal/', `<addressbook-home-set xmlns="urn:ietf:params:xml:ns:carddav"><href xmlns="DAV:">http://localhost:${pod}/${me.id}/carddavhome/</href></addressbook-home-set>`)]) };
         return { status: 207, body: answer([ok('/principal/', `<calendar-home-set xmlns="urn:ietf:params:xml:ns:caldav"><href xmlns="DAV:">http://localhost:${pod}/${me.id}/calendars/</href></calendar-home-set>`)]) };
       }
       return { status: 404, body: '' };
+    }
+    if (path === '/.well-known/carddav') return { status: 301, headers: { location: `http://localhost:${main}/` }, body: '' };
+    if (parts[0] === me.id && parts[1] === 'carddavhome') {
+      const base = `/${me.id}/carddavhome/`;
+      const V = 'xmlns:v="urn:ietf:params:xml:ns:carddav"';
+      if (tricks.cards === 'no') return { status: 401, body: '' };
+      if (parts.length === 2) return method === 'PROPFIND' ? { status: 207, body: answer([ok(base, '<resourcetype><collection/></resourcetype>'), ok(`${base}card/`, `<resourcetype><collection/><v:addressbook ${V}/></resourcetype>`)]) } : { status: 405, body: '' };
+      const card = ([n, vcf]) => ok(`${base}card/${n}`, `<getetag>"c1"</getetag><v:address-data ${V}>${esc(vcf)}</v:address-data>`);
+      const all = [...cards[me.id]];
+      if (method === 'PROPFIND') return { status: 207, body: answer([ok(`${base}card/`, `<resourcetype><collection/><v:addressbook ${V}/></resourcetype>`), ...all.map(([n]) => ok(`${base}card/${n}`, '<getetag>"c1"</getetag><resourcetype/>'))]) };
+      if (/addressbook-query/.test(body)) return tricks.cards === 'asks' ? { status: 207, body: answer(all.filter(([, v]) => /^BDAY/m.test(v)).map(card)) } : { status: 501, body: '' };
+      if (/addressbook-multiget/.test(body)) return { status: 207, body: answer([...body.matchAll(/href>([^<]+)</g)].map((m) => decodeURIComponent(m[1].split('/').pop())).flatMap((n) => (cards[me.id].has(n) ? [card([n, cards[me.id].get(n)])] : []))) };
+      return { status: 405, body: '' };
     }
     if (parts[0] !== me.id || parts[1] !== 'calendars') return { status: 403, body: '' };
 
@@ -194,7 +210,7 @@ export function fakeICloud({ main = 5401, pod = 5402 } = {}) {
       res.writeHead(out.status, { 'content-type': out.type ?? 'text/xml; charset=UTF-8', ...out.headers }).end(out.body);
     });
   const servers = [serve('main').listen(main), serve('pod').listen(pod)];
-  return { people, cals, add, save, drop, seen, mails, tricks, close: () => servers.forEach((s) => { s.closeAllConnections(); s.close(); }) };
+  return { people, cals, cards, add, save, drop, seen, mails, tricks, close: () => servers.forEach((s) => { s.closeAllConnections(); s.close(); }) };
 }
 
 /** A minimal event, the way an iPhone would write it. */
