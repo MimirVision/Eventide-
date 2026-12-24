@@ -1106,6 +1106,8 @@ part('the same on every device', async ({ w, check }) => {
   check('the work calendar is there, by the name it was given', await until(async () => (await names(m)) === 'Allotment,Club,Family,Home & away,My job'), await names(m));
   check('with what is in it', (await until(async () => (await found(m, 'budget')).length === 1)) && asked.join() === 'webcal://work.example/me.ics', asked.join());
   check('and a calendar that is only in Eventide', (await found(m, 'dig the beds')).length === 1);
+  const dot = await m.locator('[aria-label^="Calendars and settings"]').first().getAttribute('aria-label');
+  check('none of it counts as news', !/new/.test(dot), dot);
   check('it looks the same', (await chosen(m)).theme === 'boathouse' && (await m.locator('.timeline').count()) === 1, (await chosen(m)).theme);
   check('nothing is different any more', await alike(p, m));
 
@@ -2128,6 +2130,13 @@ part('notifications', async ({ w, check, cloud, family }) => {
   await a.goto(`${w.url}/?news`);
   await sheet(a, 'What’s new').waitFor();
   check('or on what is new', true);
+  await clear(a);
+
+  await linked(ada);
+  const pc = await signInAt(w, 'ada at her desk', PC);
+  await subscribe(pc.page, 'webcal://work.example/me.ics');
+  await over(pc.page, a);
+  check('a link that was added on the computer rings on the phone, too', await until(() => heard.some((h) => h?.includes('work.example/me.ics')), 12_000), heard.at(-1));
 }, 'none', { whole: true });
 
 part('alerts that Eventide rings', async ({ w, check, cloud, home }) => {

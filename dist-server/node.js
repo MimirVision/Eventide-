@@ -9,6 +9,427 @@ import { lookup } from "node:dns";
 import { request as request$1 } from "node:https";
 import { isIP } from "node:net";
 import { Readable } from "node:stream";
+// src/core/bag.ts
+var isDict = (x) => !!x && typeof x === "object" && !Array.isArray(x);
+/** Written the same way whatever order it was put together in. */
+var said = (x) => JSON.stringify(x, (_, v) => isDict(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : 1)) : v) ?? "";
+// server/common.ts
+var APPLE = "https://caldav.icloud.com";
+var YEAR = 3456e4;
+var MAX_FEED = 12e6;
+/** How long one question to the calendar server may take, and all of them together. The app itself waits 40 seconds: it should hear why, not give up first. */
+var TIMEOUT = 25e3;
+var WHOLE = 34e3;
+var Problem = class extends Error {
+	status;
+	code;
+	constructor(status, code, message) {
+		super(message);
+		this.status = status;
+		this.code = code;
+	}
+};
+var enc$1 = new TextEncoder();
+var b64 = (b) => btoa(Array.from(b, (x) => String.fromCharCode(x)).join("")).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+var unb64 = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+function secretOf(env) {
+	const secret = env.SESSION_SECRET ?? "";
+	if (secret.length < 24) throw new Problem(500, "setup", "The server has no SESSION_SECRET, or it is shorter than 24 characters.");
+	return secret;
+}
+var keyOf$1 = async (env) => crypto.subtle.importKey("raw", await crypto.subtle.digest("SHA-256", enc$1.encode(secretOf(env))), "AES-GCM", false, ["encrypt", "decrypt"]);
+/** `about` is part of the seal: what was sealed as one thing cannot be passed off as another. */
+async function lock(data, about, env) {
+	const iv = crypto.getRandomValues(/* @__PURE__ */ new Uint8Array(12));
+	const ct = new Uint8Array(await crypto.subtle.encrypt({
+		name: "AES-GCM",
+		iv,
+		additionalData: enc$1.encode(about)
+	}, await keyOf$1(env), data));
+	const all = new Uint8Array(12 + ct.length);
+	all.set(iv);
+	all.set(ct, 12);
+	return all;
+}
+/** Null when it was sealed with another secret, as something else, or not at all. */
+async function unlock(all, about, env) {
+	const key = await keyOf$1(env);
+	try {
+		return new Uint8Array(await crypto.subtle.decrypt({
+			name: "AES-GCM",
+			iv: all.slice(0, 12),
+			additionalData: enc$1.encode(about)
+		}, key, all.slice(12)));
+	} catch {
+		return null;
+	}
+}
+/** What the cookie holds. */
+var COOKIE = "eventide-session-1";
+var seal = async (s, env) => b64(await lock(enc$1.encode(JSON.stringify(s)), COOKIE, env));
+async function unseal(token, env) {
+	secretOf(env);
+	try {
+		const pt = await unlock(unb64(token), COOKIE, env);
+		const s = pt && JSON.parse(new TextDecoder().decode(pt));
+		return s && Date.now() - s.t < 3456e7 ? s : null;
+	} catch {
+		return null;
+	}
+}
+/** Where a request may go: Apple's own machines, or servers the owner of this installation listed. */
+function allowed(u, env) {
+	if (u.protocol === "https:" && u.port === "" && /(^|\.)icloud\.com(\.cn)?$/.test(u.hostname)) return true;
+	return servers(env).includes(u.origin);
+}
+var origins = (list) => (list ?? "").split(",").map((s) => s.trim()).filter(Boolean).map((s) => new URL(s).origin);
+var servers = (env) => origins(env.CALDAV_SERVERS);
+var postOffices = (env) => origins(env.PUSH_SERVERS);
+var basic = (u, p) => "Basic " + btoa(Array.from(enc$1.encode(`${u}:${p}`), (x) => String.fromCharCode(x)).join(""));
+var timed = (e) => e?.name === "TimeoutError";
+function silent(at, late) {
+	const who = /(^|\.)icloud\.com(\.cn)?$/.test(at.hostname) ? "Apple's calendar server" : "The calendar server";
+	return new Problem(504, "upstream", late ? `${who} did not answer in time. Try again in a minute.` : `Your server could not reach ${who.replace(/^The/, "the")}. Try again in a minute.`);
+}
+/** Follows redirects by hand, so the password is never sent anywhere unexpected. `until` is when the app stops waiting. `spend` hears of every request before it is made. */
+async function dav(url, auth, ask, env, until = Date.now() + WHOLE, spend) {
+	let at = url;
+	let again = ask.method !== "PUT" && ask.method !== "DELETE";
+	for (let hop = 0; hop < 5; hop++) {
+		if (!allowed(at, env)) throw new Problem(502, "upstream", "The calendar server pointed somewhere unexpected.");
+		const left = Math.min(TIMEOUT, until - Date.now());
+		if (left <= 0) throw silent(at, true);
+		spend?.();
+		let res;
+		try {
+			res = await fetch(at, {
+				method: ask.method,
+				headers: {
+					"user-agent": "Eventide/1.0",
+					accept: "*/*",
+					...ask.headers,
+					authorization: auth
+				},
+				body: ask.body,
+				redirect: "manual",
+				signal: AbortSignal.timeout(left)
+			});
+		} catch (e) {
+			if (timed(e) || !again) throw silent(at, timed(e));
+			again = false;
+			hop--;
+			continue;
+		}
+		if (res.status < 300 || res.status >= 400 || res.status === 304) return {
+			res,
+			url: at
+		};
+		const to = res.headers.get("location");
+		await res.body?.cancel();
+		if (!to || !URL.canParse(to, at)) throw new Problem(502, "upstream", "The calendar server pointed somewhere unexpected.");
+		at = new URL(to, at);
+	}
+	throw new Problem(502, "upstream", "The calendar server kept redirecting.");
+}
+/** Names that can only mean something inside a private network, and every numeric address, are refused. */
+function publicHost(u) {
+	if (u.protocol !== "https:" && u.protocol !== "http:" || u.username || u.password) return false;
+	const h = u.hostname.toLowerCase().replace(/\.$/, "");
+	if (h.startsWith("[") || /^[\d.]+$/.test(h) || !h.includes(".")) return false;
+	return !/(^|\.)(localhost|local|internal|intranet|lan|home|corp|arpa|test|invalid|example|onion)$/.test(h);
+}
+/** Reads a public calendar link, and never inside the local network. */
+async function readLink(link, etag, env, spend) {
+	const raw = link.trim().replace(/^webcals?:\/\//i, "https://");
+	let at = URL.canParse(raw) ? new URL(raw) : null;
+	if (!at || !publicHost(at)) throw new Problem(400, "link", "That is not a link this server can open. It should start with https:// or webcal://.");
+	const headers = {
+		"user-agent": "Eventide/1.0",
+		accept: "text/calendar, text/plain;q=0.8, */*;q=0.5"
+	};
+	if (etag) headers["if-none-match"] = etag.replace(/[\r\n]/g, "");
+	const get = env.fetchPublic ?? ((url, h) => fetch(url, {
+		headers: h,
+		redirect: "manual",
+		signal: AbortSignal.timeout(25e3)
+	}));
+	for (let hop = 0; hop < 6; hop++) {
+		spend?.();
+		let res;
+		try {
+			res = await get(at.href, headers);
+		} catch {
+			throw new Problem(502, "link", "That link did not answer.");
+		}
+		const to = res.status > 300 && res.status < 400 && res.status !== 304 ? res.headers.get("location") : null;
+		if (to) {
+			await res.body?.cancel();
+			const next = URL.canParse(to, at) ? new URL(to, at) : null;
+			if (!next || !publicHost(next)) throw new Problem(400, "link", "That link leads somewhere this server will not go.");
+			at = next;
+			continue;
+		}
+		if (res.status === 304) return { file: null };
+		if (!res.ok) throw new Problem(502, "link", `That link answered with an error (${res.status}).`);
+		const file = await capped(res, MAX_FEED);
+		if (!/BEGIN:VCALENDAR/i.test(new TextDecoder().decode(file.subarray(0, 4e3)))) throw new Problem(415, "link", "There is no calendar at that link. If it is a web page, look for its .ics or \"subscribe\" link.");
+		return {
+			file,
+			charset: /charset="?([\w-]{2,20})/i.exec(res.headers.get("content-type") ?? "")?.[1],
+			etag: res.headers.get("etag") ?? void 0
+		};
+	}
+	throw new Problem(502, "link", "That link kept redirecting.");
+}
+async function capped(res, max) {
+	const reader = res.body?.getReader();
+	const parts = [];
+	let n = 0;
+	while (reader) {
+		const { done, value } = await reader.read();
+		if (done) break;
+		n += value.length;
+		if (n > max) {
+			await reader.cancel();
+			throw new Problem(413, "link", "That calendar is too large.");
+		}
+		parts.push(value);
+	}
+	const out = new Uint8Array(n);
+	let at = 0;
+	for (const p of parts) {
+		out.set(p, at);
+		at += p.length;
+	}
+	return out;
+}
+// server/box.ts
+/** A box of its own for each account. All that goes into one is packed small and sealed with SESSION_SECRET. Cloudflare and Node each have their own kind: worker.ts, boxes.ts. */
+/** `about` says what it is: what was sealed as one thing cannot be passed off as another. */
+async function pack(value, about, env) {
+	const small = new Response(new Blob([JSON.stringify(value)]).stream().pipeThrough(new CompressionStream("gzip")));
+	return lock(new Uint8Array(await small.arrayBuffer()), about, env);
+}
+/** Null: it cannot be read, which means that the secret is another one. */
+async function unpack(sealed, about, env) {
+	const small = await unlock(sealed, about, env);
+	return small && await new Response(new Blob([small]).stream().pipeThrough(new DecompressionStream("gzip"))).json();
+}
+// server/bag.ts
+/**
+* What goes along with an account from device to device: the choices made in the app, the links to other calendars, and the
+* calendars that are only in Eventide. Everything is sealed with SESSION_SECRET.
+*
+* It knows nothing of what the things mean. Each has a version, and only who knows the latest one may change it: two devices that
+* have changed the same thing work it out themselves (src/core/bag.ts, src/data/bag.ts). What was taken out leaves a note, so
+* that every device hears of it.
+*/
+var DAY = 864e5;
+/** Nobody has used it for so long: it is thrown away. The cookie does not last longer, either. */
+var KEEP = 400 * DAY;
+/** How much fits under one name at Cloudflare, with a little to spare. */
+var PAGE = 19e5;
+var ALL = 12e6;
+/** So much in one answer. The rest comes when it is asked for. */
+var ANSWER = 9e5;
+/** The page for everything that is no event. */
+var FRONT = "things";
+var newId = () => b64(crypto.getRandomValues(/* @__PURE__ */ new Uint8Array(12)));
+var there = (x) => !!x && x.v !== null;
+/** The page a thing is on, or null for what nobody would call a thing. */
+function pageOf(k) {
+	if (typeof k !== "string" || k.length > 1200) return null;
+	if (/^(?:set|link|cal):[\w-]{1,80}$/.test(k) || k === "born") return FRONT;
+	return /^\/((?:own|file)-[\w-]{1,60})\/[^/]+$/.exec(k)?.[1] ?? null;
+}
+var Bag = class {
+	box;
+	env;
+	clock;
+	cover;
+	pages = /* @__PURE__ */ new Map();
+	turn = Promise.resolve();
+	constructor(box, env, clock = Date.now) {
+		this.box = box;
+		this.env = env;
+		this.clock = clock;
+	}
+	about = (key) => `eventide-bag-1 ${key}`;
+	async open() {
+		if (this.cover !== void 0) return this.cover;
+		secretOf(this.env);
+		const sealed = await this.box.get("cover");
+		const c = sealed && await unpack(sealed, this.about("cover"), this.env);
+		if (c === null) await this.box.empty();
+		return this.cover = c ?? null;
+	}
+	async page(name) {
+		let p = this.pages.get(name);
+		if (!p) {
+			const sealed = await this.box.get(`page.${name}`);
+			p = new Map((sealed && await unpack(sealed, this.about(name), this.env) || []).map(({ k, ...x }) => [k, x]));
+			this.pages.set(name, p);
+		}
+		return p;
+	}
+	/** One after the other, even if two devices ask at the same moment. `pass` is the mark of the password, `proven` that the calendar server has just accepted it. */
+	answer(pass, proven, body) {
+		const mine = this.turn.then(() => this.hear(pass, proven, body)).catch((e) => {
+			this.cover = void 0;
+			this.pages.clear();
+			throw e;
+		});
+		this.turn = mine.catch(() => void 0);
+		return mine;
+	}
+	/** Null: first somebody has to ask the calendar server whether the password is still good. */
+	async hear(pass, proven, body) {
+		const now = this.clock();
+		let say;
+		try {
+			say = JSON.parse(body);
+			if (!say || typeof say !== "object") throw 0;
+		} catch {
+			throw new Problem(400, "form", "That request could not be read.");
+		}
+		const was = await this.open();
+		if (!proven && !(now - (was?.good[pass] ?? 0) < DAY)) return null;
+		let c = was ?? {
+			id: newId(),
+			seq: 0,
+			on: true,
+			pages: {},
+			sizes: {},
+			good: {},
+			used: 0
+		};
+		let write = !was || proven;
+		if (proven) c.good = Object.fromEntries([...Object.entries(c.good).filter(([k]) => k !== pass), [pass, now]].slice(-20));
+		if (typeof say.on === "boolean" && say.on !== c.on) {
+			await this.box.empty();
+			this.pages.clear();
+			c = {
+				...c,
+				id: newId(),
+				on: say.on,
+				seq: 0,
+				pages: {},
+				sizes: {},
+				used: 0
+			};
+			write = true;
+		}
+		const heard = {
+			id: c.id,
+			on: c.on,
+			seq: c.seq,
+			things: [],
+			done: {},
+			held: [],
+			lost: []
+		};
+		const changed = /* @__PURE__ */ new Set();
+		const gone = /* @__PURE__ */ new Set();
+		if (c.on && say.id === c.id) {
+			for (const x of Array.isArray(say.put) ? say.put : []) {
+				const name = pageOf(x?.k);
+				const v = x?.v ?? null;
+				if (name === null || name !== FRONT && (v !== null && typeof v !== "string" || !there((await this.page(FRONT)).get(`cal:${name}`)))) {
+					heard.lost.push(String(x?.k));
+					continue;
+				}
+				const page = await this.page(name);
+				const old = page.get(x.k);
+				const t = Number(x.t) || now;
+				const past = !!old?.by?.includes(t);
+				if (old ? said(old.v) === said(v) : v === null) heard.done[x.k] = old?.rev ?? 0;
+				else if (past || (there(old) || x.rev) && (old?.rev ?? 0) !== x.rev) heard.held.push({
+					k: x.k,
+					v: null,
+					rev: 0,
+					t: 0,
+					...old
+				});
+				else {
+					page.set(x.k, {
+						v,
+						rev: ++c.seq,
+						t: Math.min(t, now),
+						by: [...old?.by ?? [], t].slice(-4)
+					});
+					heard.done[x.k] = c.pages[name] = c.seq;
+					changed.add(name);
+					if (v !== null || !x.k.startsWith("cal:")) continue;
+					const id = x.k.slice(4);
+					delete c.pages[id];
+					delete c.sizes[id];
+					changed.delete(id);
+					this.pages.delete(id);
+					gone.add(id);
+				}
+			}
+			for (const k of Array.isArray(say.get) ? say.get.slice(0, 500) : []) {
+				const name = pageOf(k);
+				const x = name && (await this.page(name)).get(k);
+				if (x) heard.things.push({
+					k,
+					...x
+				});
+			}
+		}
+		if (c.on && typeof say.since === "number") {
+			const from = say.id === c.id ? say.since : 0;
+			const news = [];
+			for (const [name, top] of Object.entries(c.pages)) if (top > from) {
+				for (const [k, x] of await this.page(name)) if (x.rev > from) news.push({
+					k,
+					...x
+				});
+			}
+			news.sort((a, b) => a.rev - b.rev);
+			heard.seq = c.seq;
+			let size = 0;
+			for (const x of news) {
+				size += said(x.v).length + x.k.length;
+				if (size > ANSWER && heard.things.length) {
+					Object.assign(heard, {
+						more: true,
+						seq: heard.things.at(-1).rev
+					});
+					break;
+				}
+				heard.things.push(x);
+			}
+		}
+		const out = [];
+		for (const name of changed) {
+			const sealed = await pack([...await this.page(name)].map(([k, x]) => ({
+				k,
+				...x
+			})), this.about(name), this.env);
+			c.sizes[name] = sealed.length;
+			if (sealed.length > PAGE || Object.values(c.sizes).reduce((a, b) => a + b, 0) > ALL) throw new Problem(413, "large", "That is too much to have on every device.");
+			out.push([`page.${name}`, sealed]);
+		}
+		const rest = now - c.used > DAY;
+		if (rest) c.used = now;
+		if (write || rest || out.length) out.unshift(["cover", await pack(c, this.about("cover"), this.env)]);
+		this.cover = c;
+		for (const [key, sealed] of out) await this.box.put(key, sealed);
+		for (const id of gone) if (!c.pages[id]) await this.box.drop(`page.${id}`);
+		if (rest) await this.box.wake(now + KEEP);
+		return heard;
+	}
+	/** Thrown away when nobody has asked for it any more. */
+	async wake() {
+		const c = await this.open().catch(() => void 0);
+		if (c === void 0) return this.box.wake(this.clock() + DAY);
+		if (c && this.clock() - c.used < KEEP) return this.box.wake(c.used + KEEP);
+		this.cover = null;
+		this.pages.clear();
+		await this.box.empty();
+	}
+};
 // node_modules/preact/dist/preact.mjs
 var n$1;
 var t$2;
@@ -1575,6 +1996,8 @@ var NB = {
 	"Options for {0}": "Valg for {0}",
 	"Connect or import": "Koble til eller importer",
 	"New calendar, on this device only": "Ny kalender, bare på denne enheten",
+	"New calendar, only in Eventide": "Ny kalender, bare i Eventide",
+	"only on this device, too large for the others": "bare på denne enheten, for stor for de andre",
 	"Birthdays from your contacts": "Bursdager fra kontaktene dine",
 	"Reading your contacts…": "Leser kontaktene dine …",
 	birthday: "bursdag",
@@ -1596,7 +2019,8 @@ var NB = {
 	"You can look, not change.": "Du kan se, ikke endre.",
 	"Last read {0}.": "Sist lest {0}.",
 	Colour: "Farge",
-	"Name and colour change here only. In Apple Calendar they stay as they are.": "Navn og farge endres bare her. I Kalender fra Apple blir de som de er.",
+	"Name and colour change in Eventide only. In Apple Calendar they stay as they are.": "Navn og farge endres bare i Eventide. I Kalender fra Apple blir de som de er.",
+	"on this device": "på denne enheten",
 	Show: "Vis",
 	"Show this calendar": "Vis denne kalenderen",
 	"New events go here": "Nye hendelser havner her",
@@ -1611,6 +2035,8 @@ var NB = {
 	"Yes, remove it and its {0}": "Ja, fjern den og {0}",
 	Unsubscribe: "Avslutt abonnementet",
 	"Remove from this device": "Fjern fra denne enheten",
+	"Remove from all your devices": "Fjern fra alle enhetene dine",
+	"Yes, remove it everywhere ({0})": "Ja, fjern den overalt ({0})",
 	Notifications: "Varsler",
 	"On¦notifications": "På",
 	"Off¦notifications": "Av",
@@ -1662,7 +2088,7 @@ var NB = {
 	"Notifications from {0}": "Varsler fra {0}",
 	"alerts, changes and invitations": "påminnelser, endringer og invitasjoner",
 	"with the day ahead, and as all-day events do": "sammen med dagen som kommer, og som andre heldagshendelser",
-	"{0}: only on this device, where your server cannot see it.": "{0}: bare på denne enheten, der serveren din ikke ser det.",
+	"{0}: only in Eventide, and without notifications.": "{0}: bare i Eventide, og uten varsler.",
 	"Send a test": "Send et prøvevarsel",
 	"Sent. It should be here in a moment": "Sendt. Det skal være her om et øyeblikk",
 	"It could not be delivered. Try again in a while": "Det kom ikke fram. Prøv igjen om en stund",
@@ -1918,13 +2344,30 @@ var NB = {
 	"Anyone who finds this address can connect an Apple account of their own here. They do not see your calendars, but they use your server. To keep it for yourself, add ALLOWED_USERS in Cloudflare with your email address.": "Alle som finner denne adressen, kan koble til sin egen Apple-konto her. De ser ikke kalenderne dine, men de bruker serveren din. Vil du ha den for deg selv, legger du til ALLOWED_USERS i Cloudflare med e-postadressen din.",
 	"{0}. {1}, {2} on this device.": "{0}. {1}, {2} på denne enheten.",
 	"Signed out. This device is cleared": "Logget ut. Denne enheten er tømt",
-	"Signed out. Calendars from files are still here": "Logget ut. Kalendere fra filer ligger her fortsatt",
+	"Signed out. Calendars that are only on this device are still here": "Logget ut. Kalendere som bare finnes på denne enheten, ligger her fortsatt",
+	"Your settings, links and own calendars are on your server, and come back when you sign in again.": "Innstillingene, lenkene og de egne kalenderne dine ligger på serveren din, og kommer tilbake når du logger inn igjen.",
+	"Do you use Eventide on another device? Sign in the same way here, and your settings, links and own calendars come along.": "Bruker du Eventide på en annen enhet? Logg inn på samme måte her, så kommer innstillingene, lenkene og de egne kalenderne dine med.",
+	"The same on all your devices": "Likt på alle enhetene dine",
+	"settings, links and your own calendars": "innstillinger, lenker og egne kalendere",
+	"Sign in the same way on another device, and they are there. Your server keeps them, encrypted. What is shown, how, and what you are notified of is up to each device.": "Logg inn på samme måte på en annen enhet, så er de der også. Serveren din oppbevarer dem kryptert. Hva som vises, hvordan, og hva du får varsler om, velger du på hver enhet.",
+	"Each device has its own, and your server keeps nothing of it.": "Hver enhet har sitt eget, og serveren din oppbevarer ingenting av det.",
+	"From now on they are the same on all your devices": "Fra nå av er det likt på alle enhetene dine",
+	"From now on each device has its own": "Fra nå av har hver enhet sitt eget",
+	"{0} came along from your other devices": "{0} kom med fra de andre enhetene dine",
+	"Your settings came along from your other devices": "Innstillingene kom med fra de andre enhetene dine",
+	"the settings": "innstillingene",
+	"Keep the settings from here": "Behold innstillingene herfra",
+	"Use the settings this device had before": "Bruk innstillingene denne enheten hadde før",
+	"The settings from here apply from now on": "Innstillingene herfra gjelder fra nå av",
+	"Your server is busy. Try again in a moment.": "Serveren din er opptatt. Prøv igjen om litt.",
+	"That is too much to have on every device.": "Det er for mye til å ha på alle enhetene.",
+	"This server cannot keep anything.": "Denne serveren kan ikke oppbevare noe.",
 	"Yes, sign out and lose {0}": "Ja, logg ut og mist {0}",
 	"Yes, sign out": "Ja, logg ut",
 	"Sign out": "Logg ut",
 	"Add Eventide to your Home Screen first, and connect from there: tap Share (behind the ••• button on newer iPhones), then Add to Home Screen. Safari and the Home Screen app do not share sign-ins.": "Legg Eventide på Hjem-skjermen først, og koble til derfra: Trykk på Del (bak •••-knappen på nyere iPhoner), og så på Legg til på Hjem-skjerm. Safari og appen på Hjem-skjermen deler ikke pålogging.",
 	"Other calendars": "Andre kalendere",
-	"Files are copied into this device once. They do not follow later changes.": "Filer kopieres inn på enheten én gang. De følger ikke med på senere endringer.",
+	"Files are copied in once. They do not follow later changes.": "Filer kopieres inn én gang. De følger ikke med på senere endringer.",
 	"{0} is not a calendar file. Look for one that ends in .ics.": "{0} er ikke en kalenderfil. Se etter en som slutter på .ics.",
 	"{0} has no events in it.": "{0} har ingen hendelser i seg.",
 	"You already have that one. It is called {0}.": "Den har du alt. Den heter {0}.",
@@ -2130,9 +2573,9 @@ var bare$1 = (key) => {
 };
 /** A sentence can end in a short form that has a full stop of its own: "until 3 Jan.." has one too many. */
 var fill = (s, args) => args.length ? s.replace(/\{(\d)\}/g, (_, i) => String(args[Number(i)] ?? "")).replace(/([^.])\.\.(?!\.)/g, "$1.") : s;
-var keyOf$1 = (s) => typeof s === "string" ? s : s.reduce((a, x, i) => `${a}{${i - 1}}${x}`);
+var keyOf = (s) => typeof s === "string" ? s : s.reduce((a, x, i) => `${a}{${i - 1}}${x}`);
 function tr(s, ...args) {
-	const key = keyOf$1(typeof s === "string" ? s : s.map((x, i) => x ?? s.raw[i]));
+	const key = keyOf(typeof s === "string" ? s : s.map((x, i) => x ?? s.raw[i]));
 	return fill(BOOKS[lang.value]?.[key] ?? bare$1(key), args);
 }
 // src/core/caldav.ts
@@ -2418,14 +2861,14 @@ function serialize(comp) {
 	walk(comp);
 	return out.join("\r\n") + "\r\n";
 }
-var enc$1 = new TextEncoder();
+var enc = new TextEncoder();
 /** Lines are limited to 75 octets; never split a multi-byte character. */
 function fold(line) {
-	if (line.length <= 60 || line.length <= 75 && enc$1.encode(line).length <= 75) return line;
+	if (line.length <= 60 || line.length <= 75 && enc.encode(line).length <= 75) return line;
 	let out = "";
 	let size = 0;
 	for (const ch of line) {
-		const n = ch.charCodeAt(0) < 128 ? 1 : enc$1.encode(ch).length;
+		const n = ch.charCodeAt(0) < 128 ? 1 : enc.encode(ch).length;
 		if (size + n > 74) {
 			out += "\r\n ";
 			size = 1;
@@ -4471,196 +4914,6 @@ function placeForZone(tz) {
 		lon: c[2]
 	};
 }
-// server/common.ts
-var APPLE = "https://caldav.icloud.com";
-var YEAR = 3456e4;
-var MAX_FEED = 12e6;
-/** How long one question to the calendar server may take, and all of them together. The app itself waits 40 seconds: it should hear why, not give up first. */
-var TIMEOUT = 25e3;
-var WHOLE = 34e3;
-var Problem = class extends Error {
-	status;
-	code;
-	constructor(status, code, message) {
-		super(message);
-		this.status = status;
-		this.code = code;
-	}
-};
-var enc = new TextEncoder();
-var b64 = (b) => btoa(Array.from(b, (x) => String.fromCharCode(x)).join("")).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-var unb64 = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
-function secretOf(env) {
-	const secret = env.SESSION_SECRET ?? "";
-	if (secret.length < 24) throw new Problem(500, "setup", "The server has no SESSION_SECRET, or it is shorter than 24 characters.");
-	return secret;
-}
-var keyOf = async (env) => crypto.subtle.importKey("raw", await crypto.subtle.digest("SHA-256", enc.encode(secretOf(env))), "AES-GCM", false, ["encrypt", "decrypt"]);
-/** `about` is part of the seal: what was sealed as one thing cannot be passed off as another. */
-async function lock(data, about, env) {
-	const iv = crypto.getRandomValues(/* @__PURE__ */ new Uint8Array(12));
-	const ct = new Uint8Array(await crypto.subtle.encrypt({
-		name: "AES-GCM",
-		iv,
-		additionalData: enc.encode(about)
-	}, await keyOf(env), data));
-	const all = new Uint8Array(12 + ct.length);
-	all.set(iv);
-	all.set(ct, 12);
-	return all;
-}
-/** Null when it was sealed with another secret, as something else, or not at all. */
-async function unlock(all, about, env) {
-	const key = await keyOf(env);
-	try {
-		return new Uint8Array(await crypto.subtle.decrypt({
-			name: "AES-GCM",
-			iv: all.slice(0, 12),
-			additionalData: enc.encode(about)
-		}, key, all.slice(12)));
-	} catch {
-		return null;
-	}
-}
-/** What the cookie holds. */
-var COOKIE = "eventide-session-1";
-var seal = async (s, env) => b64(await lock(enc.encode(JSON.stringify(s)), COOKIE, env));
-async function unseal(token, env) {
-	secretOf(env);
-	try {
-		const pt = await unlock(unb64(token), COOKIE, env);
-		const s = pt && JSON.parse(new TextDecoder().decode(pt));
-		return s && Date.now() - s.t < 3456e7 ? s : null;
-	} catch {
-		return null;
-	}
-}
-/** Where a request may go: Apple's own machines, or servers the owner of this installation listed. */
-function allowed(u, env) {
-	if (u.protocol === "https:" && u.port === "" && /(^|\.)icloud\.com(\.cn)?$/.test(u.hostname)) return true;
-	return servers(env).includes(u.origin);
-}
-var origins = (list) => (list ?? "").split(",").map((s) => s.trim()).filter(Boolean).map((s) => new URL(s).origin);
-var servers = (env) => origins(env.CALDAV_SERVERS);
-var postOffices = (env) => origins(env.PUSH_SERVERS);
-var basic = (u, p) => "Basic " + btoa(Array.from(enc.encode(`${u}:${p}`), (x) => String.fromCharCode(x)).join(""));
-var timed = (e) => e?.name === "TimeoutError";
-function silent(at, late) {
-	const who = /(^|\.)icloud\.com(\.cn)?$/.test(at.hostname) ? "Apple's calendar server" : "The calendar server";
-	return new Problem(504, "upstream", late ? `${who} did not answer in time. Try again in a minute.` : `Your server could not reach ${who.replace(/^The/, "the")}. Try again in a minute.`);
-}
-/** Follows redirects by hand, so the password is never sent anywhere unexpected. `until` is when the app stops waiting. `spend` hears of every request before it is made. */
-async function dav(url, auth, ask, env, until = Date.now() + WHOLE, spend) {
-	let at = url;
-	let again = ask.method !== "PUT" && ask.method !== "DELETE";
-	for (let hop = 0; hop < 5; hop++) {
-		if (!allowed(at, env)) throw new Problem(502, "upstream", "The calendar server pointed somewhere unexpected.");
-		const left = Math.min(TIMEOUT, until - Date.now());
-		if (left <= 0) throw silent(at, true);
-		spend?.();
-		let res;
-		try {
-			res = await fetch(at, {
-				method: ask.method,
-				headers: {
-					"user-agent": "Eventide/1.0",
-					accept: "*/*",
-					...ask.headers,
-					authorization: auth
-				},
-				body: ask.body,
-				redirect: "manual",
-				signal: AbortSignal.timeout(left)
-			});
-		} catch (e) {
-			if (timed(e) || !again) throw silent(at, timed(e));
-			again = false;
-			hop--;
-			continue;
-		}
-		if (res.status < 300 || res.status >= 400 || res.status === 304) return {
-			res,
-			url: at
-		};
-		const to = res.headers.get("location");
-		await res.body?.cancel();
-		if (!to || !URL.canParse(to, at)) throw new Problem(502, "upstream", "The calendar server pointed somewhere unexpected.");
-		at = new URL(to, at);
-	}
-	throw new Problem(502, "upstream", "The calendar server kept redirecting.");
-}
-/** Names that can only mean something inside a private network, and every numeric address, are refused. */
-function publicHost(u) {
-	if (u.protocol !== "https:" && u.protocol !== "http:" || u.username || u.password) return false;
-	const h = u.hostname.toLowerCase().replace(/\.$/, "");
-	if (h.startsWith("[") || /^[\d.]+$/.test(h) || !h.includes(".")) return false;
-	return !/(^|\.)(localhost|local|internal|intranet|lan|home|corp|arpa|test|invalid|example|onion)$/.test(h);
-}
-/** Reads a public calendar link, and never inside the local network. */
-async function readLink(link, etag, env, spend) {
-	const raw = link.trim().replace(/^webcals?:\/\//i, "https://");
-	let at = URL.canParse(raw) ? new URL(raw) : null;
-	if (!at || !publicHost(at)) throw new Problem(400, "link", "That is not a link this server can open. It should start with https:// or webcal://.");
-	const headers = {
-		"user-agent": "Eventide/1.0",
-		accept: "text/calendar, text/plain;q=0.8, */*;q=0.5"
-	};
-	if (etag) headers["if-none-match"] = etag.replace(/[\r\n]/g, "");
-	const get = env.fetchPublic ?? ((url, h) => fetch(url, {
-		headers: h,
-		redirect: "manual",
-		signal: AbortSignal.timeout(25e3)
-	}));
-	for (let hop = 0; hop < 6; hop++) {
-		spend?.();
-		let res;
-		try {
-			res = await get(at.href, headers);
-		} catch {
-			throw new Problem(502, "link", "That link did not answer.");
-		}
-		const to = res.status > 300 && res.status < 400 && res.status !== 304 ? res.headers.get("location") : null;
-		if (to) {
-			await res.body?.cancel();
-			const next = URL.canParse(to, at) ? new URL(to, at) : null;
-			if (!next || !publicHost(next)) throw new Problem(400, "link", "That link leads somewhere this server will not go.");
-			at = next;
-			continue;
-		}
-		if (res.status === 304) return { file: null };
-		if (!res.ok) throw new Problem(502, "link", `That link answered with an error (${res.status}).`);
-		const file = await capped(res, MAX_FEED);
-		if (!/BEGIN:VCALENDAR/i.test(new TextDecoder().decode(file.subarray(0, 4e3)))) throw new Problem(415, "link", "There is no calendar at that link. If it is a web page, look for its .ics or \"subscribe\" link.");
-		return {
-			file,
-			charset: /charset="?([\w-]{2,20})/i.exec(res.headers.get("content-type") ?? "")?.[1],
-			etag: res.headers.get("etag") ?? void 0
-		};
-	}
-	throw new Problem(502, "link", "That link kept redirecting.");
-}
-async function capped(res, max) {
-	const reader = res.body?.getReader();
-	const parts = [];
-	let n = 0;
-	while (reader) {
-		const { done, value } = await reader.read();
-		if (done) break;
-		n += value.length;
-		if (n > max) {
-			await reader.cancel();
-			throw new Problem(413, "link", "That calendar is too large.");
-		}
-		parts.push(value);
-	}
-	const out = new Uint8Array(n);
-	let at = 0;
-	for (const p of parts) {
-		out.set(p, at);
-		at += p.length;
-	}
-	return out;
-}
 new Set("US CA MX BR JP KR TW HK IN ID PH TH IL ZA CO PE VE AU SA".split(" "));
 new Set("EG AE IQ IR AF DZ JO KW LY OM QA SD SY YE BH".split(" "));
 var cache = /* @__PURE__ */ new Map();
@@ -5830,7 +6083,7 @@ function keys(env) {
 	return known.keys;
 }
 async function make(secret) {
-	const number = (await hkdf(/* @__PURE__ */ new Uint8Array(0), enc.encode(secret), enc.encode("eventide-push-1"), 48)).reduce((n, b) => n << 8n | BigInt(b), 0n) % (ORDER - 1n) + 1n;
+	const number = (await hkdf(/* @__PURE__ */ new Uint8Array(0), enc$1.encode(secret), enc$1.encode("eventide-push-1"), 48)).reduce((n, b) => n << 8n | BigInt(b), 0n) % (ORDER - 1n) + 1n;
 	const raw = Uint8Array.from(number.toString(16).padStart(64, "0").match(/../g), (x) => parseInt(x, 16));
 	const sign = await crypto.subtle.importKey("pkcs8", joined(PKCS8, raw), {
 		name: "ECDSA",
@@ -5850,7 +6103,7 @@ async function stamp(office, from, now, stamps, env) {
 	const have = stamps[office];
 	let t = have && have.until > now ? have.t : "";
 	if (!t) {
-		const part = (o) => b64(enc.encode(JSON.stringify(o)));
+		const part = (o) => b64(enc$1.encode(JSON.stringify(o)));
 		const said = `${part({
 			typ: "JWT",
 			alg: "ES256"
@@ -5862,7 +6115,7 @@ async function stamp(office, from, now, stamps, env) {
 		t = `${said}.${b64(new Uint8Array(await crypto.subtle.sign({
 			name: "ECDSA",
 			hash: "SHA-256"
-		}, sign, enc.encode(said))))}`;
+		}, sign, enc$1.encode(said))))}`;
 		stamps[office] = {
 			t,
 			until: now + 11 * HOUR$1
@@ -5884,9 +6137,9 @@ async function encrypt(data, box, salt = crypto.getRandomValues(/* @__PURE__ */ 
 		name: "ECDH",
 		public: theirs
 	}, pair.privateKey, 256));
-	const secret = await hkdf(unb64(box.auth), shared, joined(enc.encode("WebPush: info\0"), device, mine), 32);
-	const key = await crypto.subtle.importKey("raw", await hkdf(salt, secret, enc.encode("Content-Encoding: aes128gcm\0"), 16), "AES-GCM", false, ["encrypt"]);
-	const iv = await hkdf(salt, secret, enc.encode("Content-Encoding: nonce\0"), 12);
+	const secret = await hkdf(unb64(box.auth), shared, joined(enc$1.encode("WebPush: info\0"), device, mine), 32);
+	const key = await crypto.subtle.importKey("raw", await hkdf(salt, secret, enc$1.encode("Content-Encoding: aes128gcm\0"), 16), "AES-GCM", false, ["encrypt"]);
+	const iv = await hkdf(salt, secret, enc$1.encode("Content-Encoding: nonce\0"), 12);
 	const sealed = new Uint8Array(await crypto.subtle.encrypt({
 		name: "AES-GCM",
 		iv
@@ -5910,7 +6163,7 @@ function deliverable(endpoint, env) {
 var ROOM = 3900;
 /** iPhones from iOS 18.4 on show it by themselves, without starting anything. Others leave it to the service worker. */
 function message(p, origin) {
-	const say = (body) => enc.encode(JSON.stringify({
+	const say = (body) => enc$1.encode(JSON.stringify({
 		web_push: 8030,
 		notification: {
 			title: p.title.slice(0, 200) || "Eventide",
@@ -6135,15 +6388,12 @@ var Bell = class {
 		this.clock = clock;
 	}
 	async store(key, value) {
-		const packed = new Response(new Blob([JSON.stringify(value)]).stream().pipeThrough(new CompressionStream("gzip")));
-		await this.box.put(key, await lock(new Uint8Array(await packed.arrayBuffer()), `eventide-bell-1 ${key}`, this.env));
+		await this.box.put(key, await pack(value, `eventide-bell-1 ${key}`, this.env));
 	}
 	/** Undefined: there is nothing. Null: it cannot be read, which means that the secret is another one. */
 	async fetch(key) {
 		const sealed = await this.box.get(key);
-		if (!sealed) return void 0;
-		const packed = await unlock(sealed, `eventide-bell-1 ${key}`, this.env);
-		return packed && await new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream("gzip"))).json();
+		return sealed && unpack(sealed, `eventide-bell-1 ${key}`, this.env);
 	}
 	open() {
 		return this.opened ??= (async () => {
@@ -6811,15 +7061,15 @@ var Bell = class {
 	}
 };
 // server/boxes.ts
-/** Where the notifying part keeps its things on a computer of one's own: a folder for each account, and a timer. */
-function bells(dir, env) {
+/** Where the server keeps things on a computer of one's own: a folder for each account, and a timer. */
+function boxes(dir, make) {
 	const all = /* @__PURE__ */ new Map();
 	const open = (name) => {
-		let bell = all.get(name);
-		if (!bell) {
+		let one = all.get(name);
+		if (!one) {
 			const folder = join(dir, name);
 			let timer;
-			all.set(name, bell = new Bell({
+			one = make({
 				async get(key) {
 					const file = await readFile(join(folder, key)).catch(() => null);
 					return file ? new Uint8Array(file) : void 0;
@@ -6842,17 +7092,29 @@ function bells(dir, env) {
 				},
 				async wake(at) {
 					clearTimeout(timer);
-					timer = setTimeout(() => void bell.wake(), Math.min(Math.max(0, at - Date.now()), 2 ** 31 - 1));
+					timer = setTimeout(() => void one.wake(), Math.min(Math.max(0, at - Date.now()), 2 ** 31 - 1));
 					timer.unref();
 				}
-			}, env));
+			});
+			all.set(name, one);
 		}
-		return bell;
+		return one;
 	};
 	if (existsSync(dir)) {
 		for (const f of readdirSync(dir, { withFileTypes: true })) if (f.isDirectory()) open(f.name).wake();
 	}
+	return open;
+}
+function bells(dir, env) {
+	const open = boxes(dir, (box) => new Bell(box, env));
 	return (name, message) => open(name).tell(message);
+}
+function bags(dir, env) {
+	const open = boxes(dir, (box) => new Bag(box, env));
+	return async (name, pass, proven, body) => {
+		const heard = await open(name).answer(pass, proven, body);
+		return heard ? Response.json(heard) : new Response(null, { status: 428 });
+	};
 }
 // server/gateway.ts
 /**
@@ -6865,6 +7127,7 @@ function bells(dir, env) {
 * It stores nothing itself. The app-specific password travels inside a cookie that is encrypted with
 * SESSION_SECRET, cannot be read by scripts, and is only ever sent back to this server. Only for those who
 * turn notifications on, a copy is handed to bell.ts, which has to ask the calendar server while the app is closed.
+* What is to be the same on every device of an account is kept by bag.ts.
 */
 var METHODS = /* @__PURE__ */ new Set([
 	"PROPFIND",
@@ -7000,15 +7263,16 @@ async function login(req, env, secure, before) {
 		home: s.h
 	}, { "set-cookie": cookie(secure, await seal(s, env), YEAR) });
 }
-/** The one who watches this account's calendars. Named so that the name tells nobody whose it is. Apple's machines count as one: accounts move between them. */
-async function bellOf(s, env) {
-	const key = await crypto.subtle.importKey("raw", enc.encode(secretOf(env)), {
+/** Stands for something without telling what it is. */
+async function markOf(what, env) {
+	const key = await crypto.subtle.importKey("raw", enc$1.encode(secretOf(env)), {
 		name: "HMAC",
 		hash: "SHA-256"
 	}, false, ["sign"]);
-	const who = `${servers(env).includes(s.o) ? s.o : APPLE}\n${s.u.toLowerCase()}`;
-	return b64(new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(`eventide-bell-1\n${who}`))));
+	return b64(new Uint8Array(await crypto.subtle.sign("HMAC", key, enc$1.encode(what))));
 }
+/** The one who watches this account's calendars. Apple's machines count as one: accounts move between them. */
+var bellOf = (s, env) => markOf(`eventide-bell-1\n${servers(env).includes(s.o) ? s.o : APPLE}\n${s.u.toLowerCase()}`, env);
 /** In passing: whatever comes of it, the app gets its answer. */
 var ring = async (s, env, message) => {
 	if (env.bell) await env.bell(await bellOf(s, env), message).catch(() => void 0);
@@ -7031,6 +7295,32 @@ async function talk(req, s, env) {
 		origin: new URL(req.url).origin
 	};
 	return json(200, await env.bell(await bellOf(s, env), say));
+}
+/** An Apple Account has several addresses to sign in with, but only one folder. Elsewhere several people may share one. */
+var bagOf = (s, env) => markOf(`eventide-bag-1\n${servers(env).includes(s.o) ? `${s.o}\n${s.u.toLowerCase()}` : APPLE}\n${s.h}`, env);
+/**
+* The cookie alone is not enough for this: it goes on being valid when its password was taken back at Apple's. So once a day the
+* calendar server is asked whether the password is still good.
+*/
+async function bag(req, s, env) {
+	if (!env.bag) throw new Problem(501, "nobag", "This server cannot keep anything.");
+	const body = await limited(req, MAX_BODY);
+	const [name, pass] = await Promise.all([bagOf(s, env), markOf(`eventide-pass-1\n${s.p}`, env)]);
+	let r = await env.bag(name, pass, false, body);
+	if (r.status === 428) {
+		await ask(new URL(s.h, s.o), basic(s.u, s.p), "current-user-principal", who, env, Date.now() + TIMEOUT).catch((e) => {
+			throw e instanceof Problem && e.code === "denied" ? new Problem(401, "signin", "The calendar server no longer accepts this password.") : e;
+		});
+		r = await env.bag(name, pass, true, body);
+	}
+	return new Response(r.body, {
+		status: r.status,
+		headers: {
+			"content-type": "application/json; charset=utf-8",
+			"cache-control": "no-store",
+			"x-content-type-options": "nosniff"
+		}
+	});
 }
 async function passDav(req, s, env, secure) {
 	const method = (req.headers.get("x-dav-method") ?? "").toUpperCase();
@@ -7203,7 +7493,8 @@ async function gateway(req, env) {
 				server: servers(env).includes(s.o) ? s.o : void 0,
 				servers: servers(env),
 				open,
-				bell
+				bell,
+				bag: !!env.bag
 			}, renew);
 		}
 		if (!s) throw new Problem(401, "signin", "Sign in again to keep syncing.");
@@ -7211,6 +7502,7 @@ async function gateway(req, env) {
 		if (route === "POST /api/feed") return await feed(req, env);
 		if (route === "POST /api/contacts") return await contacts(req, s, env);
 		if (route === "POST /api/bell") return await talk(req, s, env);
+		if (route === "POST /api/bag") return await bag(req, s, env);
 		throw new Problem(404, "none", "There is nothing at this address.");
 	} catch (e) {
 		if (e instanceof Problem) return json(e.status, {
@@ -7309,6 +7601,7 @@ var env = {
 	fetchPublic
 };
 env.bell = bells(join(dirname(secretFile), "bell"), env);
+env.bag = bags(join(dirname(secretFile), "bag"), env);
 var TYPES = {
 	".html": "text/html; charset=utf-8",
 	".js": "text/javascript; charset=utf-8",
