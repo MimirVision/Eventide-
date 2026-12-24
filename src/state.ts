@@ -523,12 +523,14 @@ export interface Toast {
   n: number;
   text: string;
   action?: { label: string; run: () => void };
+  /** For how long. */
+  ms: number;
 }
 export const toast = signal<Toast | null>(null);
 let toastN = 0;
 let toastTimer = 0;
 export function say(text: string, action?: Toast['action'], ms = action ? 6500 : 3200): void {
-  toast.value = { n: ++toastN, text, action };
+  toast.value = { n: ++toastN, text, action, ms };
   clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => (toast.value = null), ms);
 }

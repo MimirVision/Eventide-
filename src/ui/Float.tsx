@@ -20,14 +20,15 @@ export function Toast() {
     const h = el.querySelector('div')?.offsetHeight ?? 0;
     const gap = sheet ? (innerHeight - sheet.offsetHeight) / 2 : 0;
     const foot = sheet?.querySelector<HTMLElement>('.sheet-foot')?.offsetHeight ?? 12;
-    el.style.bottom = !sheet ? '' : `${gap < h + 16 ? gap + foot + 6 : Math.min(90, (gap - h) / 2)}px`;
+    el.style.bottom = !sheet ? '' : `${gap < h + 10 ? gap + foot + 6 : Math.min(90, (gap - h) / 2)}px`;
   }, [t, open, big]);
   return (
     <div class="toast" ref={ref} role="status" aria-live="polite">
       {t && (
-        <div key={t.n} class={t.action && t.text.length + t.action.label.length > 62 ? 'tall' : undefined}>
+        // A tap on it, and it is out of the way. A short one with a button stays: whoever wanted to undo something may just have missed it.
+        <div key={t.n} class={t.action && t.text.length + t.action.label.length > 62 ? 'tall' : undefined} onClick={() => void ((!t.action || t.ms > 10_000) && (toast.value = null))}>
           <span>{t.text}</span>
-          {t.action && <button onClick={() => { toast.value = null; t.action!.run(); }}>{t.action.label}</button>}
+          {t.action && <button onClick={(e) => { e.stopPropagation(); toast.value = null; t.action!.run(); }}>{t.action.label}</button>}
         </div>
       )}
     </div>

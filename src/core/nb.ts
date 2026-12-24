@@ -752,7 +752,7 @@ export const NB: Record<string, string> = {
   'Do you use Eventide on another device? Sign in the same way here, and your settings, links and own calendars come along.': 'Bruker du Eventide på en annen enhet? Logg inn på samme måte her, så kommer innstillingene, lenkene og de egne kalenderne dine med.',
 
   'The same on all your devices': 'Likt på alle enhetene dine',
-  'The calendars are up to date, but settings and links do not go along': 'Kalenderne er oppdatert, men innstillinger og lenker følger ikke med',
+  'Up to date, but links and settings do not go along': 'Oppdatert, men lenker og innstillinger følger ikke med',
   'this device': 'denne enheten',
   'Windows PC': 'Windows-PC',
   'Another device': 'En annen enhet',

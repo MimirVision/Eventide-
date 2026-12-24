@@ -59,7 +59,7 @@ Connect with the same Apple Account on each of your devices. On a computer, open
 
 Each device decides for itself which calendars are shown, how a week and the hours are laid out, whether it may only look, and what it notifies you of. If two devices were in use before they knew of each other, both keep all their links and calendars, the settings are those of the one you open first, and the other one offers *Keep the settings from here*.
 
-*Calendars*, *iCloud* shows which devices take part, and when each of them was last there. If one is missing, open Eventide on it, and see to it that it is signed in to the same Apple Account.
+*Calendars*, *iCloud* shows which devices take part, and when each of them was last there. If one is missing, open Eventide on it, and see to it that it is signed in to the same Apple Account. If something stands in the way, the menu says that links and settings do not go along, and the reason is in the same place.
 
 To have each device by itself, turn off *The same on all your devices* in the same place. Nothing disappears from them, and your server deletes its copy.
 

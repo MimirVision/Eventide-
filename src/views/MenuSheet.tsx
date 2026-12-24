@@ -41,7 +41,7 @@ export function SyncLine() {
       : s.phase === 'offline' ? [heard(s.note) || tr`Offline`, wait || (s.last ? tr`last checked ${ago(s.last)}` : '')].filter(Boolean).join(', ')
         : s.phase === 'problem' ? heard(s.note) || tr`Could not reach iCloud`
           : s.phase === 'working' ? heard(s.note) || tr`Checking iCloud`
-            : s.last && known.value.on && behind.value ? tr`The calendars are up to date, but settings and links do not go along`
+            : s.last && known.value.on && behind.value ? tr`Up to date, but links and settings do not go along`
               : s.last ? tr`Up to date, ${ago(s.last)}` : tr`Connected`;
   const icon: IconName = s.phase === 'signin' || s.phase === 'problem' ? 'cloud-x' : s.phase === 'offline' ? 'cloud-slash' : s.phase === 'working' ? 'cloud-arrow-up' : 'cloud-check';
   return (

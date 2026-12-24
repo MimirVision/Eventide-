@@ -566,6 +566,8 @@ part('why it does not connect', async ({ w, check }) => {
     await connect(a, ...ADA, { welcome: false });
     check('after all that it connects', await says(a, /Connected\. 3 calendars/, 9000));
     await calmPage(a);
+    // The first round has to be over: only then is there a time to tell.
+    await until(async () => /^Up to date/.test(await line(a)));
     f.rule = api('drop');
     await syncNow(a);
     const s = await line(a);
@@ -648,6 +650,8 @@ part('a new version', async ({ w, check }) => {
     check('the app still opens at once, from its own copy', await until(async () => (await a.title().catch(() => '')) === 'Eventide', 2000));
     check('then the new one takes over by itself', await next(a));
     check('and says so', await says(a, /Eventide is up to date/));
+    await a.locator('.toast span').click();
+    check('until somebody taps on it', await until(async () => !(await toast(a)), 1000), await toast(a));
     await a.reload();
     await sleep(1500);
     check('once', !/new version|up to date/.test(await toast(a)), await toast(a));
@@ -1419,8 +1423,8 @@ part('trouble with what goes along', async ({ w, cloud, family, check }) => {
   await make(m, 'Allotment');
   cloud.save(family, 'NEW.ics', event({ uid: 'NEW', title: 'From the other phone', start: `${ymd(1)}T120000`, end: `${ymd(1)}T130000` }), '1002');
   await syncNow(m);
-  check('without an answer about it, the calendars still come in, and it says so', (await found(m, 'from the other phone')).length === 1 && (await line(m)) === 'The calendars are up to date, but settings and links do not go along', await line(m));
-  const wrong = async () => (await toggle(m), (await m.locator('.connect .oops').allInnerTexts()).join());
+  check('without an answer about it, the calendars still come in, and it says so', (await found(m, 'from the other phone')).length === 1 && (await line(m)) === 'Up to date, but links and settings do not go along', await line(m));
+  const wrong = async (d = m) => (await toggle(d), (await d.locator('.connect .oops').allInnerTexts()).join());
   check('and it says what is wrong, beside the switch', /could not be reached/.test(await wrong()), await wrong());
   await phone.ctx.unroute('**/api/bag');
   await phone.ctx.route('**/api/bag', (r) => r.fulfill({ status: 502, contentType: 'text/html', body: '<h1>Bad gateway</h1>' }));
@@ -1431,7 +1435,7 @@ part('trouble with what goes along', async ({ w, cloud, family, check }) => {
   await clear(m);
   await syncNow(m);
   await over(m, p);
-  check('once that is over, everything goes along', /^Up to date/.test(await line(m)) && !(await wrong()) && (await names(p)) === 'Allotment,Club,Diary,Family,Home & away' && (await alike(p, m)), `${await names(p)} ${await alike(p, m)}`);
+  check('once that is over, everything goes along', /^Up to date, (?!but)/.test(await line(m)) && !(await wrong()) && (await names(p)) === 'Allotment,Club,Diary,Family,Home & away' && (await alike(p, m)), `${await names(p)} ${await alike(p, m)}`);
 
   // The other way round: the calendar server has trouble, and Eventide's own does not.
   await clear(m);
@@ -1441,6 +1445,18 @@ part('trouble with what goes along', async ({ w, cloud, family, check }) => {
   for (const d of [p, m]) await syncNow(d);
   check('what goes along does so while iCloud has trouble', (await until(async () => (await syncNow(m), (await names(m)) === 'Allotment,Choir,Club,Diary,Family,Home & away'))) && !/^Up to date/.test(await line(m)), `${await names(m)} / ${await line(m)}`);
   cloud.tricks.fail.length = 0;
+
+  // A device where it has never worked says so, too, and why.
+  const tablet = await w.phone('ada on the tablet');
+  const t = tablet.page;
+  await tablet.ctx.route('**/api/bag', (r) => r.abort());
+  await connect(t, ...ADA);
+  await until(async () => /^Up to date/.test(await line(t)));
+  check('a device where it has never worked says so', (await line(t)) === 'Up to date, but links and settings do not go along' && /could not be reached/.test(await wrong(t)), `${await line(t)} / ${await wrong(t).catch(() => 'no switch')}`);
+  await tablet.ctx.unroute('**/api/bag');
+  await clear(t);
+  await syncNow(t);
+  check('and has everything as soon as it does', (await until(async () => (await names(t)) === 'Allotment,Choir,Club,Diary,Family,Home & away')) && !(await wrong(t)), await names(t));
 }, 'none');
 
 part('a calendar that is too large to have everywhere', async ({ w, check }) => {

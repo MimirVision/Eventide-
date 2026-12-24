@@ -13,7 +13,7 @@ import { mark } from '../core/news.ts';
 import type { Calendar, Resource } from '../core/types.ts';
 import { tr } from '../core/words.ts';
 import { DEFAULTS, local, say, set, settings, SHARED, type Settings } from '../state.ts';
-import { account, house } from './account.ts';
+import { account, behind, house } from './account.ts';
 import { myself } from './bell.ts';
 import { api, bodyOf, isJson, small, Trouble, type Answer, type Fetched } from './dav.ts';
 import type { CalendarRow } from './db.ts';
@@ -60,8 +60,8 @@ const shared = (k: Known, home: string | undefined): boolean => !!home && k.home
 export const together = computed(() => shared(known.value, account.value?.home));
 /** The same at this very moment: another window may have found out just now. */
 export const joined = (): boolean => shared(read(), account.peek()?.home);
-/** Whether they could be: somebody has signed in, and the server can keep things. */
-export const possible = computed(() => !!account.value && (house.value?.bag ?? !!known.value.id));
+/** Whether they could be: somebody has signed in, and the server can keep things. One that has not managed to yet can, too. */
+export const possible = computed(() => !!account.value && (house.value?.bag ?? (!!known.value.id || !!behind.value)));
 
 /** Whether this is the address of a calendar of Eventide's own, or of an event in one. */
 export const isOwn = (href: string): boolean => /^\/(?:own|file)-/.test(href);

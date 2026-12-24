@@ -623,6 +623,9 @@ part('closed by a slip', async ({ page, f, check }) => {
   check('the message has done its work then', !(await says(page)), await says(page));
   await page.keyboard.press('Enter');
   check('once added there is nothing left over', await until(async () => /Added Dinner with Kim/.test(await says(page))), await says(page));
+  await toast.locator('span').click();
+  await sleep(300);
+  check('a finger that just misses Undo does not take it away', /Added Dinner with Kim/.test(await says(page)), await says(page));
 
   const title = page.locator('.editor .bigtitle');
   await page.locator('.timeline [data-occ]', { hasText: 'Lunch with Maya' }).first().click();
