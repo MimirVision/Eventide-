@@ -470,7 +470,7 @@ export class Bell {
           speak(d);
           const invited = !!asked(key, f.after, me) && !asked(key, f.before, me);
           if (!invited && !(d.told[cal.id] ?? (cal.shared || cal.source === 'feed'))) continue;
-          if (f.by && isMe({ name: '', email: f.by.at, at: f.by.at, status: 'accepted' }, me)) continue;
+          if (f.by && isMe({ email: f.by.at, at: f.by.at }, me)) continue;
           let diff = difference(key, f.before || null, f.after, zone, dayIn(zone, now));
           // It was there before, but so far away that nothing was kept of it.
           if (diff && f.before === '') diff = { ...diff, kind: 'changed', parts: [] };

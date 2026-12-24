@@ -37,7 +37,7 @@ export async function runAll(parts, { only = [], lanes = 5, ...setup } = {}) {
       const t = Date.now();
       let w;
       try {
-        w = await world({ main: 5400 + n * 10, pod: 5401 + n * 10, port: 8800 + n, ...setup });
+        w = await world({ main: 5400 + n * 10, pod: 5401 + n * 10, port: 8800 + n, whole: p.whole, ...setup });
         await p.run(w, check);
         check('no errors in the browser', !w.errors.length, w.errors.slice(0, 5).join(' // '));
       } catch (e) {
@@ -54,13 +54,14 @@ export async function runAll(parts, { only = [], lanes = 5, ...setup } = {}) {
     }
   };
   await Promise.all(Array.from({ length: Math.min(lanes, list.length) }, (_, n) => lane(n)));
-  await (await browsing)?.close();
+  for (const b of Object.values(browsing)) await (await b).close();
   console.log(`\n${good} passed, ${bad} failed`);
   process.exitCode = bad ? 1 : 0;
 }
 
-let browsing;
-export async function world({ main = 5401, pod = 5402, port = 8790, servers, command } = {}) {
+const browsing = {};
+/** `whole`: in the whole browser. The small one that Playwright takes by itself is quicker, and cannot show notifications. */
+export async function world({ main = 5401, pod = 5402, port = 8790, servers, whole = false } = {}) {
   const cloud = fakeICloud({ main, pod });
   const post = await postOffice(port + 1000);
   const tmp = mkdtempSync(join(tmpdir(), 'eventide-'));
@@ -78,8 +79,7 @@ export async function world({ main = 5401, pod = 5402, port = 8790, servers, com
     });
   const stop = () => new Promise((ok) => { server.once('exit', ok); server.kill(); });
   await start();
-  // The whole browser, not the small one that Playwright takes by itself: that one cannot show notifications.
-  const browser = await (browsing ??= chromium.launch({ channel: 'chromium' }));
+  const browser = await (browsing[whole] ??= chromium.launch(whole ? { channel: 'chromium' } : {}));
   const url = `http://localhost:${port}`;
   const errors = [];
   const pages = [];

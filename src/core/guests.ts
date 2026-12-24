@@ -1,6 +1,8 @@
 /** Who hears of it when an event changes: a calendar server writes to everybody who is invited. */
 import type { CalEvent, Person } from './types.ts';
 
+export type Answer = 'accepted' | 'tentative' | 'declined';
+
 export interface Me {
   /** The address the account is signed in with. */
   user: string;
@@ -19,7 +21,7 @@ function numberIn(address: string): string {
   }
 }
 
-export function isMe(p: Person, me: Me): boolean {
+export function isMe(p: Pick<Person, 'at' | 'email'>, me: Me): boolean {
   if (p.email.toLowerCase() === me.user.toLowerCase()) return true;
   const mine = numberIn(me.home ?? '');
   return !!mine && numberIn(p.at) === mine;
@@ -37,4 +39,9 @@ export function partyOf(ev: CalEvent, me: Me): Party | null {
   const invited = !!host && !isMe(host, me) && ev.people.some((p) => isMe(p, me));
   const guests = ev.people.filter((p) => !p.organizer && !isMe(p, me)).length;
   return invited || guests ? { guests, host: invited ? host : null } : null;
+}
+/** What I have said to an invitation, which may be nothing yet. Null where nobody else has invited me. */
+export function answerIn(ev: CalEvent, me: Me): Person['status'] | null {
+  if (!ev.people.length || !partyOf(ev, me)?.host) return null;
+  return ev.people.find((p) => !p.organizer && isMe(p, me))!.status;
 }

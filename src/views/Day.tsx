@@ -23,7 +23,7 @@ import { wave } from '../ui/sizes.ts';
 import { Pager } from '../ui/Pager.tsx';
 import { onPull } from '../ui/pull.ts';
 import { surface } from '../ui/tone.ts';
-import { depthOf, forecast, goTo, holidayCountry, landing, names, now, nowMin, openedDay, palette, place, push, set, settings, store, tintChrome, today, weekStart, zone, type ModuleId, type OpenDay } from '../state.ts';
+import { depthOf, forecast, goTo, holidayCountry, landing, names, now, nowMin, openedDay, palette, place, push, set, settings, store, tintChrome, today, type ModuleId, type OpenDay, unsure, weekStart, zone } from '../state.ts';
 import { backOf, Birthdays, birthdaysNear, LookingBack, Todos, Weather } from './DayModules.tsx';
 import { carried, carriedFrom, dropDay, holdEvents } from './drop.ts';
 import { rise, sink } from './flood.ts';
@@ -410,7 +410,7 @@ function Cards({ d }: { d: Day }) {
                 {tr`Leave at ${n.time(o.startMin - o.ev.travel)}, ${span(o.ev.travel)} on the way`}
               </p>
             )}
-            <button class={`dcard${past ? ' past' : ''}${live ? ' live' : ''}${o.ev.status === 'tentative' ? ' maybe' : ''}${carried.value === o.id ? ' lifted' : ''}`} data-occ={o.id} onClick={() => push({ kind: 'event', occ: o })} style={`${tint(o)};min-height:${50 + Math.min(54, (mins / 60) * 11)}px`}>
+            <button class={`dcard${past ? ' past' : ''}${live ? ' live' : ''}${unsure(o.ev) ? ' maybe' : ''}${carried.value === o.id ? ' lifted' : ''}`} data-occ={o.id} onClick={() => push({ kind: 'event', occ: o })} style={`${tint(o)};min-height:${50 + Math.min(54, (mins / 60) * 11)}px`}>
               <span class="dtime">
                 <time>{o.day < d ? '…' : n.time(o.startMin)}</time>
                 {o.end > o.start && <time>{o.endDay > d ? '…' : n.time(o.endMin)}</time>}

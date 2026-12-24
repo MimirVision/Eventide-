@@ -1,8 +1,8 @@
 /** App-wide state. Views read signals; every action lives here so all views behave alike. */
 import { batch, computed, effect, signal } from '@preact/signals';
 import { DAY_MS, dow, toDay, type Day } from './core/cal.ts';
-import { copyIcs, createIcs, draftOf, newRhythm, rebase, removeOcc, saveEdit, setHomeZone, withUid, type Change } from './core/event.ts';
-import { partyOf } from './core/guests.ts';
+import { answerOcc, copyIcs, createIcs, draftOf, newRhythm, rebase, removeOcc, saveEdit, setHomeZone, withUid, type Change } from './core/event.ts';
+import { answerIn, partyOf, type Answer } from './core/guests.ts';
 import { andList, detectLocale, homeAfter, many, Names, type Home } from './core/locale.ts';
 import { merge3 } from './core/merge.ts';
 import { WISHES, type Wishes } from './core/notify.ts';
@@ -11,7 +11,7 @@ import { asTodo, plainTitle, Store, todoState } from './core/store.ts';
 import { cssVars, DEFAULT_MIX, palette as makePalette, themeById, type Mix } from './core/theme.ts';
 import { toHex } from './core/color.ts';
 import { deviceZoneId, UTC, utcToWall, wallDay, wallMinutes, wallToUtc, zoneFor, type Zone } from './core/tz.ts';
-import { resKey, type CalEvent, type Calendar, type Draft, type Occ, type Scope } from './core/types.ts';
+import { resKey, type CalEvent, type Calendar, type Draft, type Occ, type Person, type Scope } from './core/types.ts';
 import { fetchForecast, placeForZone, sampleForecast, type Forecast, type Place } from './core/weather.ts';
 import { lang, langOf, tr, type Lang } from './core/words.ts';
 import { account } from './data/account.ts';
@@ -221,6 +221,8 @@ effect(() => {
   store.once.value = once.value;
   store.version.value = store.version.peek() + 1; // how full the days are follows from it
 });
+// As on the phone, what one has said no to is not among the days.
+store.skip.value = (ev) => ev.people.length > 0 && answered(ev) === 'declined';
 effect(() => {
   motionPref.value = settings.value.motion;
 });
@@ -459,7 +461,7 @@ export type Layer =
   | { kind: 'bin' }
   | { kind: 'copy'; occ: Occ }
   | { kind: 'free'; from: Day }
-  | { kind: 'scope'; verb: string; rhythm?: boolean; pick: (s: Scope | null) => void }
+  | { kind: 'scope'; verb: string; not?: Scope; pick: (s: Scope | null) => void }
   | ({ kind: 'ask'; pick: (yes: boolean) => void } & Question);
 /** One with two answers. Closed without either it is a no. */
 export interface Question {
@@ -619,9 +621,9 @@ export function addDraft(d: Draft, text?: string): void {
   commit([{ calId: d.calId, href: `${outbox.collection(d.calId)}${uid}.ics`, ics }], (text ?? tr`Added ${plainTitle(d.title)}, ${when}`) + unseen(d.calId), { day });
 }
 
-const askScope = (verb: string, rhythm = false): Promise<Scope | null> =>
+const askScope = (verb: string, not?: Scope): Promise<Scope | null> =>
   // The question is open already: a second tap is not a second question.
-  layers.value.some((l) => l.kind === 'scope' && !l.leaving) ? Promise.resolve(null) : new Promise((pick) => push({ kind: 'scope', verb, rhythm, pick }));
+  layers.value.some((l) => l.kind === 'scope' && !l.leaving) ? Promise.resolve(null) : new Promise((pick) => push({ kind: 'scope', verb, not, pick }));
 
 /** "Lunch with Kim moved to Friday 25 Dec" */
 const movedTo = (title: string, day: Day) => tr`${plainTitle(title)} moved to ${names.value.date(day, today.value, 'long')}`;
@@ -630,8 +632,8 @@ const calName = (o: Occ): string => store.calendar(o.ev.calId)?.name ?? tr`anoth
 /** The same event in another calendar stays where it was, and turns up there now. */
 const butNot = (o: Occ): string => (store.twins(o).length ? tr`, but not in ${andList(store.twins(o).map(calName))}` : '');
 
-/** One of a series that is still one: which of them is meant? Null when nobody says. How often it repeats cannot be said of one alone. */
-const scopeOf = async (o: Occ, verb: string, rhythm = false): Promise<Scope | null> => (store.current(o)?.repeats ? askScope(verb, rhythm) : 'all');
+/** One of a series that is still one: which of them is meant? Null when nobody says. `not`: what cannot be meant. */
+const scopeOf = async (o: Occ, verb: string, not?: Scope): Promise<Scope | null> => (store.current(o)?.repeats ? askScope(verb, not) : 'all');
 
 const ask = (q: Question): Promise<boolean> =>
   layers.value.some((l) => l.kind === 'ask' && !l.leaving) ? Promise.resolve(false) : new Promise((pick) => push({ kind: 'ask', ...q, pick }));
@@ -666,7 +668,8 @@ export function mayTell(ev: CalEvent, what: 'delete' | 'save' | 'move' | 'back')
 
 export async function saveDraft(o: Occ, d: Draft): Promise<boolean> {
   const { rule } = draftOf(o);
-  const scope = await scopeOf(o, tr`Change which ones?`, newRhythm(o, d) || rule?.until !== d.rule?.until || rule?.count !== d.rule?.count);
+  // How often it repeats cannot be said of one alone.
+  const scope = await scopeOf(o, tr`Change which ones?`, newRhythm(o, d) || rule?.until !== d.rule?.until || rule?.count !== d.rule?.count ? 'this' : undefined);
   if (!scope) return false;
   // Somebody else may have changed it since it was opened here, or deleted it.
   const meanwhile = () => {
@@ -755,5 +758,24 @@ export function tickTodo(was: Occ): void {
 }
 
 export const canEdit = (o: Occ): boolean => !store.calendar(o.ev.calId)?.readOnly;
+
+/** What I have said to an invitation: 'waiting' when nothing yet. Null where nobody else has invited me. */
+export function answered(ev: CalEvent): Person['status'] | null {
+  const me = account.value;
+  return me && ev.people.length && store.calendar(ev.calId)?.source === 'icloud' ? answerIn(ev, me) : null;
+}
+/** It is not certain that it takes place, or not with me. */
+export const unsure = (ev: CalEvent): boolean => ev.status === 'tentative' || ['waiting', 'tentative'].includes(answered(ev) ?? '');
+
+/** Whoever invited hears of it when "Undo" has gone from the screen. */
+export async function reply(was: Occ, to: Answer): Promise<void> {
+  const scope = await scopeOf(was, tr`Answer for which ones?`, 'future');
+  const o = store.current(was);
+  if (!scope) return;
+  if (!o) return say(tr`${plainTitle(was.ev.title)} has been deleted`);
+  if (answered(o.ev) === to && (scope === 'this' || !o.repeats)) return;
+  const host = partyOf(o.ev, account.peek()!)?.host?.name;
+  commit(answerOcc(store.get(o.ev.key)!, o, account.peek()!, to, scope === 'all'), host ? tr`${host} is told` : tr`Your answer is on its way`);
+}
 
 export const yearStart = (d: Day) => toDay(new Date(d * DAY_MS).getUTCFullYear(), 1, 1);

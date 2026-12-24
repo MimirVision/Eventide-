@@ -76,6 +76,19 @@ function mergeEvent(base: Comp | undefined, mine: Comp, theirs: Comp, clash: Set
       const known = new Set(m.map(line));
       const was = new Set(b.map(line));
       take = [...m, ...t.filter((p) => !known.has(line(p)) && !was.has(line(p)))];
+    } else if (key === 'ATTENDEE') {
+      // Everybody answers for themselves.
+      const [was, own] = [b, m].map((l) => new Map(l.map((p) => [p.value.toLowerCase(), p])));
+      const same = (x?: Prop, y?: Prop) => (x && line(x)) === (y && line(y));
+      const kept = t.flatMap((p) => {
+        const v = p.value.toLowerCase();
+        const [x, y] = [was.get(v), own.get(v)];
+        if (same(x, y) || same(y, p)) return [p];
+        if (!same(x, p)) clash.add('details');
+        return y ? [y] : [];
+      });
+      const there = new Set(t.map((p) => p.value.toLowerCase()));
+      take = [...kept, ...m.filter((p) => !there.has(p.value.toLowerCase()) && !was.has(p.value.toLowerCase()))];
     } else if (!base || ts !== bs) clash.add(GROUP[group[0]] ? key : 'details');
     const at = out.props.findIndex((p) => group.includes(p.name));
     out.props = out.props.filter((p) => !group.includes(p.name));

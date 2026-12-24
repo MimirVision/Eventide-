@@ -32,13 +32,15 @@ const signIn = async (w, name, [user, pass], n) => {
   await calmPage(p.page);
   return p;
 };
+const sheet = (page, name) => page.getByRole('dialog', { name, exact: true });
 const sent = (page) => until(async () => (await stored(page, 'queue')).length === 0, 30_000);
 
 const parts = [];
 /** Both people are signed in before the part begins. */
-const part = (name, run, who = 'both') =>
+const part = (name, run, who = 'both', more = {}) =>
   parts.push({
     name,
+    ...more,
     run: async (w, check) => {
       const c = fill(w.cloud);
       const [ada, ben] = who === 'none' ? [] : await Promise.all([signIn(w, 'ada', ADA, 7), who === 'both' ? signIn(w, 'ben', BEN, 5) : null]);
@@ -1350,6 +1352,89 @@ part('events with guests', async ({ a, cloud, home, check, has, ics }) => {
   check('without guests there is no question', await says(a, /Deleted Dentist/));
 }, 'ada');
 
+part('invitations', async ({ a, cloud, home, check, ics }) => {
+  const asked = INVITED.replace('CN=Ada;PARTSTAT=ACCEPTED', 'CN=Ada;PARTSTAT=NEEDS-ACTION;RSVP=TRUE');
+  const put = (uid, title, day, more) => cloud.save(home, `${uid}.ics`, event({ uid, title, start: `${ymd(day)}T180000`, end: `${ymd(day)}T190000`, more }));
+  put('WINE', 'Wine tasting', 3, asked);
+  put('CHOIR', 'Choir', 4, asked);
+  await syncNow(a);
+  cloud.mails.length = 0;
+  const top = () => a.locator('.layer').last();
+  const pick = (name) => top().getByRole('radio', { name, exact: true }).click();
+  const chosen = () => top().locator('[role=radio][aria-checked=true]').allInnerTexts().then((x) => x.join());
+  const news = async () => {
+    await menu(a);
+    await a.getByRole('button', { name: /^What’s new/ }).click();
+    await sheet(a, 'What’s new').waitFor();
+    await atRest(a);
+  };
+  check('the menu says that something waits', (await a.locator('.head-acts button[aria-label*="2 new"]').count()) > 0, await a.locator('.head-acts button').last().getAttribute('aria-label'));
+  await news();
+  const text = await sheet(a, 'What’s new').innerText();
+  check('they wait for an answer, and say from whom', /Waiting for your answer\s[^]*Wine tasting[^]*Kari has invited you[^]*Choir/.test(text), text);
+  await sheet(a, 'What’s new').getByRole('button', { name: /Wine tasting/ }).click();
+  await sheet(a, 'Wine tasting').waitFor();
+  await atRest(a);
+  check('nothing is answered by itself', (await chosen()) === '' && /No answer yet/.test(await top().innerText()));
+  await pick('Going');
+  check('one tap answers', await says(a, /Kari is told/) && (await chosen()) === 'Going');
+  await sleep(800);
+  await a.getByRole('button', { name: 'Undo' }).click();
+  await sleep(500);
+  check('which can be taken back before Kari hears of it', (await chosen()) === '' && !cloud.mails.length, JSON.stringify(cloud.mails));
+  const was = ics(home, 'Wine tasting');
+  await pick('Maybe');
+  await clear(a);
+  await sent(a);
+  check('then Kari is told, once', cloud.mails.length === 1 && cloud.mails[0].to.join() === 'kari@example.com' && cloud.mails[0].says.join() === 'TENTATIVE', JSON.stringify(cloud.mails));
+  const lines = (x) => x.replace(/\r\n /g, '').split('\r\n').filter((l) => !/^(DTSTAMP|LAST-MODIFIED|TRANSP|X-APPLE-CREATOR|ATTENDEE;CN=Ada)/.test(l)).sort().join('\n');
+  check('and nothing else has changed', lines(was) === lines(ics(home, 'Wine tasting')) && /SEQUENCE:0/.test(ics(home, 'Wine tasting')), ics(home, 'Wine tasting'));
+
+  await open(a, 'Wine tasting');
+  check('the answer is remembered', (await chosen()) === 'Maybe');
+  await pick('Not going');
+  check('after a no it says where the event has gone', await until(async () => /no longer shown among the days/.test(await top().innerText())));
+  await clear(a);
+  await sent(a);
+  check('it is not among the days', (await a.locator('.timeline .name', { hasText: 'Wine tasting' }).count()) === 0 && /PARTSTAT=DECLINED/.test(ics(home, 'Wine tasting')));
+  check('though the search finds it', (await found(a, 'wine')).length === 1);
+  await open(a, 'Wine tasting');
+  await pick('Going');
+  await clear(a);
+  await sent(a);
+  check('and a yes brings it back', (await until(async () => (await a.locator('.timeline .name', { hasText: 'Wine tasting' }).count()) > 0)) && cloud.mails.at(-1).says.join() === 'ACCEPTED', JSON.stringify(cloud.mails));
+
+}, 'ada');
+
+part('invitations to a series', async ({ a, cloud, home, check, ics }) => {
+  cloud.save(home, 'CHOIR.ics', event({ uid: 'CHOIR', title: 'Choir', start: `${ymd(4)}T180000`, end: `${ymd(4)}T190000`, more: `${INVITED.replace('CN=Ada;PARTSTAT=ACCEPTED', 'CN=Ada;PARTSTAT=NEEDS-ACTION;RSVP=TRUE')}RRULE:FREQ=WEEKLY\r\n` }));
+  await syncNow(a);
+  cloud.mails.length = 0;
+  const pick = (name) => a.locator('.layer').last().getByRole('radio', { name, exact: true }).click();
+  await open(a, 'Choir');
+  await pick('Going');
+  const which = a.getByRole('dialog', { name: 'Answer for which ones?' });
+  await which.waitFor();
+  await atRest(a);
+  check('of a series, it asks for this one or all of them', (await which.locator('.choice').allInnerTexts()).join(' | ') === 'Only this one | All of them, past ones too', (await which.locator('.choice').allInnerTexts()).join(' | '));
+  await which.getByRole('button', { name: 'All of them' }).click();
+  await clear(a);
+  await sent(a);
+  check('all of them', cloud.mails.at(-1).title === 'Choir' && cloud.mails.at(-1).says.join() === 'ACCEPTED' && /RRULE:FREQ=WEEKLY/.test(ics(home, 'Choir')), JSON.stringify(cloud.mails.at(-1)));
+  await open(a, 'Choir');
+  await pick('Not going');
+  await which.waitFor();
+  await atRest(a);
+  await which.getByRole('button', { name: 'Only this one' }).click();
+  await clear(a);
+  await sent(a);
+  check('or one', cloud.mails.at(-1).says.join() === 'ACCEPTED,DECLINED' && /RECURRENCE-ID;TZID=Europe\/Oslo:\d{8}T180000/.test(ics(home, 'Choir')), ics(home, 'Choir'));
+  await menu(a);
+  await a.getByRole('button', { name: /^What’s new/ }).click();
+  await sheet(a, 'What’s new').waitFor();
+  check('nothing waits any more', !/Waiting for your answer/.test(await sheet(a, 'What’s new').innerText()), await sheet(a, 'What’s new').innerText());
+}, 'ada');
+
 part('only looking', async ({ a, cloud, family, check, has, count }) => {
   await menu(a);
   await a.getByRole('button', { name: 'Options for Family' }).click();
@@ -1449,7 +1534,6 @@ part('an error report', async ({ a, cloud, check }) => {
 
 /** Something that is over a few seconds from now. */
 const inSeconds = (n) => new Date(Date.now() + n * 1000).toISOString().replace(/[-:]|\.\d+/g, '');
-const sheet = (page, name) => page.getByRole('dialog', { name, exact: true });
 const kept = (dir) => (existsSync(dir) ? readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).length : 0);
 
 /** Signed in, on a phone that says yes to notifications. */
@@ -1519,7 +1603,7 @@ part('notifications', async ({ w, check, cloud, family }) => {
   await a.goto(`${w.url}/?news`);
   await sheet(a, 'What’s new').waitFor();
   check('or on what is new', true);
-}, 'none');
+}, 'none', { whole: true });
 
 part('alerts that Eventide rings', async ({ w, check, cloud, home }) => {
   const { ada, a, post, settings, on, got, shown } = await ringing(w);
@@ -1549,12 +1633,12 @@ part('alerts that Eventide rings', async ({ w, check, cloud, home }) => {
   await clear(a);
   await open(a, 'Dentist');
   check('which it then says', /No alert/.test(await sheet(a, 'Dentist').innerText()), await sheet(a, 'Dentist').innerText());
-}, 'none');
+}, 'none', { whole: true });
 
 part('no more notifications', async ({ w, check, cloud, family }) => {
   const { a, post, text, settings, on, kept } = await ringing(w);
   // What Cloudflare keeps cannot be counted from outside.
-  const empty = () => process.env.WORKER || until(() => kept() === 0);
+  const empty = () => !!process.env.WORKER || until(() => kept() === 0);
   await settings();
   await on();
   if (!process.env.WORKER) check('the server has its copy', kept() > 0, String(kept()));
@@ -1571,7 +1655,7 @@ part('no more notifications', async ({ w, check, cloud, family }) => {
   await a.getByRole('button', { name: 'Yes, sign out' }).click();
   await until(async () => (await stored(a, 'resources')).length === 0);
   check('signing out empties it as well', await empty(), String(kept()));
-}, 'none');
+}, 'none', { whole: true });
 
 part('a phone that does not allow notifications', async ({ w, check }) => {
   const ada = await w.phone('ada');
@@ -1588,6 +1672,6 @@ part('a phone that does not allow notifications', async ({ w, check }) => {
   await a.getByRole('button', { name: 'Turn on notifications' }).click();
   check('it says where they can be allowed', await until(async () => /switched off for this page/.test(await sheet(a, 'Notifications').innerText())), await sheet(a, 'Notifications').innerText());
   check('and there is nothing to press in vain', (await a.getByRole('button', { name: 'Turn on notifications' }).count()) === 0);
-}, 'none');
+}, 'none', { whole: true });
 
 await runAll(parts, { only: process.argv.slice(2) });

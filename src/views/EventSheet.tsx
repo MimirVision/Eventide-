@@ -16,7 +16,7 @@ import { later, on } from '../data/bell.ts';
 import { Chip } from '../ui/bits.tsx';
 import { Icon, WxIcon, type IconName } from '../ui/Icon.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
-import { canEdit, deleteOcc, depthOf, fahrenheit, forecast, names, now, openDay, openedDay, palette, pop, push, say, store, tickTodo, today, zone } from '../state.ts';
+import { answered, canEdit, deleteOcc, depthOf, fahrenheit, forecast, names, now, openDay, openedDay, palette, pop, push, reply, say, store, tickTodo, today, zone } from '../state.ts';
 import { alarmText, copy, eventText, ruleText, shareText, usualAlert, whenText } from './actions.ts';
 import { Dot } from './Dot.tsx';
 import { ageOf, colorOf, MEET, onMap } from './rows.ts';
@@ -86,6 +86,24 @@ function Again({ o }: { o: Occ }) {
       <span>{tr`Remind me again`}</span>
       {(left > 60 ? [10, 30, 60] : [5, 10, 30].filter((m) => left <= 0 || m < left)).map((m) => <Chip key={m} onClick={() => void put(m)}>{tr`In ${span(m)}`}</Chip>)}
       {left > 1 && left < 24 * 60 && <Chip onClick={() => void put(0)}>{tr`When it begins`}</Chip>}
+    </div>
+  );
+}
+
+/** Somebody asks whether one is coming. */
+function Rsvp({ o }: { o: Occ }) {
+  const mine = answered(o.ev);
+  if (!mine || !canEdit(o) || (o.end <= now.value && !o.repeats)) return null;
+  const host = o.ev.people.find((p) => p.organizer)?.name;
+  return (
+    <div class="rsvp">
+      <p>{host ? tr`${host} has invited you` : tr`You are invited`}{mine === 'waiting' && <em>{tr`No answer yet`}</em>}</p>
+      <div role="radiogroup" aria-label={tr`Are you coming?`}>
+        {([['accepted', tr`Going`], ['tentative', tr`Maybe`], ['declined', tr`Not going`]] as const).map(([k, label]) => (
+          <button key={k} role="radio" aria-checked={mine === k} onClick={() => void reply(o, k)}>{label}</button>
+        ))}
+      </div>
+      {mine === 'declined' && <p class="fine">{tr`It is no longer shown among the days. The search still finds it.`}</p>}
     </div>
   );
 }
@@ -160,6 +178,7 @@ export function EventSheet({ n: id, leaving, occ: given, rung }: { n: number; le
         {age !== null && ` · ${tr`turns ${age}`}`}
         {ev.status === 'tentative' && ` · ${tr`not confirmed`}`}
       </p>
+      {cur && <Rsvp o={o} />}
       {link && (
         <a class="primary" href={link} target="_blank" rel="noopener noreferrer">
           <Icon name="video-camera" size={20} />

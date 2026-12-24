@@ -19,6 +19,8 @@ export class Store {
   calendars = signal<Calendar[]>([]);
   /** Calendars switched off by the person. */
   hidden = signal<ReadonlySet<string>>(new Set());
+  /** Events that are left out wherever they are, such as invitations one has said no to. The search still finds them. */
+  skip = signal<((ev: CalEvent) => boolean) | null>(null);
   /** What stands in several calendars at the same time is shown once. */
   once = signal(true);
   /** Bumped whenever events change. Every reader below reads it too, so whatever shows a day hears of changes to it. */
@@ -192,7 +194,9 @@ export class Store {
   day(d: Day, only?: string | null): Occ[] {
     void this.version.value;
     const hidden = this.hidden.value;
-    const list = this.year(fromDay(d).y).days.get(d);
+    const skip = this.skip.value;
+    let list = this.year(fromDay(d).y).days.get(d);
+    if (list && skip && list.some((o) => skip(o.ev))) list = list.filter((o) => !skip(o.ev));
     if (!list) return [];
     if (only) return list.filter((o) => o.ev.calId === only);
     const seen = hidden.size ? list.filter((o) => !hidden.has(o.ev.calId)) : list;
@@ -216,7 +220,8 @@ export class Store {
     void this.version.value;
     if (!this.once.value) return [];
     const hidden = this.hidden.value;
-    return (this.year(fromDay(o.day).y).days.get(o.day) ?? []).filter((x) => !hidden.has(x.ev.calId) && alike(o, x));
+    const skip = this.skip.value;
+    return (this.year(fromDay(o.day).y).days.get(o.day) ?? []).filter((x) => !hidden.has(x.ev.calId) && !skip?.(x.ev) && alike(o, x));
   }
 
   /** Each visible occurrence touching the range, once. */

@@ -38,7 +38,13 @@ export function fakeICloud({ main = 5401, pod = 5402 } = {}) {
   const seen = []; // every request, for the tests to look at
   /** What guests get in the post: iCloud writes to them by itself, at the moment an event is saved or deleted. */
   const mails = [];
-  const post = (what, ics) => {
+  const post = (what, ics, me) => {
+    // What a guest changes is for whoever invited: the answer, and nothing else.
+    const flat = ics.replace(/\r\n[ \t]/g, '');
+    const own = (l) => l.toLowerCase().includes(Object.keys(people).find((x) => people[x] === me));
+    const host = /^ORGANIZER.*$/m.exec(flat)?.[0];
+    const mine = [...flat.matchAll(/^ATTENDEE.*$/gm)].map((m) => m[0]).filter(own);
+    if (host && !own(host) && mine.length) return void mails.push({ what: 'answer', to: [host.replace(/^.*mailto:/, '').trim()], title: /^SUMMARY:(.*?)\r?$/m.exec(ics)?.[1], says: what === 'cancelled' ? ['DECLINED'] : mine.map((l) => /PARTSTAT=([\w-]+)/.exec(l)?.[1]) });
     const to = [...ics.matchAll(/^ATTENDEE[^:]*:(?:mailto:)?(\S+)/gm)].map((m) => m[1]);
     if (to.length) mails.push({ what, to, title: /^SUMMARY:(.*?)\r?$/m.exec(ics)?.[1] });
   };
@@ -144,7 +150,7 @@ export function fakeICloud({ main = 5401, pod = 5402 } = {}) {
       if (!f) return { status: 404, body: '' };
       if (headers['if-match'] && headers['if-match'] !== f.etag) return { status: 412, body: '' };
       drop(c, name);
-      post('cancelled', f.ics);
+      post('cancelled', f.ics, me);
       return { status: 204, body: '' };
     }
     if (method === 'PUT') {
@@ -157,7 +163,7 @@ export function fakeICloud({ main = 5401, pod = 5402 } = {}) {
       for (const other of cals.filter((x) => (x.owner ?? me.id) === (c.owner ?? me.id))) for (const [n, g] of other.files) if (uidOf(g.ics) === uid && !(other === c && n === name)) return { status: 412, body: '' };
       if ((/^TZID=|;TZID=([^:;]+)/m.exec(body)?.[1] ?? '') && !/BEGIN:VTIMEZONE/.test(body)) return { status: 403, body: '' };
       const g = save(c, name, body.replace(/END:VEVENT/, 'X-APPLE-CREATOR-TEAM-IDENTITY:0000000000\r\nEND:VEVENT'), me.id);
-      post(f ? 'changed' : 'invited', body);
+      post(f ? 'changed' : 'invited', body, me);
       return { status: f ? 204 : 201, headers: tricks.etagOnPut ? { etag: g.etag } : {}, body: '' };
     }
     return { status: 405, body: '' };

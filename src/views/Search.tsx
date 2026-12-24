@@ -13,7 +13,7 @@ import { Icon } from '../ui/Icon.tsx';
 import { byKeys, handTo, through } from '../ui/keyboard.ts';
 import { mouse } from '../ui/motion.ts';
 import { Sheet } from '../ui/Sheet.tsx';
-import { dayBg, dayInk, goTo, holidayCountry, locale, names, now, nowMin, openDay, pop, popAll, push, settings, show, store, today, view } from '../state.ts';
+import { answered, dayBg, dayInk, goTo, holidayCountry, locale, names, now, nowMin, openDay, pop, popAll, push, settings, show, store, today, view } from '../state.ts';
 import { Dot } from './Dot.tsx';
 import { whereOf } from './rows.ts';
 
@@ -82,7 +82,7 @@ export function Search({ n, leaving, text = '' }: { n: number; leaving?: boolean
                   <i>{w.month(o.day, 'short')}</i>
                 </span>
                 <span class="fbody">
-                  <b>{plainTitle(o.ev.title)}</b>
+                  <b class={answered(o.ev) === 'declined' ? 'struck' : undefined}>{plainTitle(o.ev.title)}</b>
                   <em>
                     <Dot o={o} />
                     <span class="ell">{[day(o), o.allDay ? '' : w.time(o.startMin), whereOf(o)].filter(Boolean).join(', ')}</span>

@@ -1,7 +1,7 @@
 /** The top row of every view: a large title that shrinks away, and two buttons. */
 import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
-import { fresh } from '../data/journal.ts';
+import { unread } from '../data/journal.ts';
 import { inUse, push } from '../state.ts';
 import { Icon } from './Icon.tsx';
 import { primeKeyboard } from './keyboard.ts';
@@ -61,7 +61,7 @@ export function Turn({ by, what }: { by: (n: 1 | -1) => void; what: 'week' | 'mo
 }
 
 export function HeadActions() {
-  const n = fresh.value.length;
+  const n = unread.value;
   const part = inUse.value;
   return (
     <div class="head-acts">

@@ -48,7 +48,7 @@ function One({ l }: { l: Placed }) {
     case 'copy': return <CopySheet {...p} occ={l.occ} />;
     case 'arrange': return <Arrange {...p} />;
     case 'free': return <FreeTimes {...p} from={l.from} />;
-    case 'scope': return <ScopeSheet {...p} verb={l.verb} rhythm={l.rhythm} pick={l.pick} />;
+    case 'scope': return <ScopeSheet {...p} verb={l.verb} not={l.not} pick={l.pick} />;
     case 'ask': return <AskSheet {...p} title={l.title} text={l.text} yes={l.yes} no={l.no} danger={l.danger} pick={l.pick} />;
   }
 }

@@ -1,6 +1,7 @@
 /** VEVENT <-> model, expansion into occurrences, and edits that keep unknown data intact. */
 import { DAY_MS, daysInMonth, dow, fromDay, type Day } from './cal.ts';
 import { cloneComp, escapeText, formatDuration, parseDuration, parseICS, prop, readWhen, serialize, setProp, stamp, text, type Comp, type Prop } from './ics.ts';
+import { answerIn, isMe, type Answer, type Me } from './guests.ts';
 import { essence, follow, single } from './merge.ts';
 import { countBefore, expandRule, firstOn, formatRule, parseRule, type RRule } from './rrule.ts';
 import { deviceZoneId, UTC, utcToWall, vtimezone, wallDay, wallMinutes, wallToUtc, zoneFor, type Zone } from './tz.ts';
@@ -144,23 +145,24 @@ const isMute = (c: Comp): boolean => !readAlarms(c).length && c.comps.some((a) =
  * Everybody who is invited. Some servers name people by an address of their own, /aMTIz/principal/, and say who that is
  * beside it. Whoever invites is often invited as well, and is then the same person, however each line writes them.
  */
+type Who = Pick<Person, 'at' | 'email' | 'name'>;
+function readPerson(p: Prop): Who {
+  const at = p.value.replace(/^mailto:/i, '').trim();
+  const email = (p.params.EMAIL?.[0] ?? at).trim();
+  // Quotes in a name are written ^' (RFC 6868).
+  const name = (p.params.CN?.[0] ?? '').replace(/\^(['n^])/g, (_, x) => (x === 'n' ? ' ' : x === "'" ? '"' : x)).trim();
+  const mail = email.includes('@') ? email : '';
+  return { at, email: mail, name: (/^\/|\/principals?\//.test(name) ? '' : name) || mail.split('@')[0] };
+}
 function readPeople(c: Comp): Person[] {
-  const read = (p: Prop) => {
-    const at = p.value.replace(/^mailto:/i, '').trim();
-    const email = (p.params.EMAIL?.[0] ?? at).trim();
-    // Quotes in a name are written ^' (RFC 6868).
-    const name = (p.params.CN?.[0] ?? '').replace(/\^(['n^])/g, (_, x) => (x === 'n' ? ' ' : x === "'" ? '"' : x)).trim();
-    const mail = email.includes('@') ? email : '';
-    return { at, email: mail, name: (/^\/|\/principals?\//.test(name) ? '' : name) || mail.split('@')[0] };
-  };
   const line = prop(c, 'ORGANIZER');
-  const org = line && read(line);
+  const org = line && readPerson(line);
   const same = (a: { at: string; email: string }, b: { at: string; email: string }) => a.at.toLowerCase() === b.at.toLowerCase() || (!!a.email && a.email.toLowerCase() === b.email.toLowerCase());
   const out = c.props
     .filter((p) => p.name === 'ATTENDEE' && !/^(ROOM|RESOURCE)$/i.test(p.params.CUTYPE?.[0] ?? ''))
     .map((p): Person => {
       const st = (p.params.PARTSTAT?.[0] ?? '').toUpperCase();
-      const who = read(p);
+      const who = readPerson(p);
       return { ...who, status: st === 'ACCEPTED' ? 'accepted' : st === 'DECLINED' ? 'declined' : st === 'TENTATIVE' ? 'tentative' : 'waiting', organizer: !!org && same(who, org) };
     });
   if (!org || !out.length) return out;
@@ -769,6 +771,36 @@ export function saveEdit(p: Parsed, o: Occ, d: Draft, scope: Scope, now = Date.n
     }
   }
   return changes;
+}
+
+/**
+ * My answer to an invitation, for one date or for all of them. It takes along what Apple's calendar server takes from a guest: the
+ * answer itself, whether the time is taken, and when it was given. Everything else belongs to whoever invited, the version number too.
+ */
+export function answerOcc(p: Parsed, o: Occ, me: Me, to: Answer, all: boolean, now = Date.now()): Change[] {
+  const [calId, href] = splitKey(p.key);
+  const root = cloneComp(p.root);
+  const at = (ev: CalEvent) => root.comps[p.root.comps.indexOf(ev.comp)];
+  const m = p.master;
+  let list: Comp[];
+  if (m && isSeries(p) && !all) list = [overrideComp(p, root, o.rid)];
+  else if (!m) list = [at(o.ev)];
+  else {
+    // A date that got an answer of its own keeps it, unless this was asked of that very one.
+    const was = answerIn(m, me);
+    list = [at(m), ...p.overrides.filter((x) => x === o.ev || [was, 'waiting'].includes(answerIn(x, me))).map(at)];
+  }
+  for (const c of list) {
+    const mine = c.props.find((x) => x.name === 'ATTENDEE' && isMe(readPerson(x), me));
+    if (!mine) continue;
+    const { RSVP: _, ...params } = mine.params;
+    mine.params = { ...params, PARTSTAT: [to.toUpperCase()] };
+    setProp(c, 'TRANSP', to === 'declined' ? 'TRANSPARENT' : 'OPAQUE');
+    setProp(c, 'X-APPLE-NEEDS-REPLY', null);
+    setProp(c, 'DTSTAMP', utcStamp(now));
+    setProp(c, 'LAST-MODIFIED', utcStamp(now));
+  }
+  return [{ calId, href, ics: finish(root) }];
 }
 
 const newHref = (href: string, uid: string) => href.slice(0, href.lastIndexOf('/') + 1) + uid + '.ics';

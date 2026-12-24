@@ -4,7 +4,7 @@ import { inkOn } from '../core/color.ts';
 import { finder } from '../core/people.ts';
 import { plainTitle, todoState } from '../core/store.ts';
 import type { Occ } from '../core/types.ts';
-import { lettered, settings } from '../state.ts';
+import { lettered, settings, unsure } from '../state.ts';
 import { colorOf, tint } from './rows.ts';
 
 const family = computed(() => settings.value.family);
@@ -15,7 +15,7 @@ export const whoIn = (o: Occ): string[] => (lettered.value ? about.value(plainTi
 
 export function Dot({ o }: { o: Occ }) {
   const who = whoIn(o);
-  const maybe = o.ev.status === 'tentative' ? ' maybe' : '';
+  const maybe = unsure(o.ev) ? ' maybe' : '';
   // What is to be ticked off keeps its circle.
   const bar = settings.value.mark === 'bar' && !(o.allDay && todoState(o.ev.title)) ? ' bar' : '';
   if (!who.length) return <s class={`dot${bar}${maybe}`} style={tint(o)} />;

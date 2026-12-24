@@ -329,8 +329,16 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bord
 .notice em { flex: none; font-size: 14px; opacity: .8; }
 .notify p { line-height: 1.42; }
 .notify .callout { margin-top: 14px; }
+.notify .pair { flex: none; flex-wrap: nowrap; }
 .notify > .primary, .notify .sheet-body > .primary { margin: 18px 0 14px; }
 .calname { display: flex; align-items: center; gap: 11px; min-width: 0; overflow-wrap: anywhere; }
+.rsvp { margin: 2px 0 16px; }
+.rsvp p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding-bottom: 8px; font-size: 16px; line-height: 21px; }
+.rsvp em { font-size: 14.500px; opacity: .88; }
+.rsvp > div { display: flex; gap: 7px; }
+.rsvp button { flex: 1; min-height: 46px; padding: 4px 6px; border-radius: 23px; font-size: 16px; line-height: 19px; font-weight: 580; text-align: center; background: color-mix(in srgb, currentColor 11%, transparent); transition: background-color .2s, color .2s; }
+.rsvp button[aria-checked=true] { background: var(--ink); color: var(--bg); }
+.rsvp p.fine { padding: 9px 0 0; font-size: 13.500px; }
 .again { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 4px 0 14px; }
 .again > span { flex: 0 0 100%; font-size: 14.500px; opacity: .9; }
 

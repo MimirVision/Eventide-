@@ -7,7 +7,7 @@ import { lang } from '../core/words.ts';
 import { fahrenheit, local, mode, names, PREVIEW, settings, store, zone } from '../state.ts';
 import { account, house, sync } from './account.ts';
 import { api, bodyOf, feel, Trouble } from './dav.ts';
-import { fresh } from './journal.ts';
+import { unread } from './journal.ts';
 
 const KEY = 'eventide.bell';
 interface Mine {
@@ -153,8 +153,8 @@ const settled = (ms = 15_000): Promise<void> => {
   });
 };
 
-/** What others have changed and nobody has looked at yet. The same number as in the menu. */
-const unseen = computed(() => (on.value && settings.value.notify.news ? fresh.value.length : 0));
+/** The number on the icon is the one in the menu. */
+const unseen = computed(() => (on.value && settings.value.notify.news ? unread.value : 0));
 let count = -1;
 /** Tells the server what has changed here since it last heard: the wishes, or how much of the news is still unseen. */
 async function tell(init?: RequestInit): Promise<void> {

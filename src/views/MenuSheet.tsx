@@ -6,7 +6,7 @@ import { contacts } from '../core/people.ts';
 import { heard, tr } from '../core/words.ts';
 import { account, links, remote, stuck, sync } from '../data/account.ts';
 import { on } from '../data/bell.ts';
-import { bin, fresh, told } from '../data/journal.ts';
+import { bin, told, unread } from '../data/journal.ts';
 import { COLORS, dress, freshColor, lock, newCalendar, removeCalendar } from '../data/library.ts';
 import { Chip, Toggle } from '../ui/bits.tsx';
 import { Icon, type IconName } from '../ui/Icon.tsx';
@@ -192,7 +192,7 @@ export function MenuSheet({ n, leaving }: { n: number; leaving?: boolean }) {
         )}
       </ul>
       <ul class="rows">
-        {row('tray', tr`What’s new`, fresh.value.length ? <b class="count">{fresh.value.length}</b> : '', { kind: 'news' })}
+        {row('tray', tr`What’s new`, unread.value ? <b class="count">{unread.value}</b> : '', { kind: 'news' })}
         {bin.value.length > 0 && row('trash', tr`Recently deleted`, String(bin.value.length), { kind: 'bin' })}
         {row('users', tr`People`, drifting.length ? tr`${drifting.length > 1 ? tr`${drifting[0].name} and ${drifting.length - 1} more` : drifting[0].name} drifting` : '', { kind: 'people' })}
         {row('clipboard-text', tr`Free times`, '', { kind: 'free', from: today.value })}

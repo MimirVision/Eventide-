@@ -13,7 +13,7 @@ import { fitWords } from '../ui/fit.ts';
 import { clamp, mouse, wide as broad } from '../ui/motion.ts';
 import { onPinch } from '../ui/pinch.ts';
 import { onHold, type Point } from '../ui/press.ts';
-import { canEdit, dayBg, dayBlock, dayInk, forecast, landing, locale, moveOcc, names, now, nowMin, place, push, set, settings, store, today, zone } from '../state.ts';
+import { canEdit, dayBg, dayBlock, dayInk, forecast, landing, locale, moveOcc, names, now, nowMin, place, push, set, settings, store, today, unsure, zone } from '../state.ts';
 import { eventMenu } from './actions.ts';
 import { carried, carry, dropDay, grids, hover, nudger, SNAP, snap, type Trip } from './drop.ts';
 import { colorOf, tint, whereOf } from './rows.ts';
@@ -280,7 +280,7 @@ export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, c
               return (
                 <button
                   key={o.id}
-                  class={`blk${past ? ' past' : ''}${o.ev.free ? ' free' : ''}${o.ev.status === 'tentative' ? ' maybe' : ''}${carried.value === o.id || hv?.occ?.id === o.id ? ' lifted' : ''}${drop}${height < (small ? 24 : 34) ? ' tiny' : ''}${upright ? ' upright' : ''}`}
+                  class={`blk${past ? ' past' : ''}${o.ev.free ? ' free' : ''}${unsure(o.ev) ? ' maybe' : ''}${carried.value === o.id || hv?.occ?.id === o.id ? ' lifted' : ''}${drop}${height < (small ? 24 : 34) ? ' tiny' : ''}${upright ? ' upright' : ''}`}
                   data-occ={o.id}
                   style={`top:${top}px;height:${height}px;left:calc(${left * 100}% + 1px);width:calc(${wide * 100}% - 3px);z-index:${1 + x.col};${tint(o)}`}
                   aria-label={`${title}, ${n.range(o.startMin, o.endMin)}`}

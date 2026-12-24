@@ -554,6 +554,16 @@ export const NB: Record<string, string> = {
   'Tomorrow, {0}': 'I morgen, {0}',
   'and {0} more': 'og {0} til',
   'Invitation from {0}': 'Invitasjon fra {0}',
+
+  // ---------------------------------------------------------------- invitations
+  'You are invited': 'Du er invitert',
+  'Are you coming?': 'Kommer du?',
+  'It is no longer shown among the days. The search still finds it.': 'Den vises ikke lenger blant dagene. Du finner den igjen med søket.',
+  'Answer for which ones?': 'Hvilke gjelder svaret?',
+  '{0} is told': '{0} får beskjed',
+  'Your answer is on its way': 'Svaret ditt er på vei',
+  'Waiting for your answer': 'Venter på svar fra deg',
+  'Changed by others': 'Endret av andre',
   '{0} changes in your calendars': '{0} endringer i kalenderne dine',
   'Notifications work': 'Varslene virker',
   'This is how it looks.': 'Slik ser det ut.',

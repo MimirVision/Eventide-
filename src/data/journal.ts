@@ -1,11 +1,11 @@
 /** What has changed in the calendars since you last looked, and the way back for what was deleted. Kept on this device. */
 import { computed, signal } from '@preact/signals';
-import { again, newUid, parseResource, withUid, type Change } from '../core/event.ts';
+import { again, newUid, occurrences, parseResource, withUid, type Change } from '../core/event.ts';
 import { merge3 } from '../core/merge.ts';
 import { difference, glimpse, mark, note, steps, type Entry, type Step } from '../core/news.ts';
 import type { Calendar, Occ } from '../core/types.ts';
 import { tr } from '../core/words.ts';
-import { commit, defaultCalendar, local, mayTell, mode, outbox, say, settings, store, today, zone } from '../state.ts';
+import { answered, commit, defaultCalendar, local, mayTell, mode, now, outbox, say, settings, store, today, zone } from '../state.ts';
 import { db, later } from './db.ts';
 
 const SEEN = 'eventide.seen';
@@ -43,6 +43,22 @@ export const news = computed(() => journal.value.filter((e) => {
 export const fresh = computed(() => news.value.filter((e) => e.at > seen.value));
 /** What can be put back: not what an employer took out of a calendar that is only a link. */
 export const bin = computed(() => journal.value.filter((e) => e.kind === 'deleted' && e.ics && (e.own || !store.calendar(splitKey(e.key)[0])?.readOnly) && !back(e)));
+
+/** What others have asked one to come to, and wait for an answer to: each once, by its next date. */
+export const invitations = computed((): Occ[] => {
+  const out = new Map<string, Occ>();
+  for (const { ev, p } of store.events()) {
+    if (!ev.people.length || out.has(ev.key) || store.hidden.value.has(ev.calId) || answered(ev) !== 'waiting') continue;
+    const next = occurrences(p, today.value, today.value + 400, zone.value).filter((o) => o.end > now.value && answered(o.ev) === 'waiting').sort((a, b) => a.start - b.start)[0];
+    if (next) out.set(ev.key, next);
+  }
+  return [...out.values()].sort((a, b) => a.start - b.start);
+});
+/** How much there is to look at: the number on the menu and on the icon of the app. */
+export const unread = computed(() => {
+  const asked = new Set(invitations.value.map((o) => o.ev.key));
+  return asked.size + fresh.value.filter((e) => !asked.has(e.key)).length;
+});
 
 /** Lets the other windows know that there is more to read. */
 export const spread: { tell?: () => void } = {};

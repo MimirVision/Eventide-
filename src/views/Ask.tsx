@@ -14,7 +14,7 @@ function useSilence(leaving: boolean | undefined, silent: () => void): void {
 }
 
 /** One of a series: which of them is meant? */
-export function ScopeSheet({ n, leaving, verb, rhythm, pick }: { n: number; leaving?: boolean; verb: string; rhythm?: boolean; pick: (s: Scope | null) => void }) {
+export function ScopeSheet({ n, leaving, verb, not, pick }: { n: number; leaving?: boolean; verb: string; not?: Scope; pick: (s: Scope | null) => void }) {
   const done = (s: Scope) => {
     pick(s);
     pop(n);
@@ -22,9 +22,9 @@ export function ScopeSheet({ n, leaving, verb, rhythm, pick }: { n: number; leav
   useSilence(leaving, () => pick(null));
   return (
     <Sheet n={n} leaving={leaving} title={verb} class="scope">
-      <p>{rhythm ? tr`You changed how it repeats.` : tr`This event repeats.`}</p>
-      {!rhythm && <button class="choice" onClick={() => done('this')}>{tr`Only this one`}</button>}
-      <button class="choice" onClick={() => done('future')}>{tr`This one and all after it`}</button>
+      <p>{not === 'this' ? tr`You changed how it repeats.` : tr`This event repeats.`}</p>
+      {not !== 'this' && <button class="choice" onClick={() => done('this')}>{tr`Only this one`}</button>}
+      {not !== 'future' && <button class="choice" onClick={() => done('future')}>{tr`This one and all after it`}</button>}
       <button class="choice" onClick={() => done('all')}>{tr`All of them, past ones too`}</button>
     </Sheet>
   );
