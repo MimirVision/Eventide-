@@ -1,5 +1,6 @@
 /** What a mouse is told when it rests: the name of a button without words, the key that does the same, and all of an event of which only a little shows. */
 import { plainTitle } from '../core/store.ts';
+import { tr } from '../core/words.ts';
 import { store } from '../state.ts';
 import { whenText } from './actions.ts';
 import { dayUnder } from './drop.ts';
@@ -21,6 +22,6 @@ export function tips(e: PointerEvent): void {
   const name = el.textContent!.trim() ? '' : el.getAttribute('aria-label');
   const key = el.getAttribute('aria-keyshortcuts');
   const sign = key && (SIGNS[key] ?? key);
-  const text = name && sign ? `${name} (${sign})` : name || (sign && `Key ${sign}`);
+  const text = name && sign ? `${name} (${sign})` : name || (sign && tr`Key ${sign}`);
   if (text) el.title = text;
 }

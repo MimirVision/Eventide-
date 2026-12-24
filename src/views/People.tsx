@@ -1,6 +1,7 @@
 /** People drift when you do not see them. Each one is a boat; the further right, the longer it has been. */
 import { useMemo, useState } from 'preact/hooks';
 import { many, relativeDay } from '../core/locale.ts';
+import { everySo } from '../core/nlp.ts';
 import { contacts, lettersOf, suggestFamily, suggestFriends, type Contact } from '../core/people.ts';
 import { plainTitle } from '../core/store.ts';
 import { tr } from '../core/words.ts';
@@ -11,7 +12,7 @@ import { clamp } from '../ui/motion.ts';
 import { Sheet } from '../ui/Sheet.tsx';
 import { names, now, push, set, settings, store, today } from '../state.ts';
 
-const every = (d: number) => (d < 14 ? tr`every ${many(d, 'day')}` : d < 60 ? tr`every ${many(Math.round(d / 7), 'week')}` : tr`every ${many(Math.round(d / 30), 'month')}`);
+const every = (d: number) => (d >= 365 ? everySo(Math.round(d / 365), 'year') : d >= 60 ? everySo(Math.round(d / 30), 'month') : d < 14 && d % 7 ? everySo(d, 'day') : everySo(Math.round(d / 7), 'week'));
 const STEPS = [7, 14, 21, 30, 45, 60, 90, 120, 180, 365];
 const has = (list: string[], name: string) => list.some((x) => x.toLowerCase() === name.toLowerCase());
 
@@ -123,7 +124,7 @@ function Boat({ c, open, toggle, change }: { c: Contact; open: boolean; toggle: 
           </label>
           <p>
             {tr`${c.count > 1 ? many(c.count, 'time') : c.count ? tr`Once` : tr`Not once`} in the past year`}
-            {c.last && `, ${plainTitle(c.last.ev.title).toLowerCase() === c.name.toLowerCase() ? tr`last on ${n.dayMonth(c.last.day, 'short')}` : tr`last “${plainTitle(c.last.ev.title)}” on ${n.dayMonth(c.last.day, 'short')}`}`}.
+            {c.last && `, ${plainTitle(c.last.ev.title).toLowerCase() === c.name.toLowerCase() ? tr`last on ${n.dayMonth(c.last.day, 'short')}` : tr`last “${plainTitle(c.last.ev.title)}” on ${n.dayMonth(c.last.day, 'short')}`}`.replace(/\.$/, '')}.
           </p>
           <div class="wrapchips">
             <button class="chip on" onClick={() => { primeKeyboard(); push({ kind: 'quick', text: `${tr`Coffee with ${c.name}`} ` }); }}><Icon name="plus" size={14} />{tr`Plan something`}</button>

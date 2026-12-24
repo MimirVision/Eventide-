@@ -1,6 +1,7 @@
 /** First run of the installed app: the tide comes in, then two ways to go. */
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { toHex } from '../core/color.ts';
+import { tr } from '../core/words.ts';
 import { Crest } from '../ui/Crest.tsx';
 import { useSize } from '../ui/hooks.ts';
 import { Icon } from '../ui/Icon.tsx';
@@ -54,10 +55,10 @@ function Tide({ over }: { over: () => void }) {
     void run(el, [{ opacity: 1 }, { opacity: 0 }], 340, 'linear', 300, true).then(over);
   };
   return (
-    <div class="welcome" ref={ref} role="dialog" aria-label="Welcome to Eventide" tabIndex={-1} style={`background:linear-gradient(${toHex(sky.value.top)}, ${toHex(sky.value.bottom)} 60%);color:${toHex(sky.value.ink)}`}>
+    <div class="welcome" ref={ref} role="dialog" aria-label={tr`Welcome to Eventide`} tabIndex={-1} style={`background:linear-gradient(${toHex(sky.value.top)}, ${toHex(sky.value.bottom)} 60%);color:${toHex(sky.value.ink)}`}>
       <div class="wtext">
-        <h1 class="wi">Eventide</h1>
-        <p class="wi">Your calendar as an evening tide. Full days ride high, open days lie flat.</p>
+        <h1 class="wi">{tr`Eventide`}</h1>
+        <p class="wi">{tr`Your calendar as an evening tide. Full days ride high, open days lie flat.`}</p>
       </div>
       {[p.today, ...p.days.slice(1)].map((c, i) => (
         <div key={i} class="wl" style={`--bg:${toHex(c)};top:${46 + i * 7.6}%`}>
@@ -68,11 +69,11 @@ function Tide({ over }: { over: () => void }) {
         {inPhoneBrowser() && (
           <p class="wi">
             <Icon name="export" size={22} />
-            <span>First tap Share (behind the ••• button on newer iPhones), then Add to Home Screen. Open Eventide from there and connect.</span>
+            <span>{tr`First tap Share (behind the ••• button on newer iPhones), then Add to Home Screen. Open Eventide from there and connect.`}</span>
           </p>
         )}
-        <button class="wi primary" onClick={() => go(true)}>Connect my calendar</button>
-        <button class="wi linkish" onClick={() => go(false)}>Look around first</button>
+        <button class="wi primary" onClick={() => go(true)}>{tr`Connect my calendar`}</button>
+        <button class="wi linkish" onClick={() => go(false)}>{tr`Look around first`}</button>
       </div>
     </div>
   );

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { HOLIDAY_COUNTRIES } from '../core/holidays.ts';
-import { countryName as country, span } from '../core/locale.ts';
+import { countryName as country, span, within } from '../core/locale.ts';
 import { deviceZoneId } from '../core/tz.ts';
 import { findPlaces, knownPlaces, placeForZone, type Place } from '../core/weather.ts';
 import { lang, LANGS, langOf, tr } from '../core/words.ts';
@@ -97,7 +97,7 @@ export function SettingsSheet({ n, leaving }: { n: number; leaving?: boolean }) 
             {three('fahrenheit', tr`Degrees`, '°C', '°F')}
             <label class="line"><span>{tr`Week starts on`}</span>
               <select value={s.weekStart ?? 'auto'} onChange={(e) => set({ weekStart: e.currentTarget.value === 'auto' ? null : Number(e.currentTarget.value) })}>
-                <option value="auto">{tr`Automatic (${w.wd(locale.value.weekStart, 'long')})`}</option>
+                <option value="auto">{tr`Automatic (${within(w.wd(locale.value.weekStart, 'long'))})`}</option>
                 {[0, 5, 6].map((d) => <option key={d} value={d}>{w.wd(d, 'long')}</option>)}
               </select>
             </label>

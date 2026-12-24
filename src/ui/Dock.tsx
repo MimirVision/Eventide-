@@ -36,7 +36,7 @@ export function Dock({ go }: { go: (v: View) => void }) {
   // Beside the list of days the third one opens the page of a day.
   const names: Record<View, string> = { year: tr`Year`, month: tr`Month`, timeline: big ? tr`Day` : tr`Days`, week: tr`Week` };
   return (
-    <nav class="dock" aria-label="Views">
+    <nav class="dock" aria-label={tr`Views`}>
       <div class="pill">
         <span class="drop-ind" ref={drop} />
         {VIEWS.map((v) => (

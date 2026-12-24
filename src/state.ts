@@ -87,7 +87,7 @@ const DEFAULTS: Settings = {
   form: 1, lang: null, theme: 'eventide', mix: DEFAULT_MIX, appearance: 'auto', heading: 'plain', place: null, tz: null, fahrenheit: null, h12: null, weekStart: null,
   phoneWords: false, holidays: null, moon: true, weekNumbers: true, weather: true, dayFrom: 7, dayTo: 23, fullDay: false, hourPx: 52, length: 60, alert: null,
   defaultCal: null, hidden: [], friends: [], family: [], modules: ['schedule', 'todos', 'weather', 'birthdays', 'back'], modulesOff: [], schedule: 'cards', week: null, month: 'swell',
-  year: 'ridge', motion: 'auto', welcomed: false, looks: {}, locked: [], sets: [], set: null, told: {}, once: true, copy: { busy: false, as: 'Busy' },
+  year: 'ridge', motion: 'auto', welcomed: false, looks: {}, locked: [], sets: [], set: null, told: {}, once: true, copy: { busy: false, as: '' },
 };
 
 const KEY = 'eventide.settings';
@@ -118,8 +118,13 @@ export const local = {
 /** What was stored, as it is meant now. */
 function read(): Settings {
   const was = local.get<Partial<Settings>>(KEY) ?? {};
-  // Everything used to be stored with the first change of anything. The hours of the week were chosen by hardly anyone, and now a phone opens on the cards.
-  if (!was.form && was.week === 'hours') was.week = null;
+  // Everything used to be stored with the first change of anything, so what was only the usual then says nothing of what anybody chose.
+  if (!was.form) {
+    // Now a phone opens a week on the cards.
+    if (was.week === 'hours') was.week = null;
+    // And this word follows the language.
+    if (was.copy?.as === 'Busy') was.copy = { ...was.copy, as: '' };
+  }
   return { ...DEFAULTS, ...was, form: 1 };
 }
 export const settings = signal<Settings>(read());
@@ -510,9 +515,9 @@ export function undoLast(): void {
   // What was done in calendars that have since gone, as after signing in or out, is not coming back. Nor is it where one now only looks.
   while (past.length && !past[past.length - 1].cals.every((id) => store.calendar(id) && !store.calendar(id)!.readOnly)) past.pop();
   const last = past[past.length - 1];
-  if (!last) return say('Nothing to undo');
+  if (!last) return say(tr`Nothing to undo`);
   last.undo();
-  say('Undone');
+  say(tr`Undone`);
 }
 
 /** `carried`: put there by hand, so it lies where the eyes already are, and no view needs to turn to it. */
@@ -524,7 +529,7 @@ export function commit(changes: Change[], text: string, at?: { day: Day; carried
     const hit = store.day(at.day).find((o) => mine(o) || store.twins(o).some(mine));
     splash.value = { day: at.day, id: hit?.id ?? '', n: (splash.peek()?.n ?? 0) + 1, at: Date.now(), carried: !!at.carried };
   }
-  say(text, { label: 'Undo', run: undo });
+  say(text, { label: tr`Undo`, run: undo });
 }
 
 export function blankDraft(day: Day, from?: number, to?: number): Draft {
@@ -545,7 +550,7 @@ const dayOf = (d: Draft): Day => {
 };
 
 /** Said when something goes where it cannot be seen. */
-const unseen = (calId: string): string => (settings.value.hidden.includes(calId) ? `. ${store.calendar(calId)?.name ?? 'Its calendar'} is hidden` : '');
+const unseen = (calId: string): string => (settings.value.hidden.includes(calId) ? tr`. ${store.calendar(calId)?.name ?? tr`Its calendar`} is hidden` : '');
 
 export function addDraft(d: Draft, text?: string): void {
   // The calendar it was meant for may have gone while it was being written.
@@ -554,8 +559,8 @@ export function addDraft(d: Draft, text?: string): void {
   const { uid, ics } = createIcs(d);
   const n = names.value;
   const day = dayOf(d);
-  const when = day === today.value ? 'today' : day === today.value + 1 ? 'tomorrow' : n.date(day, today.value);
-  commit([{ calId: d.calId, href: `${outbox.collection(d.calId)}${uid}.ics`, ics }], (text ?? `Added ${plainTitle(d.title)}, ${when}`) + unseen(d.calId), { day });
+  const when = day === today.value ? tr`today` : day === today.value + 1 ? tr`tomorrow` : n.date(day, today.value);
+  commit([{ calId: d.calId, href: `${outbox.collection(d.calId)}${uid}.ics`, ics }], (text ?? tr`Added ${plainTitle(d.title)}, ${when}`) + unseen(d.calId), { day });
 }
 
 const askScope = (verb: string, rhythm = false): Promise<Scope | null> =>
@@ -563,11 +568,11 @@ const askScope = (verb: string, rhythm = false): Promise<Scope | null> =>
   layers.value.some((l) => l.kind === 'scope' && !l.leaving) ? Promise.resolve(null) : new Promise((pick) => push({ kind: 'scope', verb, rhythm, pick }));
 
 /** "Lunch with Kim moved to Friday 25 Dec" */
-const movedTo = (title: string, day: Day) => `${plainTitle(title)} moved to ${names.value.date(day, today.value, 'long')}`;
+const movedTo = (title: string, day: Day) => tr`${plainTitle(title)} moved to ${names.value.date(day, today.value, 'long')}`;
 
-const calName = (o: Occ): string => store.calendar(o.ev.calId)?.name ?? 'another calendar';
+const calName = (o: Occ): string => store.calendar(o.ev.calId)?.name ?? tr`another calendar`;
 /** The same event in another calendar stays where it was, and turns up there now. */
-const butNot = (o: Occ): string => (store.twins(o).length ? `, but not in ${andList(store.twins(o).map(calName))}` : '');
+const butNot = (o: Occ): string => (store.twins(o).length ? tr`, but not in ${andList(store.twins(o).map(calName))}` : '');
 
 /** One of a series that is still one: which of them is meant? Null when nobody says. How often it repeats cannot be said of one alone. */
 const scopeOf = async (o: Occ, verb: string, rhythm = false): Promise<Scope | null> => (store.current(o)?.repeats ? askScope(verb, rhythm) : 'all');
@@ -588,11 +593,11 @@ export function mayTell(ev: CalEvent, what: 'delete' | 'save' | 'move' | 'back')
   if (!p || (p.host && what === 'back')) return true;
   const n = many(p.guests, 'guest');
   if (p.host) {
-    const who = p.host.name || tr`Whoever invited you`;
+    const { name } = p.host;
     return ask(
       what === 'delete'
-        ? { title: tr`Delete the invitation?`, text: tr`${who} is told that you are not coming.`, yes: tr`Delete`, no: tr`Keep it`, danger: true }
-        : { title: tr`${who} has invited you`, text: tr`Only they can change it for everybody. iCloud may turn down a change of yours.`, yes: tr`Try anyway`, no: tr`Leave it as it is` },
+        ? { title: tr`Delete the invitation?`, text: name ? tr`${name} is told that you are not coming.` : tr`Whoever invited you is told that you are not coming.`, yes: tr`Delete`, no: tr`Keep it`, danger: true }
+        : { title: name ? tr`${name} has invited you` : tr`You are a guest here`, text: tr`Only whoever invited you can change it for everybody. iCloud may turn down a change of yours.`, yes: tr`Try anyway`, no: tr`Leave it as it is` },
     );
   }
   if (what === 'back') return ask({ title: tr`Invite ${n} again?`, text: tr`iCloud tells them that it is on after all.`, yes: tr`Put back and tell them`, no: tr`Leave it deleted` });
@@ -621,13 +626,13 @@ export async function saveDraft(o: Occ, d: Draft): Promise<boolean> {
     }
   }
   if (!is) {
-    addDraft(o.repeats ? { ...d, rule: null } : d, `${plainTitle(d.title)} had been deleted. It is back`);
+    addDraft(o.repeats ? { ...d, rule: null } : d, tr`${plainTitle(d.title)} had been deleted. It is back`);
     return true;
   }
   const { cur, old, out } = is;
   const day = dayOf(out);
   const left = out.start !== old.start || out.end !== old.end ? butNot(cur) : '';
-  commit(settle(saveEdit(store.get(o.ev.key)!, cur, out, scope), cur.ev.calId), (day === cur.day ? 'Saved' : movedTo(out.title, day)) + left + (out.calId === cur.ev.calId ? '' : unseen(out.calId)), { day });
+  commit(settle(saveEdit(store.get(o.ev.key)!, cur, out, scope), cur.ev.calId), (day === cur.day ? tr`Saved` : movedTo(out.title, day)) + left + (out.calId === cur.ev.calId ? '' : unseen(out.calId)), { day });
   return true;
 }
 
@@ -639,7 +644,7 @@ export function moveOcc(was: Occ, toDay_: Day, at?: [number, number]): void {
 }
 function moveNow(was: Occ, toDay_: Day, at?: [number, number]): void {
   const o = store.current(was);
-  if (!o) return say(`${plainTitle(was.ev.title)} has been deleted`);
+  if (!o) return say(tr`${plainTitle(was.ev.title)} has been deleted`);
   const d = draftOf(o);
   if (at) {
     // An hour it is dropped on is one of the clock here, wherever its own times are kept.
@@ -650,7 +655,7 @@ function moveNow(was: Occ, toDay_: Day, at?: [number, number]): void {
     d.end += (toDay_ - o.day) * DAY_MS;
   }
   const time = (m: number) => names.value.time(m);
-  const text = toDay_ !== o.day || !at ? movedTo(d.title, toDay_) : `${plainTitle(o.ev.title)} ${at[0] === o.startMin ? `now ends at ${time(at[1])}` : `moved to ${time(at[0])}`}`;
+  const text = toDay_ !== o.day || !at ? movedTo(d.title, toDay_) : at[0] === o.startMin ? tr`${plainTitle(o.ev.title)} now ends at ${time(at[1])}` : tr`${plainTitle(o.ev.title)} moved to ${time(at[0])}`;
   commit(saveEdit(store.get(o.ev.key)!, o, d, o.repeats ? 'this' : 'all'), text + butNot(o), { day: toDay_, carried: true });
 }
 
@@ -665,17 +670,17 @@ export async function deleteOcc(o: Occ, sure?: () => void): Promise<void> {
     const change = removeOcc(store.get(o.ev.key)!, cur, scope);
     const also = store.twins(cur);
     outbox.gone?.(cur, was, change[0].ics);
-    commit(change, `Deleted ${plainTitle(cur.ev.title)}${also.length ? `. Still in ${andList(also.map(calName))}` : ''}`);
+    commit(change, tr`Deleted ${plainTitle(cur.ev.title)}` + (also.length ? tr`. Still in ${andList(also.map(calName))}` : ''));
   }
-  else say(`${plainTitle(o.ev.title)} had already been deleted`);
+  else say(tr`${plainTitle(o.ev.title)} had already been deleted`);
 }
 
 /** Puts a copy into another calendar without asking further. */
 export function copyTo(was: Occ, calId: string, all: boolean, as: string | null): void {
   const o = store.current(was);
-  if (!o) return say(`${plainTitle(was.ev.title)} has been deleted`);
+  if (!o) return say(tr`${plainTitle(was.ev.title)} has been deleted`);
   const { uid, ics } = copyIcs(store.get(o.ev.key)!, o, all, as);
-  commit([{ calId, href: `${outbox.collection(calId)}${uid}.ics`, ics }], `${as === null ? 'Copied to' : 'Shown as taken in'} ${store.calendar(calId)?.name}${unseen(calId)}`, { day: o.day });
+  commit([{ calId, href: `${outbox.collection(calId)}${uid}.ics`, ics }], (as === null ? tr`Copied to ${store.calendar(calId)?.name}` : tr`Shown as taken in ${store.calendar(calId)?.name}`) + unseen(calId), { day: o.day });
 }
 
 export function duplicateOcc(o: Occ): void {
@@ -690,7 +695,7 @@ export function tickTodo(was: Occ): void {
   const done = todoState(was.ev.title) !== 'done';
   const d = { ...draftOf(o), title: asTodo(o.ev.title, done) };
   const undo = enact(saveEdit(store.get(o.ev.key)!, o, d, o.repeats ? 'this' : 'all'));
-  if (done) say(`Done: ${plainTitle(o.ev.title)}`, { label: 'Undo', run: undo });
+  if (done) say(tr`Done: ${plainTitle(o.ev.title)}`, { label: tr`Undo`, run: undo });
 }
 
 export const canEdit = (o: Occ): boolean => !store.calendar(o.ev.calId)?.readOnly;

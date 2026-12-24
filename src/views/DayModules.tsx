@@ -2,16 +2,18 @@
 import { useState } from 'preact/hooks';
 import { DAY_MS, fromDay, toDay, type Day } from '../core/cal.ts';
 import { hoursOf } from '../core/briefing.ts';
-import { relativeDay } from '../core/locale.ts';
+import { within } from '../core/locale.ts';
+import { whose } from '../core/people.ts';
 import { asTodo, plainTitle, todoState } from '../core/store.ts';
 import type { Occ } from '../core/types.ts';
 import { showRain, showTemp, showWind, SKY_NAME, type DayWx } from '../core/weather.ts';
 import { smooth } from '../core/waves.ts';
 import { sunTimes } from '../core/astro.ts';
+import { tr } from '../core/words.ts';
 import { useSize } from '../ui/hooks.ts';
 import { Icon, WxIcon } from '../ui/Icon.tsx';
 import { addDraft, blankDraft, fahrenheit, forecast, locale, names, nowMin, openDay, place, push, store, tickTodo, today, writable, zone } from '../state.ts';
-import { ageOf, carried, rowsFor, tint, whose } from './rows.ts';
+import { ageOf, carried, rowsFor, tint } from './rows.ts';
 
 export function Todos({ d }: { d: Day }) {
   const [text, setText] = useState('');
@@ -21,26 +23,26 @@ export function Todos({ d }: { d: Day }) {
   const add = (e: Event) => {
     e.preventDefault();
     if (!text.trim()) return;
-    addDraft({ ...blankDraft(d), title: asTodo(text.trim(), false), allDay: true, start: d * DAY_MS, end: (d + 1) * DAY_MS, alarms: [] }, `Added ${text.trim()}`);
+    addDraft({ ...blankDraft(d), title: asTodo(text.trim(), false), allDay: true, start: d * DAY_MS, end: (d + 1) * DAY_MS, alarms: [] }, tr`Added ${text.trim()}`);
     setText('');
   };
   const item = (o: Occ, from?: Day) => {
     const done = todoState(o.ev.title) === 'done';
     return (
       <li key={o.id} class={done ? 'done' : undefined} data-occ={o.id} style={tint(o)}>
-        <button class="tick big" aria-pressed={done} aria-label={`${done ? 'Mark as not done' : 'Mark as done'}: ${plainTitle(o.ev.title)}`} onClick={() => tickTodo(o)}>
+        <button class="tick big" aria-pressed={done} aria-label={done ? tr`Mark as not done: ${plainTitle(o.ev.title)}` : tr`Mark as done: ${plainTitle(o.ev.title)}`} onClick={() => tickTodo(o)}>
           <Icon name="check" size={14} />
         </button>
         <button class="tname" onClick={() => push({ kind: 'event', occ: o })}>
           <span>{plainTitle(o.ev.title)}</span>
-          {from !== undefined && <em>from {d - from < 7 ? n.weekday(from) : n.dayMonth(from, 'short')}</em>}
+          {from !== undefined && <em>{tr`from ${d - from < 7 ? within(n.weekday(from)) : n.dayMonth(from, 'short')}`}</em>}
         </button>
       </li>
     );
   };
   return (
     <>
-      <h2>To-dos</h2>
+      <h2>{tr`To-dos`}</h2>
       <ul class="todos">
         {late.map((o) => item(o, o.day))}
         {own.map((o) => item(o))}
@@ -48,8 +50,8 @@ export function Todos({ d }: { d: Day }) {
       {writable.value.length > 0 && (
         <form class="addtodo" onSubmit={add}>
           <Icon name="plus" size={16} />
-          <input value={text} onInput={(e) => setText(e.currentTarget.value)} placeholder="Add a to-do" aria-label="Add a to-do" enterkeyhint="done" autocomplete="off" />
-          {text.trim() && <button class="chip on">Add</button>}
+          <input value={text} onInput={(e) => setText(e.currentTarget.value)} placeholder={tr`Add a to-do`} aria-label={tr`Add a to-do`} enterkeyhint="done" autocomplete="off" />
+          {text.trim() && <button class="chip on">{tr`Add`}</button>}
         </form>
       )}
     </>
@@ -85,13 +87,13 @@ function Hourly({ d, day, hrs }: { d: Day; day: DayWx; hrs: ReturnType<typeof ho
   const peak = hrs.reduce((a, h) => (h.rain > a.rain ? h : a));
   const wet = hrs.filter((h) => h.rain > 0);
   const frozen = wet.filter((h) => h.sky === 'snow').length > wet.length / 2;
-  const kind = frozen ? 'snow' : 'rain';
   const wind = (ms: number) => showWind(ms, locale.value.region, f);
   // "12 pm" needs more room than "12".
   const every = n.h12 && W < 330 ? 6 : 3;
+  const fell = showRain(day.rain, f);
   const text = cur && pick !== null
-    ? `${n.time(cur.min)}: ${SKY_NAME[cur.sky].toLowerCase()}, feels like ${showTemp(cur.feels, f)}${cur.rain ? `, ${showRain(cur.rain, f)}` : ''}, wind ${wind(cur.wind)}.`
-    : `${wet.length ? `${showRain(day.rain, f)} of ${kind}, mostly around ${n.time(peak.min)}.` : 'No rain expected.'} Wind up to ${wind(day.wind)}.`;
+    ? `${n.time(cur.min)}: ${[tr(SKY_NAME[cur.sky]).toLowerCase(), tr`feels like ${showTemp(cur.feels, f)}`, cur.rain && showRain(cur.rain, f), tr`wind ${wind(cur.wind)}`].filter(Boolean).join(', ')}.`
+    : `${!wet.length ? tr`No rain expected.` : frozen ? tr`${fell} of snow, mostly around ${n.time(peak.min)}.` : tr`${fell} of rain, mostly around ${n.time(peak.min)}.`} ${tr`Wind up to ${wind(day.wind)}.`}`;
   const scrub = (e: PointerEvent & { currentTarget: Element }) => {
     const r = e.currentTarget.getBoundingClientRect();
     const min = ((e.clientX - r.left) / r.width) * 1440;
@@ -100,21 +102,21 @@ function Hourly({ d, day, hrs }: { d: Day; day: DayWx; hrs: ReturnType<typeof ho
   return (
     <>
       <h2>
-        Weather <small>{place.value.name}</small>
+        {tr`Weather`}{' '}<small>{place.value.name}</small>
       </h2>
       <div class="wxsum">
         <WxIcon sky={cur?.sky ?? day.sky} size={44} night={cur ? dark(cur.t) : false} />
         <b>{showTemp(cur ? cur.temp : day.hi, f)}</b>
         <span>
-          {SKY_NAME[cur?.sky ?? day.sky]}
-          <em>{showTemp(day.hi, f)} high, {showTemp(day.lo, f)} low</em>
+          {tr(SKY_NAME[cur?.sky ?? day.sky])}
+          <em>{tr`${showTemp(day.hi, f)} high, ${showTemp(day.lo, f)} low`}</em>
         </span>
       </div>
       <div ref={box}>
       <svg class="wxchart nopull" viewBox={`0 0 ${W} ${B + 22}`} width={W} height={B + 22} onPointerDown={scrub} onPointerMove={(e) => (e.buttons || e.pointerType === 'mouse') && scrub(e)} onPointerLeave={() => setPick(null)} role="img" aria-label={text}>
         <path class="wxfill" d={`${line}L${px(hrs[hrs.length - 1].min)} ${B}L0 ${B}Z`} />
         <path class="wxline" d={line} />
-        {hrs.map((h) => h.rain > 0 && <rect key={h.t} class={`wxrain ${kind}`} x={px(h.min) + 1.5} width={W / 24 - 3} y={B - bar(h.rain)} height={bar(h.rain)} rx="3" />)}
+        {hrs.map((h) => h.rain > 0 && <rect key={h.t} class={`wxrain ${frozen ? 'snow' : 'rain'}`} x={px(h.min) + 1.5} width={W / 24 - 3} y={B - bar(h.rain)} height={bar(h.rain)} rx="3" />)}
         <line x1="0" x2={W} y1={B} y2={B} class="wxbase" />
         {cur && (
           <g transform={`translate(${px(cur.min).toFixed(1)} 0)`}>
@@ -133,7 +135,7 @@ function Hourly({ d, day, hrs }: { d: Day; day: DayWx; hrs: ReturnType<typeof ho
       </svg>
       </div>
       <p class="wxtext">{text}</p>
-      {forecast.value?.sample && <p class="fine">Sample forecast. Real weather appears in the installed app.</p>}
+      {forecast.value?.sample && <p class="fine">{tr`Sample forecast. Real weather appears in the installed app.`}</p>}
     </>
   );
 }
@@ -149,17 +151,17 @@ export function Birthdays({ d }: { d: Day }) {
   const n = names.value;
   const t = today.value;
   /** "Turns 8 tomorrow" on today's page, "turns 8 this day" on that of the day itself. */
-  const when = (on: Day) => (on - t === 0 ? 'today' : on - t === 1 ? 'tomorrow' : on === d ? 'this day' : on === d + 1 ? 'the day after' : n.date(on, t));
+  const when = (on: Day) => (on - t === 0 ? tr`today` : on - t === 1 ? tr`tomorrow` : on === d ? tr`this day` : on === d + 1 ? tr`the day after` : n.date(on, t));
   return (
     <>
-      <h2>Birthdays</h2>
+      <h2>{tr`Birthdays`}</h2>
       <ul class="plain">
         {list.map(({ o, age }) => (
           <li key={o.id}>
             <button data-occ={o.id} onClick={() => push({ kind: 'event', occ: o })}>
               <Icon name="cake-fill" size={20} />
               <b>{whose(plainTitle(o.ev.title))}</b>
-              <span>{age ? `${o.day < t ? 'turned' : o.day === t ? 'is' : 'turns'} ${age} ` : ''}{when(o.day)}</span>
+              <span>{age ? `${o.day < t ? tr`turned ${age}` : o.day === t ? tr`is ${age}` : tr`turns ${age}`} ` : ''}{when(o.day)}</span>
             </button>
           </li>
         ))}
@@ -184,11 +186,11 @@ export function LookingBack({ d }: { d: Day }) {
   const n = names.value;
   return (
     <>
-      <h2>Looking back</h2>
+      <h2>{tr`Looking back`}</h2>
       <ul class="plain back">
         {backOf(d).map(({ d: day, list }) => (
           <li key={day}>
-            <button onClick={() => openDay(day)} aria-label={`Open ${n.full(day, true)}`}>
+            <button onClick={() => openDay(day)} aria-label={tr`Open ${within(n.full(day, true))}`}>
               <b>{fromDay(day).y}</b>
               <span>{list.map((o) => plainTitle(o.ev.title)).join(', ')}</span>
               <Icon name="caret-right" size={14} />
@@ -196,7 +198,7 @@ export function LookingBack({ d }: { d: Day }) {
           </li>
         ))}
       </ul>
-      <p class="fine">{relativeDay(d, today.value) === 'Today' ? 'What this date held in earlier years.' : `What ${n.dayMonth(d)} held in earlier years.`}</p>
+      <p class="fine">{d === today.value ? tr`What this date held in earlier years.` : tr`What ${n.dayMonth(d)} held in earlier years.`}</p>
     </>
   );
 }

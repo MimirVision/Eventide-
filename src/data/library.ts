@@ -1,13 +1,14 @@
 /** Calendars on this device: the sample, imported files, and the kept copy of what a server holds. */
-import { batch, effect, signal } from '@preact/signals';
+import { batch, effect, signal, untracked } from '@preact/signals';
 import { joinIcs, splitIcs } from '../core/bundle.ts';
 import type { Change } from '../core/event.ts';
 import { decodeIcs } from '../core/ics.ts';
 import { resKey, type Calendar, type Resource } from '../core/types.ts';
+import { lang, tr } from '../core/words.ts';
 import { layers, local, mode, outbox, PREVIEW, say, set, settings, store, today, zone } from '../state.ts';
 import { account, LEAVING, type Account } from './account.ts';
 import { db, later, type CalendarRow, type Queued } from './db.ts';
-import { DEMO_CALENDARS, DEMO_FAMILY, DEMO_FRIENDS, demoNews, demoResources } from './demo.ts';
+import { DEMO_FAMILY, DEMO_FRIENDS, demoCalendars, demoNews, demoResources } from './demo.ts';
 import { close, journal, look, open, spread } from './journal.ts';
 
 export const COLORS = ['#ff6b5e', '#ff9234', '#ffb02e', '#e6c229', '#7bc043', '#2fb58f', '#22b8cf', '#3f9bf2', '#5b7cfa', '#9b6df2', '#d65db1', '#f2679b', '#a07855', '#8a97a6'];
@@ -42,7 +43,7 @@ const BLANK = { hidden: [], defaultCal: null, looks: {}, locked: [], friends: []
 
 export function showSample(): void {
   batch(() => {
-    store.reset(DEMO_CALENDARS.map(dressed), demoResources(today.peek(), zone.peek().id));
+    store.reset(demoCalendars().map(dressed), demoResources(today.peek(), zone.peek().id));
     mode.value = 'sample';
     journal.value = demoNews(store.resources(), today.peek(), zone.peek(), Date.now());
     if (!settings.peek().friends.length) set({ friends: DEMO_FRIENDS });
@@ -108,7 +109,7 @@ function keep(changes: Change[], before: Change[]): void {
   // The queue first: after a sudden stop it is what tells an unsent edit from an old copy.
   relay.queue?.(changes, before);
   tell({ put: kept, gone });
-  Promise.all([db.deleteResources(gone), db.putResources(kept)]).catch(() => say('This device could not keep that change. Its storage may be full', undefined, 6500));
+  Promise.all([db.deleteResources(gone), db.putResources(kept)]).catch(() => say(tr`This device could not keep that change. Its storage may be full`, undefined, 6500));
 }
 
 /** Reads what is on this device. `ready` hears of it before anything is shown. */
@@ -144,6 +145,13 @@ export async function boot(ready?: (rows: CalendarRow[], waiting: Queued[]) => v
     ready?.(cals, waiting);
   });
   if (mode.peek() !== 'sample') await open();
+  // The sample speaks the language of the app, also when that is changed.
+  let spoken = lang.peek();
+  effect(() => {
+    if (lang.value === spoken) return;
+    spoken = lang.value;
+    if (mode.peek() === 'sample') untracked(showSample);
+  });
 }
 
 export const sortCals = <T extends Calendar>(c: T[]): T[] => [...c].sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
@@ -174,10 +182,10 @@ export async function importFiles(files: File[]): Promise<Imported[]> {
   const read = await Promise.all(
     files.map(async (f, i) => {
       const source = decodeIcs(new Uint8Array(await f.arrayBuffer()));
-      if (!/BEGIN:VCALENDAR/i.test(source)) throw new Error(`${f.name} is not a calendar file. Look for one that ends in .ics.`);
+      if (!/BEGIN:VCALENDAR/i.test(source)) throw new Error(tr`${f.name} is not a calendar file. Look for one that ends in .ics.`);
       const id = `file-${Date.now().toString(36)}${i}`;
       const o = splitIcs(source, id, f.name.replace(/\.(ics|ical|ifb|icalendar)$/i, ''));
-      if (!o.resources.length) throw new Error(`${f.name} has no events in it.`);
+      if (!o.resources.length) throw new Error(tr`${f.name} has no events in it.`);
       return { ...o, id };
     }),
   );

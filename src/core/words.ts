@@ -35,9 +35,9 @@ export function tr(s: string | TemplateStringsArray, ...args: unknown[]): string
 }
 
 /** The same for a sentence with something in it that is no text: a link, a name in bold. */
-export function trx<T>(s: TemplateStringsArray, ...parts: T[]): (string | T)[] {
+export function trx<T extends unknown[]>(s: TemplateStringsArray, ...parts: T): (string | T[number])[] {
   const key = keyOf(s.map((x, i) => x ?? s.raw[i]));
-  return (BOOKS[lang.value]?.[key] ?? bare(key)).split(/\{(\d)\}/).map((x, i) => (i % 2 ? parts[Number(x)] : x));
+  return (BOOKS[lang.value]?.[key] ?? bare(key)).split(/\{(\d)\}/).map((x, i) => (i % 2 ? (parts[Number(x)] as T[number]) : x));
 }
 
 let shapes: { of: Lang; list: [RegExp, string][] } | undefined;
@@ -55,7 +55,7 @@ export function heard(said: string): string {
     };
   for (const [shape, v] of shapes.list) {
     const m = shape.exec(said);
-    if (m) return fill(v, m.slice(1));
+    if (m) return fill(v, m.slice(1).map((x) => book[x] ?? x));
   }
   return said;
 }

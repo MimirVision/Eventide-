@@ -12,6 +12,7 @@ import { plainTitle } from '../core/store.ts';
 import { depths } from '../core/theme.ts';
 import { utcToWall, wallMinutes, wallToUtc } from '../core/tz.ts';
 import type { Occ } from '../core/types.ts';
+import { tr } from '../core/words.ts';
 import { Seg } from '../ui/bits.tsx';
 import { Crest } from '../ui/Crest.tsx';
 import { outOfView, safe, useSize } from '../ui/hooks.ts';
@@ -144,14 +145,14 @@ function DayRoom({ open, leaving, gone }: { open: OpenDay; leaving: boolean; gon
     <div class="dayroom" ref={root} onPointerDownCapture={() => setAlone(false)} role="dialog" aria-label={n.full(day)} style={`--bg:${toHex(tones[tones.length - 1].bg)}`}>
       <div class="hold">
         <div class="hold">
-          <Pager axis="x" index={day} min={t - REACH} max={t + REACH} alone={alone} keep={carriedFrom.value} onNear={setDay} onIndex={change} label="Days">
+          <Pager axis="x" index={day} min={t - REACH} max={t + REACH} alone={alone} keep={carriedFrom.value} onNear={setDay} onIndex={change} label={tr`Days`}>
             {(d) => <DayPage key={d} d={d} w={size.w} onBar={d === day ? setBar : undefined} />}
           </Pager>
           <div class={`dbar${bar.solid ? ' solid' : ''}${bar.sharp ? ' sharp' : ''}`} style={surface(tone.bg, tone.ink)}>
-            <button class="round" onClick={close} aria-label="Close day" aria-keyshortcuts="Escape">
+            <button class="round" onClick={close} aria-label={tr`Close day`} aria-keyshortcuts="Escape">
               <Icon name="caret-down" size={22} />
             </button>
-            <div class="strip7" role="group" aria-label="This week">
+            <div class="strip7" role="group" aria-label={tr`This week`}>
               {Array.from({ length: 7 }, (_, i) => {
                 const d = week + i;
                 return (
@@ -240,10 +241,10 @@ function DayPage({ d, w, onBar }: { d: Day; w: number; onBar?: (b: Bar) => void 
               {n.month(d)} {y}
             </p>
             <p class="hrel">
-              {relativeDay(d, t)} · week {weekNumber(d, weekStart.value)}
+              {relativeDay(d, t)} · {tr`week ${weekNumber(d, weekStart.value)}`}
             </p>
           </div>
-          <span class="hmoon arrive" title={moonName(phase)}>
+          <span class="hmoon arrive" title={tr(moonName(phase))}>
             <Moon phase={phase} size={24} south={place.value.lat < 0} />
           </span>
         </div>
@@ -261,7 +262,7 @@ function DayPage({ d, w, onBar }: { d: Day; w: number; onBar?: (b: Bar) => void 
       <div class="dfoot" style={vars(Math.max(0, list.length - 1))}>
         <button class="chip" onClick={() => push({ kind: 'arrange' })}>
           <Icon name="rows" size={15} />
-          Arrange this page
+          {tr`Arrange this page`}
         </button>
       </div>
     </div>
@@ -291,7 +292,7 @@ function SunCurve({ d }: { d: Day }) {
   const at = isToday ? nowMin.value : min(s.noon);
   const alt = sunAltitude(isToday ? now.value : s.noon, p.lat, p.lon);
   const id = `sun${d}`;
-  const label = s.polar === 'up' ? 'The sun stays up all day' : s.polar === 'down' ? 'The sun stays down all day' : `Sunrise ${n.time(min(s.rise!))}, sunset ${n.time(min(s.set!))}, ${span(s.hours * 60)} of daylight`;
+  const label = s.polar === 'up' ? tr`The sun stays up all day` : s.polar === 'down' ? tr`The sun stays down all day` : tr`Sunrise ${n.time(min(s.rise!))}, sunset ${n.time(min(s.set!))}, ${span(s.hours * 60)} of daylight`;
   return (
     <div class="suncurve arrive"><div ref={box}>
     <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" aria-label={label}>
@@ -303,7 +304,7 @@ function SunCurve({ d }: { d: Day }) {
       <line x1="0" x2={W} y1={line} y2={line} stroke="currentColor" stroke-width="1" opacity=".35" />
       <circle cx={x(at)} cy={line - alt * k} r={isToday ? 8 : 5} fill="currentColor" stroke="var(--bg)" stroke-width="3" />
       {s.polar ? (
-        <text x="0" y={line + 18}>{s.polar === 'up' ? 'Sun up all day' : 'Sun down all day'}</text>
+        <text x="0" y={line + 18}>{s.polar === 'up' ? tr`Sun up all day` : tr`Sun down all day`}</text>
       ) : (
         <>
           <text x={clamp(x(min(s.rise!)) - 7, 36, W)} y={line - 7} text-anchor="end">{n.time(min(s.rise!))}</text>
@@ -323,14 +324,14 @@ function Schedule({ d }: { d: Day }) {
   return (
     <>
       <div class="modhead">
-        <h2>Schedule</h2>
+        <h2>{tr`Schedule`}</h2>
         {hours && (
           <span class="zoom">
-            <button class="round" aria-label="Smaller hours" onClick={() => set({ hourPx: clamp(s.hourPx - 9, HOUR.min, HOUR.max) })}><Icon name="minus" size={17} /></button>
-            <button class="round" aria-label="Larger hours" onClick={() => set({ hourPx: clamp(s.hourPx + 9, HOUR.min, HOUR.max) })}><Icon name="plus" size={17} /></button>
+            <button class="round" aria-label={tr`Smaller hours`} onClick={() => set({ hourPx: clamp(s.hourPx - 9, HOUR.min, HOUR.max) })}><Icon name="minus" size={17} /></button>
+            <button class="round" aria-label={tr`Larger hours`} onClick={() => set({ hourPx: clamp(s.hourPx + 9, HOUR.min, HOUR.max) })}><Icon name="plus" size={17} /></button>
           </span>
         )}
-        <Seg small label="Schedule layout" value={s.schedule} options={[['cards', 'Cards'], ['hours', 'Hours']]} onChange={(v) => set({ schedule: v })} />
+        <Seg small label={tr`Schedule layout`} value={s.schedule} options={[['cards', tr`Cards`], ['hours', tr`Hours`]]} onChange={(v) => set({ schedule: v })} />
       </div>
       {rows.length > 0 && (
         <div class="dayall">
@@ -338,7 +339,7 @@ function Schedule({ d }: { d: Day }) {
             <button key={r.key} class={`chip${carried.value === r.occ!.id ? ' lifted' : ''}`} data-occ={r.occ!.id} onClick={() => push({ kind: 'event', occ: r.occ! })}>
               {r.kind === 'birthday' ? <Icon name="cake-fill" size={15} /> : <Dot o={r.occ!} />}
               {r.text}
-              {r.part && <em>{r.part[0]} of {r.part[1]}</em>}
+              {r.part && <em>{tr`${r.part[0]} of ${r.part[1]}`}</em>}
             </button>
           ))}
         </div>
@@ -367,7 +368,7 @@ function Cards({ d }: { d: Day }) {
     return (
       <button class="empty" onClick={() => add()}>
         <Icon name="plus" size={18} />
-        Nothing with a time. Tap to add.
+        {tr`Nothing with a time. Tap to add.`}
       </button>
     );
   const items: Item[] = timed.map((occ) => ({ at: occ.day < d ? 0 : occ.startMin, occ }));
@@ -386,9 +387,9 @@ function Cards({ d }: { d: Day }) {
           const [a, b] = x.gap;
           return (
             <li key={`g${a}`} class="gap">
-              <button onClick={() => add(Math.ceil(a / 15) * 15, Math.min(b, Math.ceil(a / 15) * 15 + s.length))} aria-label={`Free from ${n.time(a)} to ${n.time(b)}. Add something`}>
+              <button onClick={() => add(Math.ceil(a / 15) * 15, Math.min(b, Math.ceil(a / 15) * 15 + s.length))} aria-label={tr`Free from ${n.time(a)} to ${n.time(b)}. Add something`}>
                 <span class="gapline" />
-                {x.tail ? `Free from ${n.time(Math.ceil(a / 5) * 5)}` : `${span(Math.round((b - a) / 5) * 5)} free`}
+                {x.tail ? tr`Free from ${n.time(Math.ceil(a / 5) * 5)}` : tr`${span(Math.round((b - a) / 5) * 5)} free`}
                 <Icon name="plus" size={13} />
               </button>
             </li>
@@ -405,7 +406,7 @@ function Cards({ d }: { d: Day }) {
             {o.ev.travel > 0 && !past && !live && (
               <p class="leave">
                 <Icon name="car" size={16} />
-                Leave at {n.time(o.startMin - o.ev.travel)}, {span(o.ev.travel)} on the way
+                {tr`Leave at ${n.time(o.startMin - o.ev.travel)}, ${span(o.ev.travel)} on the way`}
               </p>
             )}
             <button class={`dcard${past ? ' past' : ''}${live ? ' live' : ''}${o.ev.status === 'tentative' ? ' maybe' : ''}${carried.value === o.id ? ' lifted' : ''}`} data-occ={o.id} onClick={() => push({ kind: 'event', occ: o })} style={`${tint(o)};min-height:${50 + Math.min(54, (mins / 60) * 11)}px`}>
@@ -415,10 +416,10 @@ function Cards({ d }: { d: Day }) {
               </span>
               <i class="dbarc">{live && <u style={`height:${clamp(((now.value - o.start) / (o.end - o.start)) * 100, 3, 100)}%`} />}</i>
               <span class="dbody">
-                {(live || o.id === next?.id) && <span class="soon">{live ? 'Now' : `in ${span(Math.max(1, Math.round((o.start - now.value) / 60_000)))}`}</span>}
+                {(live || o.id === next?.id) && <span class="soon">{live ? tr`Now` : tr`in ${span(Math.max(1, Math.round((o.start - now.value) / 60_000)))}`}</span>}
                 <b>{plainTitle(o.ev.title)}</b>
                 {sub && <em>{sub}</em>}
-                {clash && <em class="clash"><Icon name="warning-circle" size={14} />Overlaps {plainTitle(clash.ev.title)}</em>}
+                {clash && <em class="clash"><Icon name="warning-circle" size={14} />{tr`Overlaps ${plainTitle(clash.ev.title)}`}</em>}
               </span>
             </button>
           </li>

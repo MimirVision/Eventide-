@@ -1,6 +1,7 @@
 /** CalDAV as the app needs it: requests through our own server, answers as plain objects. */
 import { decodeIcs } from '../core/ics.ts';
 import type { Calendar } from '../core/types.ts';
+import { tr } from '../core/words.ts';
 import { account, house, servers } from './account.ts';
 import { named, trail } from './trail.ts';
 
@@ -282,7 +283,7 @@ export function readCalendar(i: Item, home: string, n: number, fallback: string)
   return {
     cal: {
       id: `ic:${i.href}`,
-      name: text(D, 'displayname') || 'Calendar',
+      name: text(D, 'displayname') || tr`Calendar`,
       color: /^#[0-9a-f]{6}/i.exec(text(A, 'calendar-color'))?.[0].toLowerCase() ?? fallback,
       source: linked ? 'feed' : 'icloud',
       url: linked ? source! : i.href.endsWith('/') ? i.href : `${i.href}/`,

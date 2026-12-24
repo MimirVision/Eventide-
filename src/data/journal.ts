@@ -128,5 +128,5 @@ export async function putBack(e: Entry): Promise<void> {
     change = { calId: to.id, href: `${outbox.collection(to.id)}${uid}.ics`, ics: withUid(e.ics!, uid) };
     journal.value = journal.peek().filter((x) => x !== e);
   }
-  commit([change], `${e.now.title} is back`, { day: e.now.day });
+  commit([change], tr`${e.now.title} is back`, { day: e.now.day });
 }

@@ -3,10 +3,11 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 import { gaps } from '../core/briefing.ts';
 import { dow, fromDay, startOfWeek, weekNumber, type Day } from '../core/cal.ts';
 import { toHex } from '../core/color.ts';
-import { andList } from '../core/locale.ts';
+import { andList, many, within } from '../core/locale.ts';
 import { smooth } from '../core/waves.ts';
 import { showTemp } from '../core/weather.ts';
 import type { Occ } from '../core/types.ts';
+import { tr, trx } from '../core/words.ts';
 import { Chip, Seg } from '../ui/bits.tsx';
 import { Crest } from '../ui/Crest.tsx';
 import { away } from '../ui/Dock.tsx';
@@ -68,20 +69,20 @@ export function WeekView() {
       <Stars h={150} />
       <header class="head">
         <div class="head-title">
-          {len === 3 ? <Title text={n.days(first, first + 2)} order={index} small={wide.value || fromDay(first).m === fromDay(first + 2).m ? `Week ${weekNumber(first, weekStart.value)}` : undefined} /> : <Title text={`Week ${weekNumber(first, weekStart.value)}`} order={index} small={n.days(first, first + 6)} />}
+          {len === 3 ? <Title text={n.days(first, first + 2)} order={index} small={wide.value || fromDay(first).m === fromDay(first + 2).m ? tr`Week ${weekNumber(first, weekStart.value)}` : undefined} /> : <Title text={tr`Week ${weekNumber(first, weekStart.value)}`} order={index} small={n.days(first, first + 6)} />}
         </div>
         <Turn what={len === 3 ? 'three days' : 'week'} by={(x) => goTo(focus.peek() + x * len)} />
         <HeadActions />
       </header>
       <div class="tools">
         <div class="chips">
-          <Chip icon={slim ? undefined : 'clipboard-text'} label="Free times" onClick={() => push({ kind: 'free', from: Math.max(first, today.value) })}>{slim ? 'Free' : 'Free times'}</Chip>
-          {!cards && <Chip on={settings.value.fullDay} icon={slim ? undefined : 'clock'} onClick={() => set({ fullDay: !settings.value.fullDay })}>24 h</Chip>}
+          <Chip icon={slim ? undefined : 'clipboard-text'} label={tr`Free times`} onClick={() => push({ kind: 'free', from: Math.max(first, today.value) })}>{slim ? tr`Free` : tr`Free times`}</Chip>
+          {!cards && <Chip on={settings.value.fullDay} icon={slim ? undefined : 'clock'} onClick={() => set({ fullDay: !settings.value.fullDay })}>{tr`${24} h`}</Chip>}
         </div>
-        <Seg small label="Week layout" value={layout()} options={sideways.value ? [['hours', 'Hours'], ['cards', 'Cards']] : [['hours', 'Hours'], ['three', '3 days'], ['cards', 'Cards']]} onChange={(v) => set({ week: v })} />
+        <Seg small label={tr`Week layout`} value={layout()} options={sideways.value ? [['hours', tr`Hours`], ['cards', tr`Cards`]] : [['hours', tr`Hours`], ['three', many(3, 'day')], ['cards', tr`Cards`]]} onChange={(v) => set({ week: v })} />
       </div>
       <div class="week-pages">
-        <Pager key={len} axis="x" index={index} min={base - 1500} max={base + 1500} keep={from === null ? null : pageOf(from)} onNear={near} onIndex={() => undefined} label="Weeks">
+        <Pager key={len} axis="x" index={index} min={base - 1500} max={base + 1500} keep={from === null ? null : pageOf(from)} onNear={near} onIndex={() => undefined} label={tr`Weeks`}>
           {(i, size) => (cards ? <Cards first={firstOf(i)} /> : <Hours first={firstOf(i)} len={len} w={size.w} h={size.h} />)}
         </Pager>
       </div>
@@ -175,7 +176,7 @@ function Hours({ first, len, w, h }: { first: Day; len: number; w: number; h: nu
           const wx = forecast.value?.days.find((x) => x.day === d);
           const load = store.load(d);
           return (
-            <button key={d} data-day={d} class="wday" style={`color:${dayInk(d)}`} onClick={(e) => openDay(d, e.currentTarget)} aria-label={`Open ${n.full(d)}`}>
+            <button key={d} data-day={d} class="wday" style={`color:${dayInk(d)}`} onClick={(e) => openDay(d, e.currentTarget)} aria-label={tr`Open ${within(n.full(d))}`}>
               <i>{n.weekday(d, 'short')}</i>
               <b data-num style={`font-weight:${Math.round(420 + load * 280)}`}>{n.day(d, { day: 'numeric' }).replace(/\D/g, '')}</b>
               {wx && <em><WxIcon sky={wx.sky} size={13} />{showTemp(wx.hi, fahrenheit.value)}</em>}
@@ -247,6 +248,13 @@ function Cards({ first }: { first: Day }) {
   const free = Math.round((work.length ? work : left).reduce((a, d) => a + room.get(d)!, 0) / 60);
   const open = left.filter((d) => !store.day(d).some((o) => !o.ev.free));
   const best = left.reduce((a, d) => (room.get(d)! > room.get(a)! ? d : a));
+  const much = free ? <b>{tr`${free} h`}</b> : tr`Nothing`;
+  const wd = (d: Day) => within(n.weekday(d));
+  const which = andList(open.map((d, i) => (d === t ? tr`Today` : i ? wd(d) : n.weekday(d))));
+  const roomy = open.length === 7 ? tr`The whole week is open.`
+    : open.length > 1 && open.length === left.length ? tr`The rest of the week is open.`
+      : open.length ? (open.length > 1 ? tr`${which} are open.` : tr`${which} is open.`)
+        : best === t ? tr`Today has the most room.` : tr`${wd(best)} has the most room.`;
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => holdEvents(root.current!, { empty: (day) => push({ kind: 'quick', day }) }), []);
   const sp = landing();
@@ -272,7 +280,7 @@ function Cards({ first }: { first: Day }) {
               <i key={r.key} class={`stay${r.part![0] === 1 ? ' first' : ''}${r.part![0] === r.part![1] ? ' last' : ''}`} style={`${tint(r.occ!)};--k:${lines.get(r.key)}`} />
             ))}
             <header>
-              <button aria-label={`Open ${n.full(d)}`}><b data-num style={`font-weight:${Math.round(450 + load * 250)}`}>{n.day(d, { day: 'numeric' }).replace(/\D/g, '')}</b> {isToday ? 'Today' : n.weekday(d, 'short')}</button>
+              <button aria-label={tr`Open ${within(n.full(d))}`}><b data-num style={`font-weight:${Math.round(450 + load * 250)}`}>{n.day(d, { day: 'numeric' }).replace(/\D/g, '')}</b> {isToday ? tr`Today` : n.weekday(d, 'short')}</button>
               {wx && <em><WxIcon sky={wx.sky} size={15} />{showTemp(wx.hi, fahrenheit.value)}</em>}
             </header>
             <ul ref={i ? undefined : list}>
@@ -290,10 +298,10 @@ function Cards({ first }: { first: Day }) {
       <section class="wcard sum">
         <div class="clip"><Crest h={8} seed={first % 11} width={210} /></div>
         <p>
-          {free ? <b>{free} h</b> : 'Nothing'} {running ? 'still free' : 'free'} {work.length ? 'on weekdays' : 'this weekend'}.
+          {work.length ? (running ? trx`${much} still free on weekdays.` : trx`${much} free on weekdays.`) : running ? trx`${much} still free this weekend.` : trx`${much} free this weekend.`}
         </p>
-        {(open.length > 0 || (left.length > 1 && room.get(best)! > 0)) && <p>{open.length === 7 ? 'The whole week is open.' : open.length > 1 && open.length === left.length ? 'The rest of the week is open.' : open.length ? `${andList(open.map((d) => (d === t ? 'Today' : n.weekday(d))))} ${open.length > 1 ? 'are' : 'is'} open.` : `${best === t ? 'Today' : n.weekday(best)} has the most room.`}</p>}
-        <button class="chip" onClick={() => push({ kind: 'free', from: Math.max(first, t) })}><Icon name="clipboard-text" size={15} />Free times</button>
+        {(open.length > 0 || (left.length > 1 && room.get(best)! > 0)) && <p>{roomy}</p>}
+        <button class="chip" onClick={() => push({ kind: 'free', from: Math.max(first, t) })}><Icon name="clipboard-text" size={15} />{tr`Free times`}</button>
       </section>
     </div>
   );

@@ -2,7 +2,7 @@
 import { useEffect, useMemo } from 'preact/hooks';
 import { daysInMonth, dow, fromDay, monthIndex, toDay, type Day } from '../core/cal.ts';
 import { toHex } from '../core/color.ts';
-import { many } from '../core/locale.ts';
+import { many, within } from '../core/locale.ts';
 import { shade } from '../core/theme.ts';
 import { crestPath, seeded, smooth } from '../core/waves.ts';
 import { tr } from '../core/words.ts';
@@ -52,7 +52,7 @@ export function YearView() {
         {!cramped && <Seg small label={tr`Year layout`} value={mode} options={[['ridge', tr`Waves`], ['dates', tr`Dates`]]} onChange={(v) => set({ year: v })} />}
       </div>
       <div class="year-pages" ref={box} style={wide.value ? undefined : `--mini:${row.toFixed(1)}px`}>
-        <Pager axis="y" index={y} min={thisYear - 60} max={thisYear + 60} onNear={go} onIndex={() => undefined} deep={mode === 'ridge' ? 86 : undefined} label="Years">
+        <Pager axis="y" index={y} min={thisYear - 60} max={thisYear + 60} onNear={go} onIndex={() => undefined} deep={mode === 'ridge' ? 86 : undefined} label={tr`Years`}>
           {(i, size) => (mode === 'ridge' ? <Ridges y={i} w={size.w} h={size.h} /> : <Dates y={i} />)}
         </Pager>
       </div>
@@ -117,7 +117,7 @@ function Ridges({ y, w, h }: { y: number; w: number; h: number }) {
         const first = toDay(y, i + 1, 1);
         const count = store.range(first, first + months[i].length - 1).filter((o) => !one || o.ev.calId === one).length;
         return (
-          <button key={i} class="ridge" style={`top:${s.base - step * 0.4}px;height:${step}px;padding-top:${step * 0.4 + 5}px;color:var(--i${Math.round(s.k)})`} aria-label={`${n.month(first)} ${y}, ${count} planned`} onClick={() => openMonth(y, i + 1)}>
+          <button key={i} class="ridge" style={`top:${s.base - step * 0.4}px;height:${step}px;padding-top:${step * 0.4 + 5}px;color:var(--i${Math.round(s.k)})`} aria-label={`${n.month(first)} ${y}, ${tr`${count} planned`}`} onClick={() => openMonth(y, i + 1)}>
             <span>{n.month(first, 'short')}</span>
             <em>{count || ''}</em>
           </button>
@@ -131,14 +131,18 @@ function Ridges({ y, w, h }: { y: number; w: number; h: number }) {
 function words(y: number, months: number[][], one: string | null): string {
   const sum = months.map((c) => c.reduce((a, b) => a + b, 0) / c.length);
   const all = store.range(toDay(y, 1, 1), toDay(y, 12, 31)).filter((o) => !one || o.ev.calId === one).length;
-  if (!all) return `Still water. ${y < fromDay(today.value).y ? `Nothing in ${y}` : 'Nothing planned this year yet'}.`;
+  if (!all) return y < fromDay(today.value).y ? tr`Still water. Nothing in ${y}.` : tr`Still water. Nothing planned this year yet.`;
   const n = names.value;
   const name = (i: number) => n.month(toDay(y, i + 1, 1));
   const top = sum.indexOf(Math.max(...sum));
   const low = sum.indexOf(Math.min(...sum));
   let free = 0;
   for (let d = toDay(y, 1, 1) + ((5 - dow(toDay(y, 1, 1)) + 7) % 7); fromDay(d).y === y; d += 7) if (![d, d + 1].some((x) => store.day(x, one).some((o) => !o.ev.free))) free++;
-  return `${many(all, 'thing')} planned. ${all > 11 ? `${name(top)} is the fullest month${top !== low ? `, ${name(low)} the calmest` : ''}. ` : ''}${free ? `${many(free, 'weekend')} ${free === 1 ? 'is' : 'are'} completely open.` : ''}`;
+  return [
+    tr`${many(all, 'thing')} planned.`,
+    all > 11 && (top === low ? tr`${name(top)} is the fullest month.` : tr`${name(top)} is the fullest month, ${within(name(low))} the calmest.`),
+    free > 0 && (free === 1 ? tr`${many(free, 'weekend')} is completely open.` : tr`${many(free, 'weekend')} are completely open.`),
+  ].filter(Boolean).join(' ');
 }
 
 function Dates({ y }: { y: number }) {

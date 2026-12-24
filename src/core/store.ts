@@ -4,6 +4,7 @@ import { fromDay, toDay, type Day } from './cal.ts';
 import { again, occurrences, parseResource, type Change, type Parsed } from './event.ts';
 import { UTC, type Zone } from './tz.ts';
 import { resKey, type Calendar, type CalEvent, type Occ, type Resource } from './types.ts';
+import { tr } from './words.ts';
 
 interface Entry {
   res: Resource;
@@ -310,5 +311,5 @@ export const todoState = (title: string): TodoState => {
   const m = TODO.exec(title);
   return m ? (/☐|\[ ?\]/.test(m[1]) ? 'open' : 'done') : null;
 };
-export const plainTitle = (title: string): string => title.replace(TODO, '') || 'Untitled';
+export const plainTitle = (title: string): string => title.replace(TODO, '') || tr`Untitled`;
 export const asTodo = (title: string, done: boolean): string => `${done ? '☑' : '☐'} ${title.replace(TODO, '')}`;

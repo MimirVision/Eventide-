@@ -2,8 +2,9 @@
 import { useMemo, useState } from 'preact/hooks';
 import { gaps } from '../core/briefing.ts';
 import { dow, type Day } from '../core/cal.ts';
-import { relativeDay, span } from '../core/locale.ts';
+import { many, relativeDay, span } from '../core/locale.ts';
 import { plainTitle, todoState } from '../core/store.ts';
+import { tr } from '../core/words.ts';
 import { Icon } from '../ui/Icon.tsx';
 import { Seg } from '../ui/bits.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
@@ -56,25 +57,25 @@ export function FreeTimes({ n, leaving, from }: { n: number; leaving?: boolean; 
     .map((x) => ({ d: x.d, slots: chosen(x) }))
     .filter((x) => x.slots.length)
     .map(({ d, slots }) => `${w.day(d, { weekday: 'long', day: 'numeric', month: 'short' })}: ${slots.map((s) => `${w.time(s[0])}–${w.time(s[1])}`).join(', ')}`);
-  const text = `I’m free:\n${lines.join('\n')}`;
+  const text = `${tr`I’m free:`}\n${lines.join('\n')}`;
   return (
-    <Sheet n={n} leaving={leaving} title="Free times" class="free" tall
+    <Sheet n={n} leaving={leaving} title={tr`Free times`} class="free" tall
       footer={
-        <button class="primary" disabled={!lines.length} onClick={() => void shareText(text, 'Copied. Paste it anywhere')}>
+        <button class="primary" disabled={!lines.length} onClick={() => void shareText(text, tr`Copied. Paste it anywhere`)}>
           <Icon name="export" size={19} />
-          {lines.length ? 'Share these times' : 'Nothing chosen'}
+          {lines.length ? tr`Share these times` : tr`Nothing chosen`}
         </button>
       }>
       <div class="freetools">
-        <Seg label="Time of day" value={when} options={[['work', 'Working hours'], ['evening', 'Off hours'], ['any', 'Any']]} onChange={setWhen} />
+        <Seg label={tr`Time of day`} value={when} options={[['work', tr`Working hours`], ['evening', tr`Off hours`], ['any', tr`Any`]]} onChange={setWhen} />
         <div class="line2">
           <label>
-            At least
+            {tr`At least`}
             <select value={len} onChange={(e) => setLen(e.currentTarget.value)}>{[30, 60, 90, 120, 180, 240].map((m) => <option key={m} value={m}>{span(m)}</option>)}</select>
           </label>
           <label>
-            within
-            <select value={days} onChange={(e) => setDays(e.currentTarget.value)}>{[['7', '7 days'], ['14', '2 weeks'], ['30', '30 days']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+            {tr`within`}
+            <select value={days} onChange={(e) => setDays(e.currentTarget.value)}>{[['7', many(7, 'day')], ['14', many(2, 'week')], ['30', many(30, 'day')]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
           </label>
         </div>
       </div>
@@ -84,7 +85,7 @@ export function FreeTimes({ n, leaving, from }: { n: number; leaving?: boolean; 
           const on = chosen(x);
           return (
             <li key={d} style={`--bg:${dayBg(d)};--ink:${dayInk(d)}`}>
-              <button class="sday" aria-pressed={on.length === slots.length} aria-label={`${w.weekday(d)} ${w.dayMonth(d, 'short')}, the whole day`} onClick={() => turn(d, on.length && on.length < slots.length ? slots.filter((s) => !on.includes(s)) : slots)}>
+              <button class="sday" aria-pressed={on.length === slots.length} aria-label={tr`${w.weekday(d)} ${w.dayMonth(d, 'short')}, the whole day`} onClick={() => turn(d, on.length && on.length < slots.length ? slots.filter((s) => !on.includes(s)) : slots)}>
                 <b>{d - t < 2 ? relativeDay(d, t) : w.weekday(d)}</b>
                 <em>{w.dayMonth(d, 'short')}</em>
               </button>
@@ -100,7 +101,7 @@ export function FreeTimes({ n, leaving, from }: { n: number; leaving?: boolean; 
           );
         })}
       </ul>
-      {!list.length && <p class="nothing">No gaps that long. Try a shorter time or more days.</p>}
+      {!list.length && <p class="nothing">{tr`No gaps that long. Try a shorter time or more days.`}</p>}
     </Sheet>
   );
 }

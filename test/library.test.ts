@@ -7,7 +7,7 @@ import { decodeIcs } from '../src/core/ics.ts';
 import { Store } from '../src/core/store.ts';
 import { habitFor, offers, often, suggest, suggestPlaces, usualHour, whole } from '../src/core/suggest.ts';
 import { wallToUtc, zoneFor } from '../src/core/tz.ts';
-import { DEMO_CALENDARS, demoResources } from '../src/data/demo.ts';
+import { demoCalendars, demoResources } from '../src/data/demo.ts';
 
 const zone = zoneFor('Europe/London')!;
 const today = toDay(2026, 12, 22);
@@ -16,7 +16,7 @@ const fresh = () => {
   setHomeZone('Europe/London');
   const s = new Store();
   s.zone = zone;
-  s.reset(DEMO_CALENDARS, demoResources(today, 'Europe/London'));
+  s.reset(demoCalendars(), demoResources(today, 'Europe/London'));
   return s;
 };
 
@@ -27,7 +27,7 @@ describe('whole calendar files', () => {
     expect([back.name, back.skipped, back.resources.length]).toEqual(['Everything', 0, s.size]);
     const t = new Store();
     t.zone = zone;
-    t.reset([{ ...DEMO_CALENDARS[0], id: 'copy' }], back.resources);
+    t.reset([{ ...demoCalendars()[0], id: 'copy' }], back.resources);
     const list = (x: Store) => x.range(today - 60, today + 120).map((o) => `${o.start}-${o.end} ${o.ev.title}`).sort();
     expect(list(t)).toEqual(list(s));
   });

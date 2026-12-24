@@ -6,6 +6,7 @@ import { inUse, push } from '../state.ts';
 import { Icon } from './Icon.tsx';
 import { primeKeyboard } from './keyboard.ts';
 import { wide } from './motion.ts';
+import { tr } from '../core/words.ts';
 
 /** Text that rolls like an odometer when it changes. `order` decides the direction. */
 function Roll({ text, order }: { text: string; order: number }) {
@@ -48,12 +49,13 @@ export function Title({ text, order, small }: { text: string; order: number; sma
 }
 
 /** Beside the title on large screens, where there may be no finger to swipe with. */
-export function Turn({ by, what }: { by: (n: 1 | -1) => void; what: string }) {
+export function Turn({ by, what }: { by: (n: 1 | -1) => void; what: 'week' | 'month' | 'year' | 'three days' }) {
   if (!wide.value) return null;
+  const [back, on] = { week: [tr`Previous week`, tr`Next week`], month: [tr`Previous month`, tr`Next month`], year: [tr`Previous year`, tr`Next year`], 'three days': [tr`Previous three days`, tr`Next three days`] }[what];
   return (
     <span class="turn">
-      <button class="round" onClick={() => by(-1)} aria-label={`Previous ${what}`} aria-keyshortcuts="ArrowLeft"><Icon name="caret-left" size={19} /></button>
-      <button class="round" onClick={() => by(1)} aria-label={`Next ${what}`} aria-keyshortcuts="ArrowRight"><Icon name="caret-right" size={19} /></button>
+      <button class="round" onClick={() => by(-1)} aria-label={back} aria-keyshortcuts="ArrowLeft"><Icon name="caret-left" size={19} /></button>
+      <button class="round" onClick={() => by(1)} aria-label={on} aria-keyshortcuts="ArrowRight"><Icon name="caret-right" size={19} /></button>
     </span>
   );
 }
@@ -63,10 +65,10 @@ export function HeadActions() {
   const part = inUse.value;
   return (
     <div class="head-acts">
-      <button class="round" onClick={() => { primeKeyboard(); push({ kind: 'search' }); }} aria-label="Search" aria-keyshortcuts="/">
+      <button class="round" onClick={() => { primeKeyboard(); push({ kind: 'search' }); }} aria-label={tr`Search`} aria-keyshortcuts="/">
         <Icon name="magnifying-glass" size={21} />
       </button>
-      <button class="round" onClick={() => push({ kind: 'menu' })} aria-label={`Calendars and settings${part ? `, showing ${part.name}` : ''}${n ? `, ${n} new` : ''}`}>
+      <button class="round" onClick={() => push({ kind: 'menu' })} aria-label={[tr`Calendars and settings`, part && tr`showing ${part.name}`, n > 0 && tr`${n} new`].filter(Boolean).join(', ')}>
         <Icon name="sliders-horizontal" size={21} />
         {n > 0 && <s class="new" />}
         {part && <i class="part">{part.name}</i>}

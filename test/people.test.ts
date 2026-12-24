@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DAY_MS, toDay } from '../src/core/cal.ts';
 import { contrast, hexToRgb, inkOn } from '../src/core/color.ts';
 import { createIcs, setHomeZone } from '../src/core/event.ts';
-import { finder, lettersOf, suggestFamily } from '../src/core/people.ts';
+import { finder, lettersOf, suggestFamily, whose } from '../src/core/people.ts';
 import { parseRule } from '../src/core/rrule.ts';
 import { Store } from '../src/core/store.ts';
 import { zoneFor } from '../src/core/tz.ts';
@@ -67,5 +67,22 @@ describe('who seems to live here', () => {
   });
   it('is nobody in an empty calendar', () => {
     expect(suggestFamily(withTitles([]), [], today)).toEqual([]);
+  });
+});
+
+describe('whose birthday it is', () => {
+  it('is told by the title, however it is written', () => {
+    for (const [title, name] of [
+      ['Mia’s birthday', 'Mia'], ["James' birthday", 'James'], ['James’s birthday', 'James'], ['Birthday of Mia', 'Mia'],
+      ['Mayas bursdag', 'Maya'], ['Mormors bursdag', 'Mormor'], ['Bursdag mormor', 'mormor'], ['Bursdagen til Maya', 'Maya'], ['Kari Nordmanns fødselsdag', 'Kari Nordmann'],
+      ['Annas födelsedag', 'Anna'], ['Omas Geburtstag', 'Oma'], ['Geburtstag von Oma', 'Oma'],
+    ])
+      expect(whose(title), title).toBe(name);
+  });
+  it('leaves the s to those whose own it is', () => {
+    for (const name of ['Jonas', 'Lars', 'Tobias', 'Agnes', 'Mathias', 'Lukas', 'Ole Magnus']) expect([whose(`${name} bursdag`), whose(`${name}' bursdag`)], name).toEqual([name, name]);
+  });
+  it('is the title as it stands where nobody can be told', () => {
+    expect(['Bursdag', 'Maya 10 år', 'Middag'].map(whose)).toEqual(['Bursdag', 'Maya 10 år', 'Middag']);
   });
 });

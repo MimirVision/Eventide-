@@ -2,11 +2,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { DAY_MS, daysInMonth, dow, fromDay, type Day } from '../core/cal.ts';
 import { asLink, draftOf, endAt, lastDay as endOf, meant, moveRule, newRhythm, untilOn } from '../core/event.ts';
-import { span } from '../core/locale.ts';
+import { andList, span, within } from '../core/locale.ts';
 import { firstOn, formatRule, parseRule, WD, type RRule } from '../core/rrule.ts';
 import { asTodo, plainTitle, todoState } from '../core/store.ts';
 import { zoneFor } from '../core/tz.ts';
 import type { Draft, Occ } from '../core/types.ts';
+import { tr } from '../core/words.ts';
 import { Chip, Field, Toggle } from '../ui/bits.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { entered } from '../ui/keyboard.ts';
@@ -82,7 +83,7 @@ export function Editor({ n: id, leaving, draft, todo: ticked, occ }: { n: number
     const wait = rule && !occ?.repeats ? (firstOn(rule, on) - on) * DAY_MS : 0;
     // Its own rhythm is handed on as it was, and moved there, together with all that belongs to the series.
     const own = said === null && d.rule && { ...d.rule, until: d.rule.until === base!.rule?.until ? d.rule.until : rule!.until };
-    const out = { ...d, rule: own || rule, start: d.start + wait, end: d.end + wait, url: d.url === base?.url ? d.url : asLink(d.url), title: todo ? asTodo(d.title.trim() || 'To-do', !!occ && todoState(occ.ev.title) === 'done') : d.title.trim() || 'New event' };
+    const out = { ...d, rule: own || rule, start: d.start + wait, end: d.end + wait, url: d.url === base?.url ? d.url : asLink(d.url), title: todo ? asTodo(d.title.trim() || tr`To-do`, !!occ && todoState(occ.ev.title) === 'done') : d.title.trim() || tr`New event` };
     if (occ) {
       if (!(await saveDraft(occ, out))) return;
       const under = layers.value.find((l) => l.kind === 'event' && !l.leaving);
@@ -96,7 +97,7 @@ export function Editor({ n: id, leaving, draft, todo: ticked, occ }: { n: number
   useEffect(() => {
     if (!leaving || done.current) return;
     const written = base ? JSON.stringify([d, todo]) !== JSON.stringify([unticked(base), !!todoState(base.title)]) : (d.title + d.place + d.notes + d.url).trim();
-    if (written) say('Not saved', { label: 'Keep editing', run: () => push({ kind: 'edit', draft: d, todo, occ }) });
+    if (written) say(tr`Not saved`, { label: tr`Keep editing`, run: () => push({ kind: 'edit', draft: d, todo, occ }) });
   }, [leaving]);
   // The title is as tall as its text, from the start and after the phone is turned.
   useLayoutEffect(() => {
@@ -120,19 +121,19 @@ export function Editor({ n: id, leaving, draft, todo: ticked, occ }: { n: number
       leaving={leaving}
       tall
       tone={toneOf(on)}
-      label={occ ? 'Edit event' : 'New event'}
+      label={occ ? tr`Edit event` : tr`New event`}
       class="editor"
       footer={
         <div class="savebar">
-          <button class="chip" onClick={() => pop(id)}>Cancel</button>
-          <button class="primary small" onClick={() => void save()}>{occ ? 'Save' : 'Add'}</button>
+          <button class="chip" onClick={() => pop(id)}>{tr`Cancel`}</button>
+          <button class="primary small" onClick={() => void save()}>{occ ? tr`Save` : tr`Add`}</button>
         </div>
       }
     >
-      <textarea ref={title} class="bigtitle" rows={1} value={d.title} placeholder="Title" aria-label="Title" enterkeyhint="done" autocomplete="off"
+      <textarea ref={title} class="bigtitle" rows={1} value={d.title} placeholder={tr`Title`} aria-label={tr`Title`} enterkeyhint="done" autocomplete="off"
         onInput={(e) => up({ title: e.currentTarget.value.replace(/\n/g, ' ') })}
         onKeyDown={(e) => entered(e) && (e.preventDefault(), e.currentTarget.blur())} />
-      <div class="calrow" role="radiogroup" aria-label="Calendar">
+      <div class="calrow" role="radiogroup" aria-label={tr`Calendar`}>
         {writable.value.filter((c) => !theirs || c.id === d.calId).map((c) => (
           <button key={c.id} role="radio" aria-checked={c.id === d.calId} class={`chip${c.id === d.calId ? ' on' : ''}`} onClick={() => up({ calId: c.id })}>
             <s class="dot" style={`--c:${c.color}`} />
@@ -143,50 +144,50 @@ export function Editor({ n: id, leaving, draft, todo: ticked, occ }: { n: number
 
       <div class="group">
         <label class="line">
-          <span>All day</span>
-          <Toggle on={d.allDay} onChange={allDay} label="All day" />
+          <span>{tr`All day`}</span>
+          <Toggle on={d.allDay} onChange={allDay} label={tr`All day`} />
         </label>
         {d.allDay && (
           <label class="line">
-            <span>To-do <em>rolls over until it is done</em></span>
-            <Toggle on={todo} onChange={setTodo} label="To-do" />
+            <span>{tr`To-do`}{' '}<em>{tr`rolls over until it is done`}</em></span>
+            <Toggle on={todo} onChange={setTodo} label={tr`To-do`} />
           </label>
         )}
         <div class="line">
-          <span>Starts</span>
+          <span>{tr`Starts`}</span>
           <span class="pair">
-            <Field type="date" value={on} label="Start date" set={(v) => start(v * DAY_MS + (d.start - on * DAY_MS))} />
-            {!d.allDay && <Field type="time" value={mins(d.start)} label="Start time" set={(m) => start(on * DAY_MS + m * 60_000)} />}
+            <Field type="date" value={on} label={tr`Start date`} set={(v) => start(v * DAY_MS + (d.start - on * DAY_MS))} />
+            {!d.allDay && <Field type="time" value={mins(d.start)} label={tr`Start time`} set={(m) => start(on * DAY_MS + m * 60_000)} />}
           </span>
         </div>
         <div class="line">
-          <span>Ends</span>
+          <span>{tr`Ends`}</span>
           <span class="pair">
-            <Field type="date" value={lastDay} min={on} label="End date" enter={enter} set={(v) => {
+            <Field type="date" value={lastDay} min={on} label={tr`End date`} enter={enter} set={(v) => {
               const end = v * DAY_MS + mins(kept.current) * 60_000;
               up({ end: d.allDay ? (v + 1) * DAY_MS : end > d.start ? end : d.start + 15 * 60_000 });
             }} />
-            {!d.allDay && <Field type="time" value={mins(d.end)} label="End time" enter={enter} set={(m) => up({ end: endAt(m, d.start, kept.current) })} />}
+            {!d.allDay && <Field type="time" value={mins(d.end)} label={tr`End time`} enter={enter} set={(m) => up({ end: endAt(m, d.start, kept.current) })} />}
           </span>
         </div>
         {!d.allDay && (
-          <div class="quicklen" role="group" aria-label="Length">
+          <div class="quicklen" role="group" aria-label={tr`Length`}>
             {[15, 30, 45, 60, 90, 120, 180].map((m) => (
               <Chip key={m} on={len === m * 60_000} onClick={() => up({ end: d.start + m * 60_000 })}>{span(m)}</Chip>
             ))}
           </div>
         )}
         {!d.allDay && !away && <Fit d={d} occ={occ} move={start} />}
-        {away && <p class="fine">Times are in {d.tz.replace(/_/g, ' ')}.</p>}
+        {away && <p class="fine">{tr`Times are in ${d.tz.replace(/_/g, ' ')}.`}</p>}
       </div>
 
       <div class="group">
         <PlaceField place={d.place} set={up} />
         {!d.allDay && (
           <label class="line">
-            <span>Time to get there</span>
-            <select value={d.travel} aria-label="Travel time" onChange={(e) => up({ travel: Number(e.currentTarget.value) })}>
-              {[...new Set([0, 5, 10, 15, 20, 25, 30, 45, 60, 90, 120, d.travel])].sort((a, b) => a - b).map((m) => <option key={m} value={m}>{m ? span(m) : 'None'}</option>)}
+            <span>{tr`Time to get there`}</span>
+            <select value={d.travel} aria-label={tr`Travel time`} onChange={(e) => up({ travel: Number(e.currentTarget.value) })}>
+              {[...new Set([0, 5, 10, 15, 20, 25, 30, 45, 60, 90, 120, d.travel])].sort((a, b) => a - b).map((m) => <option key={m} value={m}>{m ? span(m) : tr`None`}</option>)}
             </select>
           </label>
         )}
@@ -195,19 +196,19 @@ export function Editor({ n: id, leaving, draft, todo: ticked, occ }: { n: number
       <div class="group">
         <RepeatField d={{ ...d, rule }} set={repeat} />
         <div class="line">
-          <span>Alert</span>
+          <span>{tr`Alert`}</span>
           <span class="chosen">
             {d.alarms.map((a) => (
-              <button key={a} class="chip" onClick={() => up({ alarms: d.alarms.filter((x) => x !== a) })} aria-label={`Remove alert ${alarmText(a, d.allDay)}`}>
+              <button key={a} class="chip" onClick={() => up({ alarms: d.alarms.filter((x) => x !== a) })} aria-label={tr`Remove alert ${alarmText(a, d.allDay)}`}>
                 {alarmText(a, d.allDay)}
                 <Icon name="x" size={12} />
               </button>
             ))}
             <span class="chip live">
               <Icon name="plus" size={14} />
-              {!d.alarms.length && 'Add'}
-              <select value="" aria-label="Add an alert" onChange={(e) => { const v = Number(e.currentTarget.value); if (e.currentTarget.value && !d.alarms.includes(v)) up({ alarms: [...d.alarms, v].sort((a, b) => a - b) }); e.currentTarget.value = ''; }}>
-                <option value="">Add an alert</option>
+              {!d.alarms.length && tr`Add`}
+              <select value="" aria-label={tr`Add an alert`} onChange={(e) => { const v = Number(e.currentTarget.value); if (e.currentTarget.value && !d.alarms.includes(v)) up({ alarms: [...d.alarms, v].sort((a, b) => a - b) }); e.currentTarget.value = ''; }}>
+                <option value="">{tr`Add an alert`}</option>
                 {(d.allDay ? [540, -1440 + 540, -2880 + 540, -10080 + 540] : [0, -5, -10, -15, -30, -60, -120, -1440, -2880, -10080]).map((m) => (
                   <option key={m} value={m}>{alarmText(m, d.allDay)}</option>
                 ))}
@@ -220,14 +221,14 @@ export function Editor({ n: id, leaving, draft, todo: ticked, occ }: { n: number
       <div class="group">
         <label class="line text">
           <Icon name="link-simple" size={19} />
-          <input type="url" inputMode="url" value={d.url} placeholder="Link" aria-label="Link" autocomplete="off" autocapitalize="off" onInput={(e) => up({ url: e.currentTarget.value })} />
+          <input type="url" inputMode="url" value={d.url} placeholder={tr`Link`} aria-label={tr`Link`} autocomplete="off" autocapitalize="off" onInput={(e) => up({ url: e.currentTarget.value })} />
         </label>
         <label class="line text notes">
           <Icon name="note-blank" size={19} />
-          <textarea rows={3} value={d.notes} placeholder="Notes" aria-label="Notes" onInput={(e) => up({ notes: e.currentTarget.value })} />
+          <textarea rows={3} value={d.notes} placeholder={tr`Notes`} aria-label={tr`Notes`} onInput={(e) => up({ notes: e.currentTarget.value })} />
         </label>
       </div>
-      {theirs && <p class="fine">People already invited are kept. Inviting someone new, or moving this to another calendar, has to be done in Apple Calendar.</p>}
+      {theirs && <p class="fine">{tr`People already invited are kept. Inviting someone new, or moving this to another calendar, has to be done in Apple Calendar.`}</p>}
     </Sheet>
   );
 }
@@ -258,7 +259,7 @@ function Fit({ d, occ, move }: { d: Draft; occ?: Occ; move: (ms: number) => void
         <b class={hit.length ? 'clash' : ''} style={`left:${x(from)}%;width:${Math.max(2, x(to) - x(from))}%`} />
       </div>
       <div class="fithours" aria-hidden="true">{[6, 9, 12, 15, 18, 21].map((h) => <span key={h} style={`left:${x(h * 60)}%`}>{n.hour(h)}</span>)}</div>
-      <p>{hit.length ? <><Icon name="warning-circle" size={15} />Overlaps {hit.slice(0, 2).map((o) => plainTitle(o.ev.title)).join(' and ')}</> : others.length ? 'Fits. Slide the block to move it.' : 'Nothing else that day.'}</p>
+      <p>{hit.length ? <><Icon name="warning-circle" size={15} />{tr`Overlaps ${andList(hit.slice(0, 2).map((o) => plainTitle(o.ev.title)))}`}</> : others.length ? tr`Fits. Slide the block to move it.` : tr`Nothing else that day.`}</p>
     </div>
   );
 }
@@ -296,10 +297,11 @@ function RepeatField({ d, set }: { d: Draft; set: (r: RRule | null) => void }) {
     return bare(own) === bare(parseRule(v)!);
   })?.[0] as Preset | undefined);
   const now: Preset = custom ? 'custom' : !d.rule ? 'never' : (found ?? 'custom');
-  const nth = ['', 'first', 'second', 'third', 'fourth'][Math.ceil(fromDay(on).d / 7)];
+  const wd = within(n.weekday(on));
+  const nth = [tr`The first ${wd} of the month`, tr`The second ${wd} of the month`, tr`The third ${wd} of the month`, tr`The fourth ${wd} of the month`];
   const label: Record<Preset, string> = {
-    never: 'Never', daily: 'Every day', weekdays: 'Every weekday', weekly: `Every ${n.weekday(on)}`, fortnight: `Every other ${n.weekday(on)}`,
-    monthly: 'Every month', nth: `The ${nth} ${n.weekday(on)} of the month`, last: `The last ${n.weekday(on)} of the month`, yearly: 'Every year', custom: 'Something else',
+    never: tr`Never`, daily: tr`Every day`, weekdays: tr`Every weekday`, weekly: tr`Every ${wd}`, fortnight: tr`Every other ${wd}`,
+    monthly: tr`Every month`, nth: nth[Math.ceil(fromDay(on).d / 7) - 1], last: tr`The last ${wd} of the month`, yearly: tr`Every year`, custom: tr`Something else`,
   };
   /** The fields of "something else" stay open while somebody is in them, also when the rhythm has a name of its own by now. */
   const own = (rule: RRule) => {
@@ -320,26 +322,26 @@ function RepeatField({ d, set }: { d: Draft; set: (r: RRule | null) => void }) {
   return (
     <>
       <label class="line">
-        <span>Repeat</span>
-        <select value={now} aria-label="Repeat" onChange={(e) => pick(e.currentTarget.value as Preset)}>
+        <span>{tr`Repeat`}</span>
+        <select value={now} aria-label={tr`Repeat`} onChange={(e) => pick(e.currentTarget.value as Preset)}>
           {(Object.keys(label) as Preset[]).filter((k) => k in list || k === 'never' || k === 'custom').map((k) => <option key={k} value={k}>{label[k]}</option>)}
         </select>
       </label>
       {now === 'custom' && r && (
         <>
           <div class="line">
-            <span>Every</span>
+            <span>{tr`Every¦so many weeks`}</span>
             <span class="pair">
-              <select value={r.interval} aria-label="Interval" onChange={(e) => own({ ...r, interval: Number(e.currentTarget.value) })}>
+              <select value={r.interval} aria-label={tr`Interval`} onChange={(e) => own({ ...r, interval: Number(e.currentTarget.value) })}>
                 {[...new Set([...Array.from({ length: 12 }, (_, i) => i + 1), r.interval])].map((i) => <option key={i} value={i}>{i}</option>)}
               </select>
-              <select value={r.freq} aria-label="Unit" onChange={(e) => own({ ...r, freq: e.currentTarget.value as RRule['freq'], byday: [], bymonthday: [], bymonth: [], bysetpos: [] })}>
-                {(['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'] as const).map((f, i) => <option key={f} value={f}>{['day', 'week', 'month', 'year'][i]}{r.interval > 1 ? 's' : ''}</option>)}
+              <select value={r.freq} aria-label={tr`Unit`} onChange={(e) => own({ ...r, freq: e.currentTarget.value as RRule['freq'], byday: [], bymonthday: [], bymonth: [], bysetpos: [] })}>
+                {(['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'] as const).map((f, i) => <option key={f} value={f}>{r.interval > 1 ? [tr`days`, tr`weeks`, tr`months`, tr`years`][i] : [tr`day`, tr`week`, tr`month`, tr`year`][i]}</option>)}
               </select>
             </span>
           </div>
           {r.freq === 'WEEKLY' && (
-            <div class="wdpick" role="group" aria-label="On these days">
+            <div class="wdpick" role="group" aria-label={tr`On these days`}>
               {Array.from({ length: 7 }, (_, i) => (i + weekStart.value) % 7).map((w) => {
                 const sel = r.byday.length ? r.byday.some((b) => b.wd === w) : w === dow(on);
                 return (
@@ -357,18 +359,18 @@ function RepeatField({ d, set }: { d: Draft; set: (r: RRule | null) => void }) {
       {now === 'custom' && r && (r.freq === 'MONTHLY' || r.freq === 'YEARLY') && (r.byday.length > 0 || r.bymonthday.length > 0) && <p class="fine">{ruleText({ ...r, until: undefined, count: undefined })}</p>}
       {r && (
         <div class="line">
-          <span>Until</span>
+          <span>{tr`Until`}</span>
           <span class="pair">
-            <select value={end} aria-label="Repeat until" onChange={(e) => {
+            <select value={end} aria-label={tr`Repeat until`} onChange={(e) => {
               const v = e.currentTarget.value;
               set({ ...r, until: v === 'date' ? until(untilDay()) : undefined, count: v === 'count' ? 10 : undefined });
             }}>
-              <option value="never">Forever</option>
-              <option value="date">A date</option>
-              <option value="count">A number of times</option>
+              <option value="never">{tr`Forever`}</option>
+              <option value="date">{tr`A date`}</option>
+              <option value="count">{tr`A number of times`}</option>
             </select>
-            {end === 'date' && <Field type="date" value={untilDay()} min={on} label="Last date" set={(v) => set({ ...r, until: until(v) })} />}
-            {end === 'count' && <Field type="number" value={r.count!} label="Number of times" set={(v) => set({ ...r, count: v })} />}
+            {end === 'date' && <Field type="date" value={untilDay()} min={on} label={tr`Last date`} set={(v) => set({ ...r, until: until(v) })} />}
+            {end === 'count' && <Field type="number" value={r.count!} label={tr`Number of times`} set={(v) => set({ ...r, count: v })} />}
           </span>
         </div>
       )}

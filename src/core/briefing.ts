@@ -1,14 +1,14 @@
 /** The day in a sentence or two. Written to be read, not decoded. */
 import { DAY_MS, type Day } from './cal.ts';
 import { sunTimes } from './astro.ts';
-import { span, type Names } from './locale.ts';
+import { span, within, type Names } from './locale.ts';
 import { plainTitle, todoState, type Store } from './store.ts';
 import type { Occ } from './types.ts';
 import { SKY_NAME, type Forecast, type HourWx, type Place } from './weather.ts';
 import { utcToWall, wallMinutes, type Zone } from './tz.ts';
+import { tr } from './words.ts';
 
-const WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
-const count = (n: number) => WORDS[n] ?? String(n);
+const count = (n: number) => ['0', tr`One`, tr`Two`, tr`Three`, tr`Four`, tr`Five`, tr`Six`, tr`Seven`, tr`Eight`, tr`Nine`][n] ?? String(n);
 
 export interface BriefInput {
   day: Day;
@@ -27,7 +27,7 @@ const timed = (list: Occ[]) => list.filter((o) => !o.allDay && !o.ev.free);
 export function endWords(o: Occ, day: Day, names: Names): string {
   const n = o.endDay - day;
   if (n <= 0 || (n === 1 && o.endMin <= 6 * 60)) return names.time(o.endMin);
-  return n < 7 ? names.weekday(o.endDay) : names.dayMonth(o.endDay);
+  return n < 7 ? within(names.weekday(o.endDay)) : names.dayMonth(o.endDay);
 }
 
 export function briefing(b: BriefInput): string {
@@ -41,34 +41,37 @@ export function briefing(b: BriefInput): string {
     const current = left.find((o) => o.start <= now);
     const next = left.find((o) => o.start > now);
     if (current) {
-      out.push(`${plainTitle(current.ev.title)} until ${endWords(current, day, names)}.`);
-      if (next) out.push(`Then ${lower(plainTitle(next.ev.title))} at ${names.time(next.startMin)}.`);
-      else out.push('Nothing after that.');
+      out.push(tr`${plainTitle(current.ev.title)} until ${endWords(current, day, names)}.`);
+      out.push(next ? tr`Then ${lower(plainTitle(next.ev.title))} at ${names.time(next.startMin)}.` : tr`Nothing after that.`);
     } else if (next) {
       const mins = Math.max(1, Math.round((next.start - now) / 60_000));
-      const lead = left.length === 1 ? (events.length > 1 ? 'One more today.' : 'One thing today.') : `${count(left.length)}${events.length > left.length ? ' more' : ' things'} today.`;
-      out.push(lead);
-      const leave = next.ev.travel && mins > next.ev.travel ? ` Leave by ${names.time(next.startMin - next.ev.travel)}.` : '';
-      out.push(mins <= 90 ? `${plainTitle(next.ev.title)} is next, in ${span(mins)}.${leave}` : `${plainTitle(next.ev.title)} at ${names.time(next.startMin)}${leave ? `.${leave}` : ' is next.'}`);
+      // Nothing yet today, or something that is over already.
+      const all = events.length === left.length;
+      out.push(left.length === 1 ? (all ? tr`One thing today.` : tr`One more today.`) : all ? tr`${count(left.length)} things today.` : tr`${count(left.length)} more today.`);
+      const leave = next.ev.travel && mins > next.ev.travel ? tr`Leave by ${names.time(next.startMin - next.ev.travel)}.` : '';
+      const [what, at] = [plainTitle(next.ev.title), names.time(next.startMin)];
+      out.push(mins <= 90 ? tr`${what} is next, in ${span(mins)}.` : leave ? tr`${what} at ${at}.` : tr`${what} at ${at} is next.`);
+      if (leave) out.push(leave);
     } else {
-      out.push(events.length ? 'That’s everything for today.' : 'Nothing planned today.');
+      out.push(events.length ? tr`That’s everything for today.` : tr`Nothing planned today.`);
       const tomorrow = timed(store.day(day + 1)).find((o) => o.day > day);
-      if (tomorrow) out.push(`Tomorrow starts at ${names.time(tomorrow.startMin)} with ${lower(plainTitle(tomorrow.ev.title))}.`);
+      if (tomorrow) out.push(tr`Tomorrow starts at ${names.time(tomorrow.startMin)} with ${lower(plainTitle(tomorrow.ev.title))}.`);
     }
   } else if (day > today) {
-    if (!events.length) out.push(list.some((o) => o.allDay && !o.ev.free && !todoState(o.ev.title)) ? 'No set times.' : 'Nothing planned yet.');
+    if (!events.length) out.push(list.some((o) => o.allDay && !o.ev.free && !todoState(o.ev.title)) ? tr`No set times.` : tr`Nothing planned yet.`);
     else {
       const last = events.reduce((a, o) => (o.end > a.end ? o : a));
       // What is still going on from the day before has no start here.
       const over = events.filter((o) => o.day < day).reduce<Occ | null>((a, o) => (!a || o.end > a.end ? o : a), null);
       const begin = events.filter((o) => o.day >= day);
-      if (over) out.push(`${plainTitle(over.ev.title)} until ${endWords(over, day, names)}.`);
-      if (begin.length === 1) out.push(`One ${over ? 'more' : 'thing'}, at ${names.time(begin[0].startMin)}.`);
-      else if (begin.length) out.push(`${count(begin.length)} ${over ? 'more' : 'things'}, first at ${names.time(begin[0].startMin)}.`);
-      if (last.endDay === day && last.endMin < 17 * 60) out.push(`Free from ${names.time(last.endMin)}.`);
-      else if (!over && begin[0].startMin >= 12 * 60) out.push('The morning is free.');
+      if (over) out.push(tr`${plainTitle(over.ev.title)} until ${endWords(over, day, names)}.`);
+      const first = begin.length ? names.time(begin[0].startMin) : '';
+      if (begin.length === 1) out.push(over ? tr`One more, at ${first}.` : tr`One thing, at ${first}.`);
+      else if (begin.length) out.push(over ? tr`${count(begin.length)} more, first at ${first}.` : tr`${count(begin.length)} things, first at ${first}.`);
+      if (last.endDay === day && last.endMin < 17 * 60) out.push(tr`Free from ${names.time(last.endMin)}.`);
+      else if (!over && begin[0].startMin >= 12 * 60) out.push(tr`The morning is free.`);
     }
-  } else out.push(events.length ? `${count(events.length)} ${events.length === 1 ? 'thing' : 'things'} that day.` : 'A quiet day.');
+  } else out.push(!events.length ? tr`A quiet day.` : events.length === 1 ? tr`One thing that day.` : tr`${count(events.length)} things that day.`);
 
   const sky = weatherLine(b);
   if (sky) out.push(sky);
@@ -97,16 +100,16 @@ function weatherLine(b: BriefInput): string {
   const wet = (h: HourWx) => WET.has(h.sky) && (h.rain >= 0.1 || h.prob >= 50);
   const first = rest.findIndex(wet);
   if (first >= 0) {
-    const kind = SKY_NAME[rest[first].sky];
+    const kind = tr(SKY_NAME[rest[first].sky]);
     const dry = rest.findIndex((h, i) => i > first && !wet(h));
-    if (first === 0 && b.day === b.today) return dry > 0 ? `${kind} until ${b.names.time(rest[dry].min)}.` : `${kind} for the rest of the day.`;
-    return `${kind} from ${b.names.time(rest[first].min)}.`;
+    if (first === 0 && b.day === b.today) return dry > 0 ? tr`${kind} until ${b.names.time(rest[dry].min)}.` : tr`${kind} for the rest of the day.`;
+    return tr`${kind} from ${b.names.time(rest[first].min)}.`;
   }
   const s = sunTimes(b.day, b.place.lat, b.place.lon);
   const day = b.wx!.days.find((d) => d.day === b.day);
-  if (b.day === b.today && s.set && s.set > b.now && s.set - b.now < 4 * 3_600_000) return `Dry. Sunset at ${b.names.time(wallMinutes(utcToWall(b.zone, s.set)))}.`;
+  if (b.day === b.today && s.set && s.set > b.now && s.set - b.now < 4 * 3_600_000) return tr`Dry. Sunset at ${b.names.time(wallMinutes(utcToWall(b.zone, s.set)))}.`;
   if (!day) return '';
-  return day.sky === 'clear' ? 'Clear skies.' : day.sky === 'partly' ? 'Some sun.' : day.sky === 'fog' ? 'Foggy.' : 'Dry and grey.';
+  return day.sky === 'clear' ? tr`Clear skies.` : day.sky === 'partly' ? tr`Some sun.` : day.sky === 'fog' ? tr`Foggy.` : tr`Dry and grey.`;
 }
 
 /** Gaps of at least `min` minutes inside the waking hours. */

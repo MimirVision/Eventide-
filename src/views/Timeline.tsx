@@ -5,7 +5,7 @@ import { moonEvent, moonPhase } from '../core/astro.ts';
 import { briefing, endWords } from '../core/briefing.ts';
 import { DAY_MS, dow, fromDay, toDay, weekNumber, type Day } from '../core/cal.ts';
 import { toHex } from '../core/color.ts';
-import { many, span, unbroken } from '../core/locale.ts';
+import { many, span, unbroken, within } from '../core/locale.ts';
 import { wallToUtc } from '../core/tz.ts';
 import type { Occ } from '../core/types.ts';
 import { showTemp, SKY_NAME } from '../core/weather.ts';
@@ -326,7 +326,7 @@ export function Timeline() {
   const { y: ly } = fromDay(lead);
   return (
     <div class="timeline">
-      <div class="scroller" ref={ref} onScroll={onScroll} onClick={click} onKeyDown={step} role="region" onFocusIn={enter} onFocusOut={(e) => !inner.current!.contains(e.relatedTarget as Node | null) && setKeyed(null)} tabIndex={keyed !== null && days.includes(keyed) ? -1 : 0} aria-label="Days">
+      <div class="scroller" ref={ref} onScroll={onScroll} onClick={click} onKeyDown={step} role="region" onFocusIn={enter} onFocusOut={(e) => !inner.current!.contains(e.relatedTarget as Node | null) && setKeyed(null)} tabIndex={keyed !== null && days.includes(keyed) ? -1 : 0} aria-label={tr`Days`}>
         <div class="strip" ref={inner} style={`height:${PAST * 2}px`}>
           {/* One flat list: a day keeps its place in the page while others come and go. */}
           {days.flatMap((d) => [
@@ -341,7 +341,7 @@ export function Timeline() {
             <path d="M0 0H390V4C350 9 322 8 280 5S190 0 140 4 60 10 0 5Z" />
           </svg>
         </div>
-        <button class="head-title" onClick={() => show('month')} aria-label={`${names.value.month(lead)} ${ly}, open month view`}>
+        <button class="head-title" onClick={() => show('month')} aria-label={tr`${names.value.month(lead)} ${ly}, open month view`}>
           <Title text={names.value.month(lead)} order={ly * 12 + fromDay(lead).m} small={ly !== fromDay(t).y && String(ly)} />
         </button>
         <HeadActions />
@@ -371,7 +371,7 @@ function SkyPanel({ top, h, width, fit }: { top: number; h: number; width: numbe
           <p class="brief">{unbroken(text)}</p>
           {mode.value === 'sample' && (
             <button class="sample" onClick={() => push({ kind: 'connect' })}>
-              Sample calendar. Use your own
+              {tr`Sample calendar. Use your own`}
             </button>
           )}
         </div>
@@ -421,7 +421,7 @@ function Band({ d, top, h, width, next, tab }: { d: Day; top: number; h: number;
   const ribbons = all.filter((r) => isBar(r) && laneOf(r.occ!) < LINES);
   const holiday = rows[0]?.kind === 'holiday' ? rows[0].text : '';
   const items = all.length - (holiday ? 1 : 0);
-  const label = [isToday && 'Today', n.full(d), holiday, items ? many(items, 'item') : 'nothing planned'].filter(Boolean).join(', ');
+  const label = [isToday && tr`Today`, n.full(d), holiday, items ? many(items, 'item') : tr`nothing planned`].filter(Boolean).join(', ');
 
   return (
     <section ref={el} class={`band${isToday ? ' today' : ''}${drop ? ' drop' : ''}${d < t ? ' gone' : ''}`} data-day={d} style={`top:${top}px;height:${h}px;--bg:${dayBg(d)};--ink:${dayInk(d)}`}>
@@ -449,7 +449,7 @@ function Band({ d, top, h, width, next, tab }: { d: Day; top: number; h: number;
       <div class="band-in">
         <button class="date" aria-label={label} tabIndex={tab}>
           <i>
-            {isToday ? 'Today' : n.weekday(d, 'short')}
+            {isToday ? tr`Today` : n.weekday(d, 'short')}
           </i>
           <b data-num style={`font-weight:${Math.round(410 + load * 290)}`}>{num}</b>
           {weekNo > 0 && <u>{tr`week ${weekNo}`}</u>}
@@ -469,12 +469,12 @@ function Band({ d, top, h, width, next, tab }: { d: Day; top: number; h: number;
         <div class="wx">
           {wx && (
             <>
-              <WxIcon sky={wx.sky} size={19} label={SKY_NAME[wx.sky]} />
+              <WxIcon sky={wx.sky} size={19} label={tr(SKY_NAME[wx.sky])} />
               <span>{showTemp(wx.hi, fahrenheit.value)}</span>
             </>
           )}
           {moon && (
-            <span class="moonmark" title={{ new: 'New moon', full: 'Full moon', first: 'First quarter', last: 'Last quarter' }[moon]}>
+            <span class="moonmark" title={{ new: tr`New moon`, full: tr`Full moon`, first: tr`First quarter`, last: tr`Last quarter` }[moon]}>
               <Moon phase={moonPhase(wallToUtc(zone.value, d * DAY_MS + DAY_MS / 2))} size={13} south={place.value.lat < 0} />
             </span>
           )}
@@ -499,14 +499,14 @@ function Line({ r, d, next, tab }: { r: Row; d: Day; next: Occ | null; tab?: num
   const past = d === today.value && isPast(r);
   let more = '';
   if (detail && o) {
-    more = live ? `until ${endWords(o, d, n)}` : `in ${span(Math.max(1, Math.round((o.start - now.value) / 60_000)))}`;
+    more = live ? tr`until ${endWords(o, d, n)}` : tr`in ${span(Math.max(1, Math.round((o.start - now.value) / 60_000)))}`;
     if (o.ev.place) more += ` · ${whereOf(o, true)}`;
   }
   return (
     <li class={`ln ${r.kind}${past ? ' past' : ''}${r.done ? ' done' : ''}${o?.ev.free ? ' free' : ''}${o && carried.value === o.id ? ' lifted' : ''}`} data-occ={o?.id}>
-      {live ? <time>Now</time> : <At t={r.time} />}
+      {live ? <time>{tr`Now`}</time> : <At t={r.time} />}
       {r.kind === 'todo' ? (
-        <button class="tick" aria-label={r.done ? `Mark ${r.text} as not done` : `Mark ${r.text} as done`} aria-pressed={r.done} tabIndex={tab} onClick={() => tickTodo(o!)} style={tint(o!)}>
+        <button class="tick" aria-label={r.done ? tr`Mark as not done: ${r.text}` : tr`Mark as done: ${r.text}`} aria-pressed={r.done} tabIndex={tab} onClick={() => tickTodo(o!)} style={tint(o!)}>
           <Icon name="check" size={11} />
         </button>
       ) : r.kind === 'birthday' ? (
@@ -517,7 +517,7 @@ function Line({ r, d, next, tab }: { r: Row; d: Day; next: Occ | null; tab?: num
       <button class="name" tabIndex={tab}>
         <span>{r.text}</span>
         {isBar(r) && <em>{goesOn(r)}</em>}
-        {r.late && <em>from {today.value - o!.day < 7 ? n.weekday(o!.day, 'short') : n.dayMonth(o!.day, 'short')}</em>}
+        {r.late && <em>{tr`from ${today.value - o!.day < 7 ? within(n.weekday(o!.day, 'short')) : n.dayMonth(o!.day, 'short')}`}</em>}
       </button>
       {detail && <small class="more">{more}</small>}
     </li>
@@ -530,6 +530,6 @@ function monthLine(y: number, m: number): string {
   const list = store.range(from, to).filter((o) => o.day >= from || o.allDay);
   let free = 0;
   for (let d = from; d <= to; d++) if (dow(d) > 4 && !store.day(d).some((o) => !o.ev.free)) free++;
-  if (!list.length) return to < today.value ? 'Nothing that month' : 'Nothing planned yet';
-  return `${list.length} planned${free ? `, ${many(free, 'open weekend day')}` : ''}`;
+  if (!list.length) return to < today.value ? tr`Nothing that month` : tr`Nothing planned yet`;
+  return `${tr`${list.length} planned`}${free ? `, ${many(free, 'open weekend day')}` : ''}`;
 }

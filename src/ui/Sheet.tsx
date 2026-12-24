@@ -2,6 +2,7 @@
 import type { ComponentChild, ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { toHex, type LCH } from '../core/color.ts';
+import { tr } from '../core/words.ts';
 import { gone, pop } from '../state.ts';
 import { Icon } from './Icon.tsx';
 import { useBack } from './keyboard.ts';
@@ -76,7 +77,7 @@ export function Sheet({ n, leaving, title, side, children, footer, tall, tone, l
           <header class="sheet-head">
             <h2>{title}</h2>
             {side}
-            <button class="round" onClick={close} aria-label="Close" aria-keyshortcuts="Escape">
+            <button class="round" onClick={close} aria-label={tr`Close`} aria-keyshortcuts="Escape">
               <Icon name="x" size={19} />
             </button>
           </header>

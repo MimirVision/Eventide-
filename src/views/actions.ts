@@ -1,7 +1,7 @@
 /** Menus and sharing for events, used from every view. */
 import { DAY_MS } from '../core/cal.ts';
 import { yearOf } from '../core/find.ts';
-import { distant, many, span } from '../core/locale.ts';
+import { cap, distant, many, span } from '../core/locale.ts';
 import { describeRule } from '../core/nlp.ts';
 import type { RRule } from '../core/rrule.ts';
 import { plainTitle, todoState } from '../core/store.ts';
@@ -15,8 +15,8 @@ import type { Point } from '../ui/press.ts';
 export function whenText(o: Occ, brief = false): string {
   const n = names.value;
   const short = (d: number) => n.date(d, today.value);
-  if (o.endDay > o.day) return o.allDay ? `${short(o.day)} – ${short(o.endDay)}` : `${short(o.day)} ${n.time(o.startMin)} – ${short(o.endDay)} ${n.time(o.endMin)}`;
-  const on = brief ? short(o.day) : n.full(o.day, distant(o.day, today.value));
+  if (o.endDay > o.day) return cap(o.allDay ? `${short(o.day)} – ${short(o.endDay)}` : `${short(o.day)} ${n.time(o.startMin)} – ${short(o.endDay)} ${n.time(o.endMin)}`);
+  const on = brief ? cap(short(o.day)) : n.full(o.day, distant(o.day, today.value));
   return o.allDay ? on : `${on}, ${n.range(o.startMin, o.endMin)}`;
 }
 
@@ -86,7 +86,7 @@ export function eventMenu(o: Occ | null, p?: Point, node?: Element): void {
     title: plainTitle(o.ev.title),
     sub: whenText(o, true),
     items: [
-      ...(todo ? [{ label: todo === 'done' ? tr`Not done` : tr`Done`, icon: 'check', run: () => tickTodo(o) }] : []),
+      ...(todo ? [{ label: todo === 'done' ? tr`Not done` : tr`Done¦a to-do`, icon: 'check', run: () => tickTodo(o) }] : []),
       ...(edit ? [{ label: tr`Edit`, icon: 'pencil-simple', run: () => push({ kind: 'edit', draft: draftOf(o), occ: o }) }] : []),
       { label: tr`Copy`, icon: 'copy', run: () => copy(o) },
       { label: tr`Share as text`, icon: 'export', run: () => void shareText(eventText(o)) },

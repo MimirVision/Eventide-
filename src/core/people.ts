@@ -24,6 +24,14 @@ export function mentions(o: Occ, name: string): boolean {
   return re.test(o.ev.title) || o.ev.people.some((p) => re.test(p.name));
 }
 
+/** Names with an s of their own at the end: in the north and in German, all others get it when something is theirs. */
+const OWN_S = /(?:^|[\s-])(?:agnes|alexis|anders|andr[eé]as|aris|barnabas|boris|carlos|charles|chris|claus|cornelius|denn?is|doris|elias|esaias|frans|hann?es|hans|ines|iris|james|janis|jens|jeremias|johannes|jonas|joris|julius|klaus|kornelius|kris|lars|laurits|linus|lis|louis|lu[ck]as|luis|mads|magnus|mar[ck]us|marius|mat[th]?ias|matt?h?ias|mats|nic?k?las|nikolas|nicholas|niels|nils|rasmus|sakarias|silas|thomas|titus|tob[iy]as|tomas|zacharias)$/i;
+/** "Mia’s birthday", "Mias bursdag" and "Bursdag Mia" are all about Mia. */
+export const whose = (title: string): string => {
+  const m = new RegExp(`^(.+?)([’']s?)?\\s+(${BIRTHDAY})$`, 'i').exec(title);
+  if (m) return !m[2] && /s$/.test(m[1]) && /^(?:bursdag|fødselsdag|födelsedag|geburtstag)/i.test(m[3]) && !OWN_S.test(m[1]) ? m[1].slice(0, -1) : m[1];
+  return title.replace(new RegExp(`^(?:${BIRTHDAY})\\s+(?:(?:of|de|di|van|von|til|for)\\s+)?(?=\\S)`, 'i'), '');
+};
 /** A birthday in the calendar is not a meeting. */
 const seeing = (o: Occ, name: string) => !new RegExp(BIRTHDAY, 'i').test(o.ev.title) && mentions(o, name);
 

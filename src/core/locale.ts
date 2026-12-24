@@ -83,7 +83,8 @@ function fmt(tag: string, o: Style): Intl.DateTimeFormat {
   return f;
 }
 
-const cap = (s: string) => s.charAt(0).toLocaleUpperCase() + s.slice(1);
+/** As the first words of a line. */
+export const cap = (s: string) => s.charAt(0).toLocaleUpperCase() + s.slice(1);
 
 export class Names {
   tag: string;
@@ -138,6 +139,9 @@ export class Names {
     return a === b ? this.time(a) : `${this.time(a)} – ${this.time(b)}`;
   }
 }
+
+/** The name of a day or a month inside a sentence: "Hver mandag". English keeps the capital. */
+export const within = (name: string): string => (lang.value === 'en' ? name : name.charAt(0).toLocaleLowerCase() + name.slice(1));
 
 /** "Monday, Tuesday and Friday" */
 export const andList = (words: string[]): string => (words.length < 2 ? words.join('') : tr`${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`);

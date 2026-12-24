@@ -9,10 +9,11 @@ import { batch, effect } from '@preact/signals';
 import { splitIcs } from '../core/bundle.ts';
 import { calendarLink, isOutlook, newUid, withUid, type Change } from '../core/event.ts';
 import { parseICS, text } from '../core/ics.ts';
-import { many } from '../core/locale.ts';
+import { andList, many } from '../core/locale.ts';
 import { merge3, sameEvent } from '../core/merge.ts';
 import { plainTitle } from '../core/store.ts';
 import { resKey, type Calendar, type Resource } from '../core/types.ts';
+import { tr } from '../core/words.ts';
 import { local, mode, outbox, say, store } from '../state.ts';
 import { account, LEAVING, links, remote, setSync, stuck, sync } from './account.ts';
 import { api, bodyOf, changesSince, del, feel, fetchBetween, fetchEvents, icsOf, listAll, listCalendars, pathOf, put, stop, Trouble, type Listed, type Remote, type Shelf } from './dav.ts';
@@ -35,12 +36,11 @@ const tick = (): number => (clock = Math.max(Date.now(), clock + 1));
 
 const titleOf = (ics: string | null | undefined): string => {
   const ev = ics && parseICS(ics).flatMap((c) => c.comps).find((c) => c.name === 'VEVENT');
-  return (ev && plainTitle(text(ev, 'SUMMARY'))) || 'An event';
+  return (ev && plainTitle(text(ev, 'SUMMARY'))) || tr`An event`;
 };
-const quoted = (ics: string | null | undefined) => `“${titleOf(ics)}”`;
+const quoted = (ics: string | null | undefined) => tr`“${titleOf(ics)}”`;
 const isRemote = (calId: string) => store.calendar(calId)?.source === 'icloud';
 const dir = (href: string) => href.slice(0, href.lastIndexOf('/') + 1);
-const list = (x: string[]) => (x.length < 2 ? (x[0] ?? 'version') : `${x.slice(0, -1).join(', ')} and ${x[x.length - 1]}`);
 
 // ---------------------------------------------------------------- the queue of edits
 
@@ -187,10 +187,10 @@ function refuse(q: Queued, why: string, status = 0): void {
 }
 function reason(q: Queued, status: number): string {
   const name = quoted(q.ics ?? q.base);
-  const cal = store.calendar(q.calId)?.name ?? 'that calendar';
-  if (status === 403) return `${name} could not be saved: ${cal} does not allow it`;
-  if (status === 413) return `${name} could not be saved: it is too large`;
-  return `${name} could not be saved: the calendar server said no (${status})`;
+  const cal = store.calendar(q.calId)?.name ?? tr`that calendar`;
+  if (status === 403) return tr`${name} could not be saved: ${cal} does not allow it`;
+  if (status === 413) return tr`${name} could not be saved: it is too large`;
+  return tr`${name} could not be saved: the calendar server said no (${status})`;
 }
 
 /** What the server has at this address now, or null for nothing. */
@@ -216,8 +216,8 @@ async function send(q: Queued): Promise<void> {
     // Same event under a new version number is nothing a person would call a change.
     if ((q.base && sameEvent(q.base, theirs.ics)) || ours(q, theirs)) return send({ ...q, etag: theirs.etag, base: theirs.ics });
     settle({ ...q, rev: queue.get(q.key)?.rev ?? q.rev }, theirs);
-    say(`${quoted(theirs.ics)} was just changed on another device, so it was kept`, {
-      label: 'Delete anyway',
+    say(tr`${quoted(theirs.ics)} was just changed on another device, so it was kept`, {
+      label: tr`Delete anyway`,
       run: () => {
         const change = [{ calId: q.calId, href: q.href, ics: null }];
         outbox.push(change, store.apply(change));
@@ -259,7 +259,7 @@ async function reconcile(q: Queued, theirs: Remote | null): Promise<void> {
   if (!theirs) {
     if (!q.etag) return q.renamed ? refuse(q, reason(q, 412), 412) : rename(now); // the address is free, so the id must be in use elsewhere
     if (mine === q.base) return settle(now, null); // nothing was changed here after all
-    say(`${quoted(mine)} had been deleted on another device. Your change brought it back`);
+    say(tr`${quoted(mine)} had been deleted on another device. Your change brought it back`);
     return go(now);
   }
   // Same event under a new version number is nothing a person would call a change.
@@ -272,7 +272,7 @@ async function reconcile(q: Queued, theirs: Remote | null): Promise<void> {
   store.add([r]);
   later(db.putResources([r]));
   tell({ put: [r] });
-  say(m.clash.length ? `${quoted(m.ics)} was also changed on another device. Your ${list(m.clash)} was kept` : `${quoted(m.ics)} was also changed on another device. Both changes are in`);
+  say(m.clash.length ? tr`${quoted(m.ics)} was also changed on another device. Your ${andList(m.clash.map((x) => tr(`${x}¦of an event`)))} was kept` : tr`${quoted(m.ics)} was also changed on another device. Both changes are in`);
   return go({ ...now, ics: m.ics });
 }
 
@@ -345,7 +345,7 @@ async function collect(row: CalendarRow, hrefs: string[]): Promise<number> {
       const told = new Set([...gone, ...got.map((g) => g.href)]);
       open += p.filter((h) => !told.has(h)).length;
       done += p.length;
-      if (hrefs.length > BATCH) setSync({ note: `${row.name}: ${done} of ${hrefs.length}` });
+      if (hrefs.length > BATCH) setSync({ note: tr`${row.name}: ${done} of ${hrefs.length}` });
     }
   };
   await Promise.all([lane(), lane(), lane()]);
@@ -394,7 +394,7 @@ async function take({ list: found, unclear }: Shelf): Promise<void> {
   for (const id of [...rows.keys()].filter((k) => k.startsWith('ic:') && !found.some((f) => f.cal.id === k) && !unclear.includes(k.slice(3)))) {
     // Deleted, or no longer shared with this person.
     const lost = [...queue.keys()].filter((k) => k.startsWith(`${id}\n`));
-    if (lost.length) say(`${store.calendar(id)?.name ?? 'A calendar'} is no longer there. ${many(lost.length, 'change')} could not be sent`, undefined, 6500);
+    if (lost.length) say(tr`${store.calendar(id)?.name ?? tr`A calendar`} is no longer there. ${many(lost.length, 'change')} could not be sent`, undefined, 6500);
     drop(lost);
     for (const h of known(id)) etags.delete(resKey(id, h));
     rows.delete(id);
@@ -475,10 +475,10 @@ async function feeds(byHand: boolean): Promise<void> {
 async function subscribe(link: string): Promise<string> {
   const url = calendarLink(link);
   const here = [...rows.values()].find((r) => r.source === 'feed' && r.url === url);
-  if (here) throw new Error(`You already have that one. It is called ${store.calendar(here.id)?.name ?? here.name}.`);
+  if (here) throw new Error(tr`You already have that one. It is called ${store.calendar(here.id)?.name ?? here.name}.`);
   const id = `feed-${Date.now().toString(36)}`;
   const used = new Set(store.calendars.value.map((c) => c.color));
-  const name = await readFeed({ id, key: id, name: 'Subscribed calendar', color: COLORS.find((c, i) => i % 2 && !used.has(c)) ?? COLORS[9], source: 'feed', url, readOnly: true, shared: false, order: 200 + rows.size }, true);
+  const name = await readFeed({ id, key: id, name: tr`Subscribed calendar`, color: COLORS.find((c, i) => i % 2 && !used.has(c)) ?? COLORS[9], source: 'feed', url, readOnly: true, shared: false, order: 200 + rows.size }, true);
   tell('anew');
   return name;
 }

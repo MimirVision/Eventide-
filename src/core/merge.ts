@@ -15,6 +15,8 @@ const GROUP: Record<string, string> = {
   SUMMARY: 'title', DESCRIPTION: 'notes', RRULE: 'repeat', EXRULE: 'repeat', URL: 'link', STATUS: 'status', TRANSP: 'status',
   'X-APPLE-TRAVEL-DURATION': 'travel time', 'X-APPLE-TRAVEL-START': 'travel time',
 };
+/** What can be said to clash, for the languages to know. */
+export const PARTS = [...new Set(Object.values(GROUP)), 'details', 'alerts'];
 const HOUSEKEEPING = new Set(['DTSTAMP', 'LAST-MODIFIED', 'SEQUENCE', 'CREATED', 'UID', 'RECURRENCE-ID']);
 const DATES = new Set(['EXDATE', 'RDATE']);
 

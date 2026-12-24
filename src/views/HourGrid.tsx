@@ -8,6 +8,7 @@ import { plainTitle } from '../core/store.ts';
 import { utcToWall, wallMinutes } from '../core/tz.ts';
 import type { Occ } from '../core/types.ts';
 import { showers } from '../core/weather.ts';
+import { tr } from '../core/words.ts';
 import { fitWords } from '../ui/fit.ts';
 import { clamp, mouse, wide as broad } from '../ui/motion.ts';
 import { onPinch } from '../ui/pinch.ts';
@@ -294,7 +295,7 @@ export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, c
             {hv?.day === d && (
               <div class="blk hover" style={`top:${y(hv.from)}px;height:${Math.max(18, y(hv.to) - y(hv.from) - 2)}px;left:1px;width:calc(100% - 3px);--c:${hv.occ ? colorOf(hv.occ) : 'currentColor'}`}>
                 <em>{n.time(hv.from)}{hv.kind === 'move' ? '' : ` – ${n.time(hv.to)}`}</em>
-                <b>{hv.occ ? plainTitle(hv.occ.ev.title) : 'New'}</b>
+                <b>{hv.occ ? plainTitle(hv.occ.ev.title) : tr`New`}</b>
               </div>
             )}
             {isToday && nowMin.value >= h0 * 60 && nowMin.value <= h1 * 60 && <i class="hnow" style={`top:${y(nowMin.value)}px`} />}

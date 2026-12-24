@@ -8,7 +8,7 @@ import { contacts, suggestFriends } from '../src/core/people.ts';
 import { parseRule } from '../src/core/rrule.ts';
 import { Store } from '../src/core/store.ts';
 import { wallToUtc, zoneFor } from '../src/core/tz.ts';
-import { DEMO_CALENDARS, DEMO_FRIENDS, demoResources } from '../src/data/demo.ts';
+import { DEMO_FRIENDS, demoCalendars, demoResources } from '../src/data/demo.ts';
 
 const zone = zoneFor('Europe/Oslo')!;
 const today = toDay(2026, 12, 22);
@@ -17,7 +17,7 @@ const fresh = () => {
   setHomeZone('Europe/Oslo');
   const s = new Store();
   s.zone = zone;
-  s.reset(DEMO_CALENDARS, demoResources(today, 'Europe/Oslo'));
+  s.reset(demoCalendars(), demoResources(today, 'Europe/Oslo'));
   return s;
 };
 const utc = (d: number, h: number, m = 0) => wallToUtc(zone, d * DAY_MS + (h * 60 + m) * 60_000);
@@ -61,7 +61,7 @@ describe('store', () => {
 describe('whatever reads the calendar', () => {
   it('hears of every change, also when it found nothing or a remembered answer', () => {
     const s = fresh();
-    s.reset(DEMO_CALENDARS, []);
+    s.reset(demoCalendars(), []);
     const empty = toDay(2031, 5, 14);
     const seen = { day: 0, load: 0, hidden: 0, events: 0 };
     s.load(empty);
@@ -112,7 +112,7 @@ describe('words about the day', () => {
   it('knows what is left over from the day before', () => {
     const s = new Store();
     s.zone = zone;
-    s.reset(DEMO_CALENDARS, []);
+    s.reset(demoCalendars(), []);
     const base = { ...draftOf(fresh().day(today)[0]), calId: 'home', rule: null, alarms: [], travel: 0 };
     const at = (d: number, h: number) => d * DAY_MS + h * 3_600_000;
     const add = (title: string, a: number, b: number) => s.apply([{ calId: 'home', href: `/home/${title}.ics`, ics: createIcs({ ...base, title, start: a, end: b }).ics }]);
@@ -150,7 +150,7 @@ describe('people', () => {
   it('finds names in other languages, and does not take a birthday for a visit', () => {
     const s = new Store();
     s.zone = zone;
-    s.reset(DEMO_CALENDARS, []);
+    s.reset(demoCalendars(), []);
     const base = { ...draftOf(fresh().day(today)[0]), calId: 'home', alarms: [], travel: 0 };
     const add = (title: string, d: number, rule = '') => s.apply([{ calId: 'home', href: `/home/${title}${d}.ics`, ics: createIcs({ ...base, title, start: d * DAY_MS + 12 * 3_600_000, end: d * DAY_MS + 13 * 3_600_000, rule: rule ? parseRule(rule) : null }).ics }]);
     for (const d of [today - 3, today - 9]) {

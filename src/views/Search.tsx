@@ -1,12 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { find, yearOf } from '../core/find.ts';
 import { goal } from '../core/goal.ts';
-import { many, relativeDay } from '../core/locale.ts';
+import { cap, many, relativeDay } from '../core/locale.ts';
 import { parseQuick } from '../core/nlp.ts';
 import { plainTitle } from '../core/store.ts';
 import { suggestFriends } from '../core/people.ts';
 import { often, suggestPlaces } from '../core/suggest.ts';
 import type { Occ } from '../core/types.ts';
+import { tr, trx } from '../core/words.ts';
 import { Chip } from '../ui/bits.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { byKeys, handTo, through } from '../ui/keyboard.ts';
@@ -35,13 +36,16 @@ export function Search({ n, leaving, text = '' }: { n: number; leaving?: boolean
   const { friends } = settings.value;
   const ideas = useMemo<[string, string[]][]>(
     () => [
-      ['People', [...friends.map((f) => f.name), ...suggestFriends(store, friends, t)].slice(0, 8)],
-      ['Places', suggestPlaces(store, '', 6)],
-      ['Often', often(store, now.peek(), 8).map((h) => h.title)],
+      [tr`People`, [...friends.map((f) => f.name), ...suggestFriends(store, friends, t)].slice(0, 8)],
+      [tr`Places`, suggestPlaces(store, '', 6)],
+      [tr`Often`, often(store, now.peek(), 8).map((h) => h.title)],
     ],
     [v, t, friends],
   );
   const p = r.pattern;
+  const name = p && <b>{p.title}</b>;
+  const count = p && (p.year > 1 ? many(p.year, 'time') : p.year ? tr`once` : tr`not once`);
+  const told = p && (!p.year || !p.gap ? trx`${name}: ${count} in the past year.` : p.gap === 1 ? trx`${name}: ${count} in the past year, about every day.` : trx`${name}: ${count} in the past year, about every ${p.gap} days.`);
   const aim = useMemo(() => {
     const { tag, region, dayFirst, h12 } = locale.value;
     const text = q.trim();
@@ -62,7 +66,7 @@ export function Search({ n, leaving, text = '' }: { n: number; leaving?: boolean
     if (aim) go();
     else if (first) open(first);
   };
-  const day = (o: Occ) => w.day(o.day, { weekday: 'short', day: 'numeric', month: 'short', ...(yearOf(o.day) !== yearOf(t) ? { year: 'numeric' } : {}) });
+  const day = (o: Occ) => cap(w.day(o.day, { weekday: 'short', day: 'numeric', month: 'short', ...(yearOf(o.day) !== yearOf(t) ? { year: 'numeric' } : {}) }));
   const list = (title: string, all: Occ[], k: 'ahead' | 'past') =>
     all.length > 0 && (
       <section>
@@ -85,7 +89,7 @@ export function Search({ n, leaving, text = '' }: { n: number; leaving?: boolean
                   </em>
                 </span>
               </button>
-              <button class="round" aria-label={`Show ${plainTitle(o.ev.title)} among the days`} onClick={() => { pop(n); view.value = 'timeline'; goTo(o.day); }}>
+              <button class="round" aria-label={tr`Show ${plainTitle(o.ev.title)} among the days`} onClick={() => { pop(n); view.value = 'timeline'; goTo(o.day); }}>
                 <Icon name="arrow-right" size={17} />
               </button>
             </li>
@@ -101,17 +105,17 @@ export function Search({ n, leaving, text = '' }: { n: number; leaving?: boolean
               if (byKeys.on) handTo(() => rows[next]?.querySelector('button'));
             }}
           >
-            Show {Math.min(60, all.length - more[k])} more
+            {tr`Show ${Math.min(60, all.length - more[k])} more`}
           </button>
         )}
       </section>
     );
   return (
-    <Sheet n={n} leaving={leaving} label="Search" class="search" tall>
+    <Sheet n={n} leaving={leaving} label={tr`Search`} class="search" tall>
       <form class="sbar" role="search" onKeyDown={keys} onSubmit={(e) => { e.preventDefault(); search(); }}>
         <Icon name="magnifying-glass" size={20} />
-        <input ref={input} type="search" value={q} onInput={(e) => setQ(e.currentTarget.value)} placeholder="Events, people, places, a date" aria-label="Search" enterkeyhint="search" autocomplete="off" autocorrect="off" />
-        <button type="button" class="round" onClick={() => (q ? (setQ(''), input.current?.focus()) : pop(n))} aria-label={q ? 'Clear' : 'Close'}>
+        <input ref={input} type="search" value={q} onInput={(e) => setQ(e.currentTarget.value)} placeholder={tr`Events, people, places, a date`} aria-label={tr`Search`} enterkeyhint="search" autocomplete="off" autocorrect="off" />
+        <button type="button" class="round" onClick={() => (q ? (setQ(''), input.current?.focus()) : pop(n))} aria-label={q ? tr`Clear¦the text` : tr`Close`}>
           <Icon name="x" size={18} />
         </button>
       </form>
@@ -132,7 +136,7 @@ export function Search({ n, leaving, text = '' }: { n: number; leaving?: boolean
               </span>
               <span class="fbody">
                 <b>{aim.month ? w.day(aim.day, { month: 'long', year: 'numeric' }) : w.full(aim.day, yearOf(aim.day) !== yearOf(t))}</b>
-                <em>{aim.month ? 'Go to the month' : `Go to the day, ${store.day(aim.day).length ? many(store.day(aim.day).length, 'event') : 'nothing planned'}`}</em>
+                <em>{aim.month ? tr`Go to the month` : tr`Go to the day, ${store.day(aim.day).length ? many(store.day(aim.day).length, 'event') : tr`nothing planned`}`}</em>
               </span>
               <Icon name="arrow-right" size={17} />
             </button>
@@ -141,14 +145,14 @@ export function Search({ n, leaving, text = '' }: { n: number; leaving?: boolean
       )}
       {p && (
         <p class="insight">
-          <b>{p.title}</b>: {p.year > 1 ? many(p.year, 'time') : p.year ? 'once' : 'not once'} in the past year{p.year && p.gap ? `, about every ${p.gap === 1 ? 'day' : `${p.gap} days`}` : ''}.
-          {p.last && ` Last ${relativeDay(p.last.day, t).toLowerCase()}.`}
-          {p.next && ` Next ${relativeDay(p.next.day, t).toLowerCase()}.`}
+          {told}
+          {p.last && ` ${tr`Last ${relativeDay(p.last.day, t).toLowerCase()}.`}`}
+          {p.next && ` ${tr`Next ${relativeDay(p.next.day, t).toLowerCase()}.`}`}
         </p>
       )}
-      {list('Coming up', r.ahead, 'ahead')}
-      {list('Earlier', r.past, 'past')}
-      {q.trim() && !aim && !r.ahead.length && !r.past.length && <p class="nothing">Nothing with “{q.trim()}” in it.</p>}
+      {list(tr`Coming up`, r.ahead, 'ahead')}
+      {list(tr`Earlier`, r.past, 'past')}
+      {q.trim() && !aim && !r.ahead.length && !r.past.length && <p class="nothing">{tr`Nothing with “${q.trim()}” in it.`}</p>}
     </Sheet>
   );
 }

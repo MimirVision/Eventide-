@@ -2,7 +2,7 @@
 import { signal } from '@preact/signals';
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 import { daysInMonth, dow, fromDay, monthIndex, monthStart, startOfWeek, weekNumber, type Day } from '../core/cal.ts';
-import { relativeDay } from '../core/locale.ts';
+import { relativeDay, within } from '../core/locale.ts';
 import { smooth } from '../core/waves.ts';
 import type { Occ } from '../core/types.ts';
 import { showTemp } from '../core/weather.ts';
@@ -55,8 +55,8 @@ export function CalendarChips() {
     return () => el.removeEventListener('wheel', turn);
   }, []);
   return (
-    <div class="chips" ref={row} role="group" aria-label="Show one calendar">
-      <Chip on={!only.value} onClick={() => (only.value = null)}>All</Chip>
+    <div class="chips" ref={row} role="group" aria-label={tr`Show one calendar`}>
+      <Chip on={!only.value} onClick={() => (only.value = null)}>{tr`All`}</Chip>
       {cals.map((c) => (
         <Chip key={c.id} on={only.value === c.id} color={c.color} onClick={() => (only.value = only.value === c.id ? null : c.id)}>
           {c.name}
@@ -162,7 +162,7 @@ export function MonthView({ bare = false }: { bare?: boolean }) {
     <div class={`month${detail ? ' detail' : ''}${bare ? ' bare' : ''}`} style={`${skyVars.value};--gut:${gut}px`}>
       <Stars h={150} />
       <header class="head">
-        <button class="head-title" onClick={() => show('year')} aria-label={`${n.month(picked)} ${y}, open year view`}>
+        <button class="head-title" onClick={() => show('year')} aria-label={tr`${n.month(picked)} ${y}, open year view`}>
           <Title text={n.month(picked)} order={index} small={y !== fromDay(t).y && String(y)} />
         </button>
         <Turn what="month" by={(x) => pick(dayInMonth(index + x, focus.peek()))} />
@@ -178,7 +178,7 @@ export function MonthView({ bare = false }: { bare?: boolean }) {
         ))}
       </div>
       <div class="month-pages" ref={wrap} onKeyDown={step}>
-        <Pager axis="y" index={index} min={base - RANGE} max={base + RANGE} keep={from === null ? null : monthIndex(from)} onNear={(i) => pick(dayInMonth(i, focus.peek()))} onIndex={() => undefined} deep={60} label="Months">
+        <Pager axis="y" index={index} min={base - RANGE} max={base + RANGE} keep={from === null ? null : monthIndex(from)} onNear={(i) => pick(dayInMonth(i, focus.peek()))} onIndex={() => undefined} deep={60} label={tr`Months`}>
           {(i, size) => <Sea key={i} index={i} rel={i - base} w={size.w} h={size.h} gut={gut} picked={picked} detail={detail} bare={bare} />}
         </Pager>
       </div>
@@ -397,7 +397,7 @@ function Sea({ index, rel, w, h, gut, picked, detail, bare }: { index: number; r
         const load = levels[i];
         const cls = `cell${d === t ? ' now' : ''}${d === picked ? ' on' : ''}${dropDay.value === d ? ' drop' : ''}`;
         return (
-          <button key={d} class={cls} data-day={d} data-i={i} tabIndex={d === (mine ? picked : first) ? undefined : -1} style={`width:${col}px;height:${rowH}px;color:var(--i${tone(r)})`} aria-label={`${names.value.full(d)}, ${list.length ? `${list.length} planned` : 'open'}`} aria-pressed={d === picked}
+          <button key={d} class={cls} data-day={d} data-i={i} tabIndex={d === (mine ? picked : first) ? undefined : -1} style={`width:${col}px;height:${rowH}px;color:var(--i${tone(r)})`} aria-label={`${names.value.full(d)}, ${list.length ? tr`${list.length} planned` : tr`open`}`} aria-pressed={d === picked}
             onClick={(e) => {
               const id = bare && (e.target as Element).closest<HTMLElement>('[data-occ]')?.dataset.occ;
               const occ = id && store.occurrence(id, d);
@@ -406,7 +406,7 @@ function Sea({ index, rel, w, h, gut, picked, detail, bare }: { index: number; r
               else focus.value = d;
             }}>
             <b data-num style={`font-weight:${Math.round(420 + load * 280)}`}>{k + 1}</b>
-            {detail && bare && cells[i].more > 0 && <em class="over">{roomy ? `${cells[i].more} more` : `+${cells[i].more}`}</em>}
+            {detail && bare && cells[i].more > 0 && <em class="over">{roomy ? tr`${cells[i].more} more` : `+${cells[i].more}`}</em>}
             {detail ? <Titles rows={cells[i].show} more={bare ? 0 : cells[i].more} /> : rowH > 36 && <Dots colors={list.map(colorOf).slice(0, clamp(Math.floor((col - 4) / 10), 2, 4))} />}
           </button>
         );
@@ -463,8 +463,8 @@ function Panel({ d }: { d: Day }) {
     }}>
       <Tide bg={dayBg(d)} ink={dayInk(d)} seed={4} width={size.w || 390}>
         <header>
-          <button aria-label={`Open ${n.full(d)}`}>
-            <b>{isToday ? 'Today' : n.weekday(d)}</b>
+          <button aria-label={tr`Open ${within(n.full(d))}`}>
+            <b>{isToday ? tr`Today` : n.weekday(d)}</b>
             <span>{isToday ? n.dayMonth(d) : `${n.dayMonth(d, 'short')} · ${relativeDay(d, t).toLowerCase()}`}</span>
           </button>
           {wx && (
@@ -485,7 +485,7 @@ function Panel({ d }: { d: Day }) {
               </button>
             </li>
           ))}
-          {!rows.length && <li class="ln rest"><span class="none">Nothing planned</span></li>}
+          {!rows.length && <li class="ln rest"><span class="none">{tr`Nothing planned`}</span></li>}
         </ul>
       </Tide>
     </section>

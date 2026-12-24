@@ -1,7 +1,7 @@
 /** Bringing in a real calendar: iCloud, a link, or a file. */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { many } from '../core/locale.ts';
-import { tr } from '../core/words.ts';
+import { heard, tr, trx } from '../core/words.ts';
 import { account, house, remote, servers, sync } from '../data/account.ts';
 import { forgetAll, importFiles, lock } from '../data/library.ts';
 import { report } from '../data/report.ts';
@@ -32,9 +32,9 @@ export function resume(): void {
   push({ kind: 'connect' });
 }
 
-const said = (e: unknown) => (e instanceof Error && e.message ? e.message : 'That did not work. Try once more.');
+const said = (e: unknown) => (e instanceof Error && e.message ? heard(e.message) : tr`That did not work. Try once more.`);
 
-function FileButton({ label = 'Open a calendar file' }: { label?: string }) {
+function FileButton({ label = tr`Open a calendar file` }: { label?: string }) {
   const input = useRef<HTMLInputElement>(null);
   const [note, setNote] = useState('');
   const open = async (list: FileList | null) => {
@@ -45,7 +45,7 @@ function FileButton({ label = 'Open a calendar file' }: { label?: string }) {
       const n = got.reduce((a, g) => a + g.count, 0);
       popAll();
       goTo(today.value, false);
-      say(`${got.map((g) => g.name).join(', ')}: ${many(n, 'entry', 'entries')} added`);
+      say(tr`${got.map((g) => g.name).join(', ')}: ${many(n, 'entry', 'entries')} added`);
     } catch (e) {
       setNote(said(e));
     }
@@ -84,7 +84,7 @@ function SignIn({ done }: { done: () => void }) {
       if (looking) lock(store.calendars.value.filter((c) => c.source === 'icloud' && !c.readOnly).map((c) => c.id), true);
       setPass('');
       done();
-      say(`Connected. ${many(n, 'calendar')} found`);
+      say(tr`Connected. ${many(n, 'calendar')} found`);
     } catch (err) {
       setNote(said(err));
       void run(form.current, [{ transform: 'none' }, { transform: 'translateX(-9px)' }, { transform: 'translateX(7px)' }, { transform: 'none' }], 380, 'ease-out');
@@ -96,7 +96,7 @@ function SignIn({ done }: { done: () => void }) {
     <form class="signin" ref={form} onSubmit={go}>
       {others.length > 0 && (
         <label class="field">
-          <span>Where your calendars are</span>
+          <span>{tr`Where your calendars are`}</span>
           <select value={server} onChange={(e) => setServer(e.currentTarget.value)}>
             <option value="">iCloud</option>
             {others.map((s) => <option key={s} value={s}>{new URL(s).host}</option>)}
@@ -105,17 +105,17 @@ function SignIn({ done }: { done: () => void }) {
       )}
       {!server && (
         <ol class="steps">
-          <li><span>Open <a href="https://account.apple.com/account/manage" target="_blank" rel="noopener noreferrer">account.apple.com</a> and choose <b>App-Specific Passwords</b>.</span></li>
-          <li><span>Make one, call it Eventide, and copy it.</span></li>
-          <li><span>Paste it here. Your normal Apple password will not work, and should not be typed here.</span></li>
+          <li><span>{trx`Open ${<a href="https://account.apple.com/account/manage" target="_blank" rel="noopener noreferrer">account.apple.com</a>} and choose ${<b>{tr`App-Specific Passwords`}</b>}.`}</span></li>
+          <li><span>{tr`Make one, call it Eventide, and copy it.`}</span></li>
+          <li><span>{tr`Paste it here. Your normal Apple password will not work, and should not be typed here.`}</span></li>
         </ol>
       )}
       <label class="field">
-        <span>{server ? 'Name' : 'Apple Account email'}</span>
+        <span>{server ? tr`Name` : tr`Apple Account email`}</span>
         <input type={(server ? 'text' : 'email') as 'email'} inputMode="email" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck={false} required value={user} onInput={(e) => { setUser(e.currentTarget.value); jot(e.currentTarget.value); }} />
       </label>
       <label class="field">
-        <span>{server ? 'Password' : 'App-specific password'}</span>
+        <span>{server ? tr`Password` : tr`App-specific password`}</span>
         <input type="password" autocomplete="off" required placeholder={server ? '' : 'xxxx-xxxx-xxxx-xxxx'} value={pass} onInput={(e) => setPass(e.currentTarget.value)} />
       </label>
       {!account.value && (
@@ -126,10 +126,10 @@ function SignIn({ done }: { done: () => void }) {
       )}
       {note && <p class="oops" role="alert"><Icon name="warning-circle" size={17} />{note}</p>}
       <button class="primary" disabled={busy || !user.trim() || !pass.trim()}>
-        {busy ? <><span class="bobber" />Looking for your calendars</> : server ? 'Connect' : 'Connect iCloud'}
+        {busy ? <><span class="bobber" />{tr`Looking for your calendars`}</> : server ? tr`Connect` : tr`Connect iCloud`}
       </button>
       <p class="fine">
-        <Icon name="lock-key" size={15} /> The password goes to your own server, which seals it in a cookie on this device and keeps no copy.{!server && ' You can revoke it at Apple whenever you like.'}
+        <Icon name="lock-key" size={15} /> {tr`The password goes to your own server, which seals it in a cookie on this device and keeps no copy.`} {!server && tr`You can revoke it at Apple whenever you like.`}
       </p>
     </form>
   );
@@ -149,7 +149,7 @@ function Subscribe() {
       try {
         const name = await remote.subscribe!(url.trim());
         setUrl('');
-        say(`Subscribed to ${name}`);
+        say(tr`Subscribed to ${name}`);
       } catch (err) {
         setNote(said(err));
       } finally {
@@ -157,20 +157,20 @@ function Subscribe() {
       }
     }}>
       <label class="field">
-        <span>Link to a public calendar</span>
+        <span>{tr`Link to a public calendar`}</span>
         <input type="text" inputMode="url" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck={false} placeholder="webcal://" value={url} onInput={(e) => setUrl(e.currentTarget.value)} />
       </label>
       {note && <p class="oops" role="alert"><Icon name="warning-circle" size={17} />{note}</p>}
-      {url.trim() && <button class="primary small" disabled={busy}>{busy ? 'Fetching' : 'Subscribe'}</button>}
-      <button type="button" class="linkish" aria-expanded={outlook} onClick={() => setOutlook(!outlook)}>How to add a work calendar from Outlook</button>
+      {url.trim() && <button class="primary small" disabled={busy}>{busy ? tr`Fetching` : tr`Subscribe`}</button>}
+      <button type="button" class="linkish" aria-expanded={outlook} onClick={() => setOutlook(!outlook)}>{tr`How to add a work calendar from Outlook`}</button>
       {outlook && (
         <>
           <ol class="steps">
-            <li><span>Open <a href="https://outlook.office.com/calendar" target="_blank" rel="noopener noreferrer">Outlook in the browser</a>, on a computer if you can. Go to <b>Settings</b>, <b>Calendar</b>, <b>Shared calendars</b>.</span></li>
-            <li><span>Under <b>Publish a calendar</b>, choose yours and how much of it to show, and press <b>Publish</b>.</span></li>
-            <li><span>Copy the <b>ICS</b> link and paste it above.</span></li>
+            <li><span>{trx`Open ${<a href="https://outlook.office.com/calendar" target="_blank" rel="noopener noreferrer">{tr`Outlook in the browser`}</a>}, on a computer if you can. Go to ${<b>{tr`Settings`}</b>}, ${<b>{tr`Calendar`}</b>}, ${<b>{tr`Shared calendars`}</b>}.`}</span></li>
+            <li><span>{trx`Under ${<b>{tr`Publish a calendar`}</b>}, choose yours and how much of it to show, and press ${<b>{tr`Publish`}</b>}.`}</span></li>
+            <li><span>{trx`Copy the ${<b>ICS</b>} link and paste it above.`}</span></li>
           </ol>
-          <p class="fine">You can look at it here, and change it in Outlook. Anyone who has the link can read that calendar, so keep it to yourself and ask at work whether you may. Without <b>Publish a calendar</b> in the list, your employer has turned it off.</p>
+          <p class="fine">{trx`You can look at it here, and change it in Outlook. Anyone who has the link can read that calendar, so keep it to yourself and ask at work whether you may. Without ${<b>{tr`Publish a calendar`}</b>} in the list, your employer has turned it off.`}</p>
         </>
       )}
     </form>
@@ -194,44 +194,44 @@ export function Connect({ n, leaving }: { n: number; leaving?: boolean }) {
   }, [leaving]);
   if (PREVIEW)
     return (
-      <Sheet n={n} leaving={leaving} title="Use your own calendar" class="connect">
-        <h3>Now, in this preview</h3>
-        <p>Open an <b>.ics</b> file and the whole app fills with your own events. On a Mac: Calendar, File, Export. The file stays in this browser.</p>
+      <Sheet n={n} leaving={leaving} title={tr`Use your own calendar`} class="connect">
+        <h3>{tr`Now, in this preview`}</h3>
+        <p>{trx`Open an ${<b>.ics</b>} file and the whole app fills with your own events. On a Mac: Calendar, File, Export. The file stays in this browser.`}</p>
         <FileButton />
-        <h3>iCloud, in the installed app</h3>
-        <p>This page is not allowed to talk to Apple, so the live connection only exists in the installed version. There you sign in once with an app-specific password, and every calendar in your iCloud appears, the ones shared with you included. Changes go both ways.</p>
-        <button class="linkish" onClick={() => pop(n)}>Keep looking around</button>
+        <h3>{tr`iCloud, in the installed app`}</h3>
+        <p>{tr`This page is not allowed to talk to Apple, so the live connection only exists in the installed version. There you sign in once with an app-specific password, and every calendar in your iCloud appears, the ones shared with you included. Changes go both ways.`}</p>
+        <button class="linkish" onClick={() => pop(n)}>{tr`Keep looking around`}</button>
       </Sheet>
     );
   return (
-    <Sheet n={n} leaving={leaving} title={acc ? 'Calendars and accounts' : 'Connect a calendar'} class="connect" tall={!acc}>
+    <Sheet n={n} leaving={leaving} title={acc ? tr`Calendars and accounts` : tr`Connect a calendar`} class="connect" tall={!acc}>
       {acc && sync.value.phase !== 'signin' ? (
         <>
           <SyncLine />
           <Stuck />
           {house.value?.open && <p class="callout">{tr`Anyone who finds this address can connect an Apple account of their own here. They do not see your calendars, but they use your server. To keep it for yourself, add ALLOWED_USERS in Cloudflare with your email address.`}</p>}
-          <p class="sub">{acc.user}. {many(store.calendars.value.filter((c) => c.source === 'icloud').length, 'calendar')}, {many(store.resources().length, 'entry', 'entries')} on this device.</p>
+          <p class="sub">{tr`${acc.user}. ${many(store.calendars.value.filter((c) => c.source === 'icloud').length, 'calendar')}, ${many(store.resources().length, 'entry', 'entries')} on this device.`}</p>
           <button class="danger wide" onClick={() => {
             if (!sure) return setSure(true);
-            void (remote.disconnect?.() ?? forgetAll()).then(() => { popAll(); say(mode.value === 'sample' ? 'Signed out. This device is cleared' : 'Signed out. Calendars from files are still here'); });
+            void (remote.disconnect?.() ?? forgetAll()).then(() => { popAll(); say(mode.value === 'sample' ? tr`Signed out. This device is cleared` : tr`Signed out. Calendars from files are still here`); });
           }}>
             <Icon name="sign-out" size={18} />
-            {sure ? (sync.value.waiting ? `Yes, sign out and lose ${many(sync.value.waiting, 'unsent change')}` : 'Yes, sign out') : 'Sign out'}
+            {sure ? (sync.value.waiting ? tr`Yes, sign out and lose ${many(sync.value.waiting, 'unsent change')}` : tr`Yes, sign out`) : tr`Sign out`}
           </button>
         </>
       ) : (
         <>
           {inPhoneBrowser() && (
-            <p class="callout">Add Eventide to your Home Screen first, and connect from there: tap Share (behind the ••• button on newer iPhones), then Add to Home Screen. Safari and the Home Screen app do not share sign-ins.</p>
+            <p class="callout">{tr`Add Eventide to your Home Screen first, and connect from there: tap Share (behind the ••• button on newer iPhones), then Add to Home Screen. Safari and the Home Screen app do not share sign-ins.`}</p>
           )}
           <h3>iCloud</h3>
           <SignIn done={() => pop(n)} />
         </>
       )}
-      <h3>Other calendars</h3>
+      <h3>{tr`Other calendars`}</h3>
       {(acc || mode.value === 'local') && remote.subscribe && <Subscribe />}
       <FileButton />
-      <p class="fine">Files are copied into this device once. They do not follow later changes.</p>
+      <p class="fine">{tr`Files are copied into this device once. They do not follow later changes.`}</p>
       <Report />
     </Sheet>
   );

@@ -3,6 +3,7 @@ import './styles/app.css';
 import { App } from './App.tsx';
 import { ready, start as connect } from './data/icloud.ts';
 import { boot } from './data/library.ts';
+import { tr } from './core/words.ts';
 import { PREVIEW, push, say, settings } from './state.ts';
 import { watchSafeArea } from './ui/hooks.ts';
 import { keepPlace } from './ui/hot.ts';
@@ -27,7 +28,7 @@ async function start() {
 function stayFresh(sw: ServiceWorkerContainer) {
   let had = !!sw.controller;
   sw.addEventListener('controllerchange', () => {
-    if (had) say('There is a new version of Eventide', { label: 'Use it', run: () => location.reload() }, 12_000);
+    if (had) say(tr`There is a new version of Eventide`, { label: tr`Use it`, run: () => location.reload() }, 12_000);
     had = true;
   });
   let looked = Date.now();

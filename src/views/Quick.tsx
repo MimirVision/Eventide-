@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import { DAY_MS, type Day } from '../core/cal.ts';
 import { toHex } from '../core/color.ts';
 import { untilOn } from '../core/event.ts';
-import { andList, distant, relativeDay, span } from '../core/locale.ts';
+import { andList, cap, distant, relativeDay, span } from '../core/locale.ts';
 import { parseQuick, type Parse } from '../core/nlp.ts';
 import { firstOn } from '../core/rrule.ts';
 import { asTodo, plainTitle } from '../core/store.ts';
@@ -223,7 +223,7 @@ export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: a
             <div class="qchips">
               <label class="chip live">
                 <Icon name="calendar-blank" size={16} />
-                {on - today.value >= 0 && on - today.value < 2 ? relativeDay(on, today.value) : n.date(on, today.value)}
+                {on - today.value >= 0 && on - today.value < 2 ? relativeDay(on, today.value) : cap(n.date(on, today.value))}
                 {d.allDay && last > on ? ` – ${n.dayMonth(last, 'short', distant(last, today.value))}` : ''}
                 <Field type="date" value={on} label={tr`Date`} set={(v) => setMan({ ...man, day: v })} />
               </label>

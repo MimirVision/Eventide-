@@ -33,16 +33,13 @@ export const MEET = /https?:\/\/(?:[\w-]+\.)*(?:zoom\.us|teams\.microsoft\.com|t
 export function whereOf(o: Occ, brief = false): string {
   const line = o.ev.place.split('\n')[0].trim();
   const web = /https?:\/\/(?:www\.)?([^\s/]+)\S*/i.exec(line);
-  if (web) return line.replace(web[0], '').replace(/[\s:,;|()–-]+$/, '').trim() || (MEET.test(line) ? 'Video call' : web[1]);
+  if (web) return line.replace(web[0], '').replace(/[\s:,;|()–-]+$/, '').trim() || (MEET.test(line) ? tr`Video call` : web[1]);
   return brief ? line.split(',')[0] : line;
 }
 /** Somewhere a map can find. */
 export const onMap = (place: string): boolean => !/https?:\/\//i.test(place) && !/^(?:(?:microsoft|ms) teams|teams|zoom|google meet|webex|skype|face ?time|online|remote|(?:video|phone|tele)?\s?call|(?:on )?(?:the )?phone|telefon|telephone)(?![\p{L}\d])/iu.test(place.trim());
 
 const NAMED = new RegExp(`(?<!\\p{L})(?:${BIRTHDAY})(?!\\p{L})`, 'iu');
-/** "Mia’s birthday" and "Bursdag Mia" are both about Mia. */
-export const whose = (title: string): string =>
-  title.replace(new RegExp(`(?:[’']s?)?\\s+(?:${BIRTHDAY})$`, 'i'), '').replace(new RegExp(`^(?:${BIRTHDAY})\\s+(?:(?:of|de|di|van|von|til|for)\\s+)?(?=\\S)`, 'i'), '');
 export const isBirthday = (o: Occ) => store.calendar(o.ev.calId)?.source === 'birthdays' || (o.ev.allDay && NAMED.test(o.ev.title));
 
 /** Age on this occurrence, when the series began in the birth year. */
@@ -84,7 +81,7 @@ export function rowsFor(d: Day, only?: string | null): Row[] {
     } else if (o.allDay) allday.push({ key: o.id, kind: 'allday', text: plainTitle(o.ev.title), time: '', occ: o, part: o.endDay > o.day ? [d - o.day + 1, o.endDay - o.day + 1] : undefined });
     else {
       const from = o.day < d;
-      const time = from ? (o.endDay > d ? 'All day' : `– ${n.time(o.endMin)}`) : n.time(o.startMin);
+      const time = from ? (o.endDay > d ? tr`All day` : `– ${n.time(o.endMin)}`) : n.time(o.startMin);
       timed.push({ key: o.id, kind: 'event', text: plainTitle(o.ev.title), time, occ: o, part: o.endDay > o.day ? [d - o.day + 1, o.endDay - o.day + 1] : undefined });
     }
   }

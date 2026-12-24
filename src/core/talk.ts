@@ -79,7 +79,7 @@ export interface Talk {
 
 const w = (s: string) => s.split(' ');
 
-export const BIRTHDAY = 'birthday|anniversary|bursdag|fødselsdag|födelsedag|geburtstag|hochzeitstag|verjaardag|anniversaire|cumpleaños|compleanno|fyll?er år|fylder år|is jarig';
+export const BIRTHDAY = 'birthday|anniversary|bursdag(?:en)?|fødselsdag(?:en)?|födelsedag(?:en)?|geburtstag|hochzeitstag|verjaardag|anniversaire|cumpleaños|compleanno|fyll?er år|fylder år|is jarig';
 /** What stands before the name of someone you meet. */
 export const WITH = 'with|call|meet|see|visit|med|ring|møte?|møt|träffa|hos|mit|bei|treffen|anrufen|avec|chez|voir|con|da|met|bij|bellen';
 

@@ -7,8 +7,10 @@
  */
 import { DAY_MS, addMonths, daysInMonth, dow, fromDay, isoWeek, toDay, type Day } from './cal.ts';
 import { easter, holidaysIn } from './holidays.ts';
+import { andList, within } from './locale.ts';
 import { firstOn, type RRule } from './rrule.ts';
 import { BIRTHDAY, TALK, WITH, bare, spelled, tongues, type Talk } from './talk.ts';
+import { lang, tr } from './words.ts';
 
 export type TokenKind = 'date' | 'time' | 'repeat' | 'place' | 'calendar' | 'alert' | 'length' | 'link';
 export interface Token {
@@ -1419,28 +1421,42 @@ export function parseQuick(input: string, ctx: ParseContext): Parse {
   return out;
 }
 
-/** A plain-English description of a repeat rule. `last` is its last day, already in words. */
+/** Once, every second time, every so many times. */
+export const EVERY = {
+  day: ['Every day', 'Every other day', 'Every {0} days'],
+  week: ['Every week', 'Every other week', 'Every {0} weeks'],
+  month: ['Every month', 'Every other month', 'Every {0} months'],
+  year: ['Every year', 'Every other year', 'Every {0} years'],
+  // From other calendars.
+  hour: ['Every hour', 'Every other hour', 'Every {0} hours'],
+  minute: ['Every minute', 'Every other minute', 'Every {0} minutes'],
+  second: ['Every second', 'Every other second', 'Every {0} seconds'],
+};
+const UNIT: Record<RRule['freq'], keyof typeof EVERY> = { DAILY: 'day', WEEKLY: 'week', MONTHLY: 'month', YEARLY: 'year', HOURLY: 'hour', MINUTELY: 'minute', SECONDLY: 'second' };
+export const NTH = ['', 'first', 'second', 'third', 'fourth', 'fifth'];
+
+/** A repeat rule in words. `last` is its last day, already in words. */
 export function describeRule(r: RRule, names: (i: number, w?: 'long' | 'short') => string, last = ''): string {
-  const every = (unit: string) => (r.interval === 1 ? `Every ${unit}` : r.interval === 2 ? `Every other ${unit}` : `Every ${r.interval} ${unit}s`);
+  let s = tr(EVERY[UNIT[r.freq]][Math.min(r.interval, 3) - 1], r.interval);
   const wds = r.byday.map((b) => b.wd).sort((a, b) => a - b);
-  const listed = (a: string[]) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`);
-  let s: string;
-  if (r.freq === 'DAILY') s = every('day');
-  else if (r.freq === 'WEEKLY') {
-    if (wds.length > 1 && r.count === wds.length && r.interval === 1) return listed(wds.map((i) => names(i, wds.length > 2 ? 'short' : 'long')));
-    if (wds.join() === '0,1,2,3,4' && r.interval === 1) s = 'Every weekday';
-    else if (!wds.length) s = every('week');
-    else if (wds.length === 1 && r.interval <= 2) s = every(names(wds[0], 'long'));
-    else s = `${every('week')} on ${listed(wds.map((i) => names(i, wds.length > 2 ? 'short' : 'long')))}`;
+  const listed = () => andList(wds.map((i) => within(names(i, wds.length > 2 ? 'short' : 'long'))));
+  if (r.freq === 'WEEKLY' && wds.length) {
+    if (wds.length > 1 && r.count === wds.length && r.interval === 1) return cap(listed());
+    if (wds.join() === '0,1,2,3,4' && r.interval === 1) s = tr`Every weekday`;
+    else if (wds.length === 1 && r.interval <= 2) s = r.interval === 1 ? tr`Every ${listed()}` : tr`Every other ${listed()}`;
+    else s = r.interval === 1 ? tr`Every week on ${listed()}` : tr`${s} on ${listed()}`;
   } else if (r.freq === 'MONTHLY') {
-    s = every('month');
-    if (r.byday.length === 1 && r.byday[0].n) s += ` on the ${ordinal(r.byday[0].n)} ${names(r.byday[0].wd, 'long')}`;
-    else if (r.bymonthday.length) s += ` on the ${listed(r.bymonthday.map((d) => (d < 0 ? (d === -1 ? 'last day' : `${ordinal(-d)} last day`) : `${d}${suffix(d)}`)))}`;
-  } else if (r.freq === 'YEARLY') s = every('year');
-  else s = every(r.freq.slice(0, -2).toLowerCase()); // hourly and the like, from other calendars
-  if (r.count) s += r.count === 1 ? ', once' : `, ${r.count} times`;
-  else if (last) s += `, until ${last}`;
-  return s;
+    if (r.byday.length === 1 && r.byday[0].n) s = tr`${s} on the ${ordinal(r.byday[0].n)} ${within(names(r.byday[0].wd, 'long'))}`;
+    else if (r.bymonthday.length) s = tr`${s} on the ${andList(r.bymonthday.map((d) => (d > 0 ? numbered(d) : tr`${ordinal(d)} day`)))}`;
+  }
+  if (r.count) return r.count === 1 ? tr`${s}, once` : tr`${s}, ${r.count} times`;
+  return last ? tr`${s}, until ${last}` : s;
 }
-const suffix = (n: number): string => (n % 100 >= 11 && n % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'));
-const ordinal = (n: number): string => (n === -1 ? 'last' : n < 0 ? `${ordinal(-n)} last` : (['', 'first', 'second', 'third', 'fourth', 'fifth'][n] ?? `${n}${suffix(n)}`));
+const cap = (s: string) => s.charAt(0).toLocaleUpperCase() + s.slice(1);
+/** "every other week", inside a sentence. */
+export const everySo = (n: number, unit: keyof typeof EVERY): string => {
+  const s = tr(EVERY[unit][Math.min(n, 3) - 1], n);
+  return s.charAt(0).toLowerCase() + s.slice(1);
+};
+const numbered = (n: number): string => (lang.value === 'en' ? `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')}` : `${n}.`);
+const ordinal = (n: number): string => (n === -1 ? tr`last` : n === -2 ? tr`second last` : n < 0 ? tr`${ordinal(-n)} last` : NTH[n] ? tr(NTH[n]) : numbered(n));

@@ -15,7 +15,8 @@ import { mode, now, palette, pop, push, say, set, settings, inUse, store, today,
 /** "2 min ago", refreshed with the clock. */
 export const ago = (t: number): string => {
   const m = Math.round((now.value - t) / 60_000);
-  return m < 1 ? tr`just now` : m < 60 ? tr`${tr`${m} min`} ago` : m < 1440 ? tr`${tr`${Math.round(m / 60)} h`} ago` : relativeDay(Math.floor(t / 86_400_000), Math.floor(now.value / 86_400_000)).toLowerCase();
+  const s = m < 1 ? tr`just now` : m < 60 ? tr`${tr`${m} min`} ago` : m < 1440 ? tr`${tr`${Math.round(m / 60)} h`} ago` : relativeDay(Math.floor(t / 86_400_000), Math.floor(now.value / 86_400_000));
+  return s.charAt(0).toLowerCase() + s.slice(1);
 };
 
 /** One missed answer is nothing to worry about, an hour of them is. */
