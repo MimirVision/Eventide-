@@ -1922,12 +1922,12 @@ var NB = {
 	"Estimated from the distance. The installed app asks for the way there.": "Anslått ut fra avstanden. Den installerte appen slår opp veien dit.",
 	"Leave at {0}, without traffic": "Dra kl. {0}, uten kø",
 	"Home and work": "Hjem og jobb",
-	"for the time it takes to drive there": "for hvor lang tid det tar å kjøre dit",
+	"for driving times": "for forslag til kjøretid",
 	"Your address at home": "Adressen hjemme",
 	"The address of your work": "Adressen til jobben",
 	"For an event with an address, Eventide suggests how long the drive is. Add it, and with notifications on you are told when it is time to leave.": "Når en hendelse har en adresse, foreslår Eventide hvor lang tid det tar å kjøre dit. Legger du det til, får du beskjed når du må dra, så lenge varsler er på.",
 	"Choose the address from the list, so that Eventide knows where it is.": "Velg adressen fra listen, så Eventide vet hvor den er.",
-	"To find out, your server passes on the two spots on the map to a free route service, but not who is asking. It does not know about traffic.": "For å finne det ut sender serveren din de to stedene på kartet til en gratis rutetjeneste, men ikke hvem som spør. Tjenesten vet ikke noe om kø.",
+	"To find out, your server asks a free route service. That gets the two spots on the map and the address of your server, but nothing else about you or the event. It does not know about traffic.": "For å finne det ut spør serveren din en gratis rutetjeneste. Den får de to stedene på kartet og adressen til serveren din, men ikke noe annet om deg eller hendelsen. Den vet ikke noe om kø.",
 	None: "Ingen",
 	Alert: "Varsel",
 	"Remove alert {0}": "Fjern varselet {0}",
@@ -7171,7 +7171,7 @@ function bags(dir, env) {
 	};
 }
 // server/drive.ts
-/** How long it takes to drive somewhere. Free services on top of OpenStreetMap know that. They are asked from here, so they do not learn who wants to know. */
+/** How long it takes to drive somewhere. Free services on top of OpenStreetMap know that. They are asked from here, so they see two places and which server asks, and no more. */
 /** They speak the same language (OSRM), and the second stands in for the first. */
 var USUAL = ["https://routing.openstreetmap.de/routed-car", "https://router.project-osrm.org"];
 var PATIENCE = 6e3;

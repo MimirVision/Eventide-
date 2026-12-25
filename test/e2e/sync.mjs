@@ -1773,7 +1773,7 @@ part('how long the drive is', async ({ w, ada, a, home, family, club, cloud, ics
   const bases = sheet(a, 'Home and work');
   await bases.waitFor();
   await atRest(a);
-  check('it says who gets to know what', /passes on the two spots on the map to a free route service, but not who is asking/.test(await bases.innerText()), await bases.innerText());
+  check('it says who gets to know what', /gets the two spots on the map and the address of your server, but nothing else/.test(await bases.innerText()), await bases.innerText());
   await bases.getByLabel('Home', { exact: true }).fill('Fjordgata 5');
   await a.locator('.bases .finds button').first().waitFor();
   check('what is only typed is not enough', /Choose the address from the list/.test(await bases.innerText()));
@@ -1787,8 +1787,9 @@ part('how long the drive is', async ({ w, ada, a, home, family, club, cloud, ics
   check('and says what that is worth', /Without traffic\. Roads © OpenStreetMap contributors/.test(await editor.innerText()));
   check('it has not set it by itself', (await travel.inputValue()) === '0');
   check('the service was asked once, and for two places only', road.asked.length === 1 && road.asked[0].url === '/route/v1/driving/10.70000,59.92000;10.75310,59.90750?overview=false&continue_straight=false', JSON.stringify(road.asked));
-  const told = JSON.stringify(road.asked[0].headers);
-  check('it does not learn who is asking', road.asked[0].headers['user-agent'] === 'Eventide/1.0' && !/cookie|ada|example|forwarded|referer|origin/i.test(told), told);
+  // Cloudflare itself adds from which address the request comes.
+  const told = JSON.stringify({ ...road.asked[0].headers, 'cf-worker': undefined });
+  check('and learnt nothing else about who asks', road.asked[0].headers['user-agent'] === 'Eventide/1.0' && !/cookie|ada|example|forwarded|referer|origin/i.test(told), told);
   if (process.env.SHOTS) {
     await trips.scrollIntoViewIfNeeded();
     await a.screenshot({ path: `${process.env.SHOTS}/trips.png` });
@@ -2340,7 +2341,9 @@ const inSeconds = (n) => new Date(Date.now() + n * 1000).toISOString().replace(/
 const kept = (dir) => (existsSync(dir) ? readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).length : 0);
 
 /** Signed in, on a phone that says yes to notifications. */
-async function ringing(w) {
+async function ringing(w, cloud, family) {
+  // In the morning: the server plans a day and a half ahead, and just after midnight the evening of tomorrow is farther away than that.
+  cloud.save(family, 'SWIM.ics', event({ uid: 'SWIM', title: 'Swimming lesson', start: `${ymd(-20)}T090000`, end: `${ymd(-20)}T094500`, more: 'RRULE:FREQ=WEEKLY\r\n' }));
   const ada = await w.phone('ada');
   const a = ada.page;
   await w.post.phone(ada.ctx, a, 'ada');
@@ -2363,7 +2366,7 @@ async function ringing(w) {
 }
 
 part('notifications', async ({ w, check, cloud, family }) => {
-  const { ada, a, post, text, got, shown } = await ringing(w);
+  const { ada, a, post, text, got, shown } = await ringing(w, cloud, family);
   check('they are offered once there is something to tell of', await says(a, /Eventide can notify you by itself now/, 12_000));
   await a.locator('.toast button').click();
   await sheet(a, 'Notifications').waitFor();
@@ -2372,13 +2375,13 @@ part('notifications', async ({ w, check, cloud, family }) => {
   await a.getByRole('button', { name: 'Turn on notifications' }).click();
   check('one tap turns them on', await says(a, /Notifications are on/));
   check('then the calendars are read', await until(async () => /calendars last read just now/.test(await text())), await text());
-  check('and it says what comes next', await until(async () => /Next: Swimming lesson, .*16:45\./.test(await text())), await text());
+  check('and it says what comes next', await until(async () => /Next: Swimming lesson, .*08:45\./.test(await text())), await text());
   await a.getByLabel('Events', { exact: true }).selectOption('30');
-  check('a change here reaches the server', await until(async () => /Next: Swimming lesson, .*16:30\./.test(await text())), await text());
+  check('a change here reaches the server', await until(async () => /Next: Swimming lesson, .*08:30\./.test(await text())), await text());
   await a.getByRole('button', { name: 'Send a test' }).click();
   check('one to try out arrives', await got('Notifications work'), JSON.stringify(post.got));
   const tried = await shown('Notifications work');
-  check('and is shown', /Next up: Swimming lesson, .*16:30\./.test(tried?.body), JSON.stringify(await post.shown(a)));
+  check('and is shown', /Next up: Swimming lesson, .*08:30\./.test(tried?.body), JSON.stringify(await post.shown(a)));
   await clear(a);
 
   cloud.save(family, 'NEW.ics', event({ uid: 'NEW', title: 'Dinner at Ola’s', start: `${ymd(6)}T180000`, end: `${ymd(6)}T200000`, more: 'LOCATION:Mill Street 12\r\n' }), '1002');
@@ -2422,8 +2425,8 @@ part('notifications', async ({ w, check, cloud, family }) => {
   check('a link that was added on the computer rings on the phone, too', await until(() => heard.some((h) => h?.includes('work.example/me.ics')), 12_000), heard.at(-1));
 }, 'none', { whole: true });
 
-part('alerts that Eventide rings', async ({ w, check, cloud, home }) => {
-  const { ada, a, post, settings, on, got, shown } = await ringing(w);
+part('alerts that Eventide rings', async ({ w, check, cloud, home, family }) => {
+  const { ada, a, post, settings, on, got, shown } = await ringing(w, cloud, family);
   await settings();
   await on();
   await clear(a);
@@ -2453,7 +2456,7 @@ part('alerts that Eventide rings', async ({ w, check, cloud, home }) => {
 }, 'none', { whole: true });
 
 part('no more notifications', async ({ w, check, cloud, family }) => {
-  const { a, post, text, settings, on, kept } = await ringing(w);
+  const { a, post, text, settings, on, kept } = await ringing(w, cloud, family);
   // What Cloudflare keeps cannot be counted from outside.
   const empty = () => !!process.env.WORKER || until(() => kept() === 0);
   await settings();

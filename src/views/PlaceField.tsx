@@ -110,7 +110,8 @@ export function PlaceField({ place, set, done, as }: { place: string; set: (w: W
     e.preventDefault();
     to.focus();
   };
-  const own = open ? suggestPlaces(store, line) : [];
+  // For an address of one's own only what is on the map will do, and nobody lives where they go swimming.
+  const own = !open || (as && !line.trim()) ? [] : suggestPlaces(store, line).filter((p) => !as || whole(store, p).geo);
   return (
     <div ref={box} onKeyDown={step} onFocusIn={() => setOpen(true)}
       onFocusOut={(e) => !box.current!.contains(e.relatedTarget as Node | null) && setTimeout(() => box.current && !box.current.contains(document.activeElement) && (setOpen(false), done?.(false)), 200)}>

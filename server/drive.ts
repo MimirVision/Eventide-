@@ -1,4 +1,4 @@
-/** How long it takes to drive somewhere. Free services on top of OpenStreetMap know that. They are asked from here, so they do not learn who wants to know. */
+/** How long it takes to drive somewhere. Free services on top of OpenStreetMap know that. They are asked from here, so they see two places and which server asks, and no more. */
 import { capped, Problem, type Env } from './common.ts';
 
 type Point = [number, number];

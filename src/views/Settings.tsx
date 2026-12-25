@@ -71,7 +71,7 @@ export function SettingsSheet({ n, leaving }: { n: number; leaving?: boolean }) 
             {[0, -5, -10, -15, -30, -60, -120, -1440].map((m) => <option key={m} value={m}>{alarmText(m)}</option>)}
           </select>
         </label>
-        {able.value && <button class="line" onClick={() => push({ kind: 'bases' })}><span>{tr`Home and work`}<em>{tr`for the time it takes to drive there`}</em></span><em>{(s.home ?? s.work)?.place.split(/[\n,]/)[0] ?? tr`Add`}</em><Icon name="caret-right" size={14} /></button>}
+        {able.value && <button class="line" onClick={() => push({ kind: 'bases' })}><span>{tr`Home and work`}<em>{tr`for driving times`}</em></span><em class="ell">{(s.home ?? s.work)?.place.split(/[\n,]/)[0] ?? tr`Add`}</em><Icon name="caret-right" size={14} /></button>}
       </div>
       <p class="fine">{on.value ? tr`Alerts are saved inside the event, and Eventide rings them.` : tr`Alerts are saved inside the event. The iPhone’s own Calendar rings them, or Eventide itself once you turn on its notifications.`}</p>
 
@@ -79,7 +79,7 @@ export function SettingsSheet({ n, leaving }: { n: number; leaving?: boolean }) 
       <div class="group">
         <div class="line"><span>{tr`Hours`}</span><span class="pair">{hours('dayFrom', 0, 12)}{hours('dayTo', 15, 24)}</span></div>
         {flag('once', tr`Show the same event once`, tr`when it is in several calendars`)}
-        <button class="line" onClick={() => push({ kind: 'place' })}><span>{tr`Place`}<em>{tr`for the sun, the weather and addresses`}</em></span><em>{place.value.name}</em><Icon name="caret-right" size={14} /></button>
+        <button class="line" onClick={() => push({ kind: 'place' })}><span>{tr`Place`}<em>{tr`for the sun, the weather and addresses`}</em></span><em class="ell">{place.value.name}</em><Icon name="caret-right" size={14} /></button>
         <button class="line" onClick={() => { popAll(); push({ kind: 'themes', part: 'layout' }); }}><span>{tr`Layout`}<em>{tr`the sky, the text, weather and week numbers`}</em></span><Icon name="caret-right" size={14} /></button>
       </div>
 

@@ -1941,6 +1941,9 @@ part('the way there, in the sample', async ({ page, check }) => {
   await sleep(600);
   const home = top.getByLabel('Home', { exact: true });
   await top.locator('.wipe').click();
+  await home.click();
+  await sleep(300);
+  check('an empty field does not offer the places one goes to', !(await top.locator('.quicklen').count()));
   await page.keyboard.press('Escape');
   await sleep(500);
   check('it can be taken away', /Add/.test(await row.innerText()), await row.innerText());
