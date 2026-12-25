@@ -84,7 +84,7 @@ All of it can be changed there, and turned off for single calendars. A tap opens
 
 The iPhone's own Calendar rings as well. To hear only Eventide, open the iPhone's *Settings*, then *Notifications*, *Calendar*, and turn them off there. Leave the calendars themselves on the phone: the car and Siri use them.
 
-What is changed elsewhere is seen within about five minutes by day and twenty at night, what you do in Eventide at once. Silence at night is what the iPhone's *Focus* is for. This has been tested against stand-ins for Apple's servers, not yet against the real ones: press *Send a test* once, and leave the iPhone's own alerts on until you have seen Eventide ring for a real event.
+What is changed elsewhere is seen within about five minutes by day and twenty at night, what you do in Eventide at once. Silence at night is what the iPhone's *Focus* is for. The tests run against stand-ins for Apple's servers, and on a real iPhone it has worked, too. Still, press *Send a test* once, and leave the iPhone's own alerts on until you have seen Eventide ring for a real event.
 
 If events are missing in it, or it says that your server can no longer read your calendars, sign in again in the app. The server uses the same app-specific password as you do.
 
@@ -105,7 +105,7 @@ If that does not help, press **Copy an error report** on the page where you conn
 
 ## If Cloudflare cannot reach Apple
 
-**Connecting to the real iCloud has worked, from a Cloudflare address. That changes arrive there as they should has not been confirmed yet:** they have only been tested against stand-ins that behave like it, both on Node and on Cloudflare's own local runtime. So begin with one unimportant event, and look for it in Apple's Calendar.
+**It works with the real iCloud from a Cloudflare address, and changes arrive there.** The tests themselves run against stand-ins that behave like it, both on Node and on Cloudflare's own local runtime. To be on the safe side, begin with one unimportant event, and look for it in Apple's Calendar.
 
 If step 1 works but the Cloudflare address does not, Apple is probably turning Cloudflare's servers away. Run Eventide at home instead, on a computer that stays on:
 
