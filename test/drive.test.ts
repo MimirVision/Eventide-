@@ -16,13 +16,19 @@ const at = (h: number, m = 0) => h * 60 + m;
 describe('from where', () => {
   it('sets out from home in the evening, and from work in the middle of a working day', () => {
     const from = (day: number, min: number, off = false) => starts(HALL, day, min, { home: HOME, work: WORK, off }).map((s) => s.from);
-    expect(from(TUE, at(19))).toEqual(['home', 'work']);
+    expect(from(TUE, at(18))).toEqual(['home', 'work']);
     expect(from(TUE, at(8))).toEqual(['home', 'work']);
     expect(from(TUE, at(13))).toEqual(['work', 'home']);
     expect(from(TUE, at(13), true)).toEqual(['home', 'work']);
     expect(from(TUE + 4, at(13))).toEqual(['home', 'work']);
     expect(starts(HALL, TUE, at(13), { home: HOME, work: null }).map((s) => s.from)).toEqual(['home']);
     expect(starts(HALL, TUE, at(13), { home: null, work: null })).toEqual([]);
+  });
+  it('knows when hardly anybody sets out from work', () => {
+    const odd = (day: number, min: number, off = false) => starts(HALL, day, min, { home: HOME, work: WORK, off }).find((s) => s.from === 'work')!.odd;
+    expect([at(8), at(9), at(13), at(18), at(19), at(19, 30)].map((m) => odd(TUE, m))).toEqual([true, false, false, false, false, true]);
+    expect([odd(TUE + 4, at(13)), odd(TUE, at(13), true)]).toEqual([true, true]);
+    expect(starts(HALL, TUE + 4, at(8), { home: HOME, work: null })[0].odd).toBeUndefined();
   });
   it('has nothing to say about what is next door, or on the other side of the earth', () => {
     expect(starts([59.901, 10.701], TUE, at(19), { home: HOME, work: null })).toEqual([]);

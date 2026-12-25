@@ -7,7 +7,6 @@ import { span } from '../core/locale.ts';
 import { tr, trx } from '../core/words.ts';
 import { able, drive, measure } from '../data/ways.ts';
 import { Chip } from '../ui/bits.tsx';
-import { Icon } from '../ui/Icon.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
 import { holidayCountry, PREVIEW, push, set, settings, store } from '../state.ts';
 import { PlaceField, type Where } from './PlaceField.tsx';
@@ -18,11 +17,11 @@ export interface Trip extends Start {
 
 /**
  * From where somebody may drive there, and how long it takes, the likeliest first. Without `to` there is nothing to know. `not`: the
- * event itself. `wait`: an answer is still to come. `lost`: nobody could say.
+ * event itself. `every`: also from where hardly anybody sets out then. `wait`: an answer is still to come. `lost`: nobody could say.
  */
-export function useTrips(to: Point | null, day: Day, min: number, not?: string): { trips: Trip[]; wait: boolean; lost: boolean } {
+export function useTrips(to: Point | null, day: Day, min: number, not?: string, every = false): { trips: Trip[]; wait: boolean; lost: boolean } {
   const { home, work } = settings.value;
-  const all = to && able.value && (home || work) ? starts(to, day, min, { home, work, off: !!holidayOn(holidayCountry.value, day) }, before(store, day, min, not)) : [];
+  const all = to && able.value && (home || work) ? starts(to, day, min, { home, work, off: !!holidayOn(holidayCountry.value, day) }, before(store, day, min, not)).filter((s) => every || !s.odd) : [];
   const open = all.filter((s) => drive(s.at, to!) === undefined).map((s) => s.at);
   const key = open.length ? JSON.stringify([to, open]) : '';
   const [lost, setLost] = useState('');
@@ -44,8 +43,8 @@ export const tripText = (t: Trip): string => (t.from === 'home' ? tr`${span(t.mi
 
 /** In the editor, below the time to get there. */
 export function Trips({ to, day, min, not, travel, set: put }: { to: Point | null; day: Day; min: number; not?: string; travel: number; set: (travel: number) => void }) {
-  const { trips, wait, lost } = useTrips(to, day, min, not);
-  /** From where it was taken over, and as what. As long as nobody sets another by hand, it follows when the place changes. */
+  const { trips, wait, lost } = useTrips(to, day, min, not, true);
+  /** From where it was taken over, and as what. As long as it is still that, it follows when the place changes. */
   const taken = useRef<{ from: Start['from']; travel: number } | null>(null);
   const as = trips.filter((t) => t.min === travel);
   const on = as.find((t) => t.from === taken.current?.from) ?? as[0];
@@ -56,8 +55,7 @@ export function Trips({ to, day, min, not, travel, set: put }: { to: Point | nul
   useEffect(() => {
     const was = taken.current;
     if (on) taken.current = { from: on.from, travel };
-    else if (was?.travel !== travel) taken.current = null;
-    else {
+    else if (was?.travel === travel) {
       const now = trips.find((t) => t.from === was.from)?.min ?? 0;
       if (now !== travel) take({ from: was.from, travel: now });
     }
@@ -66,18 +64,18 @@ export function Trips({ to, day, min, not, travel, set: put }: { to: Point | nul
   if (!settings.value.home && !settings.value.work)
     return (
       <div class="quicklen trips">
-        <Chip onClick={() => push({ kind: 'bases' })}><Icon name="car" size={16} />{tr`Suggest the driving time`}</Chip>
+        <Chip icon="car" onClick={() => push({ kind: 'bases' })}>{tr`Suggest the driving time`}</Chip>
       </div>
     );
-  if (!trips.length) return wait || lost ? <p class="fine source" role="status">{wait ? tr`Looking up the driving time…` : tr`The driving time could not be looked up.`}</p> : null;
+  if (!trips.length) return wait || lost ? <p class="fine tripnote" role="status">{wait ? tr`Looking up the driving time…` : tr`The driving time could not be looked up.`}</p> : null;
   return (
     <>
       <div class="quicklen trips" role="group" aria-label={tr`Driving time`}>
         {trips.map((t) => (
-          <Chip key={t.from} on={t === on} onClick={() => take(t === on ? null : { from: t.from, travel: t.min })}><Icon name="car" size={16} /><span class="ell">{tripText(t)}</span></Chip>
+          <Chip key={t.from} icon="car" on={t === on} onClick={() => take(t === on ? null : { from: t.from, travel: t.min })}>{tripText(t)}</Chip>
         ))}
       </div>
-      <p class="fine source">{PREVIEW ? tr`Estimated from the distance. The installed app asks for the way there.` : trx`Without traffic. Roads © ${<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>} contributors`}</p>
+      <p class="fine tripnote">{PREVIEW ? tr`Estimated from the distance. The installed app asks for the way there.` : trx`Without traffic. Roads © ${<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>} contributors`}</p>
     </>
   );
 }

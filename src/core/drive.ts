@@ -14,6 +14,8 @@ export interface Start {
   at: Point;
   /** What it is called, for the place of what comes before. */
   name: string;
+  /** Hardly anybody sets out from there at that hour: from work on a Sunday. */
+  odd?: boolean;
 }
 
 /** As the crow flies, m. */
@@ -26,8 +28,8 @@ export function apart([a, b]: Point, [c, d]: Point): number {
 /** Nobody takes the car for less, and few for more. */
 const NEAR = 400;
 const FAR = 700_000;
-/** When one sets out from work rather than from home, on a working day. */
-const OFFICE = [9 * 60, 16 * 60 + 30];
+/** When one sets out from work rather than from home, on a working day, and until when one still may. */
+const OFFICE = [9 * 60, 16 * 60 + 30, 19 * 60];
 /** So long after something else one may come from there. */
 const PAUSE = 120;
 
@@ -49,9 +51,9 @@ export function starts(to: Point, day: Day, min: number, { home, work, off = fal
     const m = apart(s.at, to);
     if (m >= NEAR && m <= FAR) all.push(s);
   };
-  const office = !off && dow(day) < 5 && min >= OFFICE[0] && min <= OFFICE[1];
-  const usual: (Start | null)[] = [home && { from: 'home', at: home.at, name: '' }, work && { from: 'work', at: work.at, name: '' }];
-  const [first, second] = (office ? usual.reverse() : usual).filter(Boolean);
+  const there = !off && dow(day) < 5 && min >= OFFICE[0] && min <= OFFICE[2];
+  const usual: (Start | null)[] = [home && { from: 'home', at: home.at, name: '' }, work && { from: 'work', at: work.at, name: '', odd: !there }];
+  const [first, second] = (there && min <= OFFICE[1] ? usual.reverse() : usual).filter(Boolean);
   add(first);
   add(prior?.ev.geo ? { from: 'before', at: prior.ev.geo, name: prior.ev.place.split('\n')[0].split(',')[0].trim() || plainTitle(prior.ev.title) } : null);
   add(second);

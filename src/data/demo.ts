@@ -1,5 +1,6 @@
 /** A believable sample calendar for a household, laid out around today's date. */
 import { addMonths, DAY_MS, dow, fromDay, toDay, type Day } from '../core/cal.ts';
+import type { Base, Point } from '../core/drive.ts';
 import { createIcs } from '../core/event.ts';
 import { difference, type Entry } from '../core/news.ts';
 import { parseRule } from '../core/rrule.ts';
@@ -8,6 +9,7 @@ import type { Friend } from '../core/people.ts';
 import { resKey } from '../core/types.ts';
 import type { Zone } from '../core/tz.ts';
 import type { Calendar, Draft, Resource } from '../core/types.ts';
+import { placeForZone } from '../core/weather.ts';
 import { tr } from '../core/words.ts';
 
 export const demoCalendars = (): Calendar[] => [
@@ -27,6 +29,12 @@ export const DEMO_FRIENDS: Friend[] = [
 ];
 
 export const DEMO_FAMILY = ['Ella'];
+/** Somewhere in the largest city around, so many degrees to the north and to the east of its middle. */
+const spot = (tz: string, north: number, east: number): Point => {
+  const { lat, lon } = placeForZone(tz);
+  return [+(lat + north).toFixed(4), +(lon + east).toFixed(4)];
+};
+export const demoHome = (tz: string): Base => ({ place: tr`Park Road 1`, at: spot(tz, 0.021, -0.034) });
 
 type Extra = Partial<Omit<Draft, 'rule'>> & { rule?: string };
 
@@ -67,7 +75,7 @@ export function demoResources(today: Day, tz: string): Resource[] {
   put('personal', tr`Climbing`, back + climb, h(19, 30), h(21, 30), { rule: `FREQ=WEEKLY;BYDAY=${WDS[climb]}`, place: tr`Rockworks`, travel: 25 });
   const { y, m } = fromDay(today);
   const firstMon = (k: number) => { const f = toDay(y, m + k, 1); return f + ((7 - dow(f)) % 7); };
-  put('personal', tr`Book club`, firstMon(-13), h(19), h(21), { rule: 'FREQ=MONTHLY;BYDAY=1MO', place: tr`Nina’s` });
+  put('personal', tr`Book club`, firstMon(-13), h(19), h(21), { rule: 'FREQ=MONTHLY;BYDAY=1MO', place: tr`Nina’s`, geo: spot(tz, 0.05, 0.06) });
   put('home', tr`☐ Pay the rent`, toDay(y, m - 13, 27), null, 1, { rule: 'FREQ=MONTHLY;BYMONTHDAY=27' });
 
   // --- birthdays, spread through the year relative to now
@@ -79,7 +87,7 @@ export function demoResources(today: Day, tz: string): Resource[] {
   // --- this week and the next few, written by hand so they read like a life
   const at = (off: number) => today + off;
   const free = (off: number) => { let d = at(off); while (dow(d) > 4) d++; return d; };
-  put('personal', tr`Lunch with Maya`, at(0), h(12, 15), h(13, 15), { place: tr`Corner Café` });
+  put('personal', tr`Lunch with Maya`, at(0), h(12, 15), h(13, 15), { place: tr`Corner Café`, geo: spot(tz, 0.004, 0.011) });
   put('home', tr`Concert in the harbour`, at(0), h(19), h(21, 30), { place: tr`Harbour Hall, Quay 4`, travel: 25, alarms: [-60], notes: tr`Tickets are in Nora’s mail. Doors at 18:30.` });
   put('personal', tr`Dentist`, free(1), h(8, 30), h(9, 15), { place: tr`Dr Lindsay, Mill Street 12`, alarms: [-1440, -60], travel: 15 });
   put('personal', tr`☐ Return the parcel`, at(1), null, 1);
@@ -90,13 +98,13 @@ export function demoResources(today: Day, tz: string): Resource[] {
   put('home', tr`Drive up`, at(5), h(10), h(13), { travel: 0 });
   put('personal', tr`☐ Book train tickets`, at(2), null, 1);
   put('home', tr`Board games with the Parkers`, at(8), h(18), h(22));
-  put('work', tr`Workshop: onboarding`, free(9), h(9), h(15), { place: tr`Studio B` });
+  put('work', tr`Workshop: onboarding`, free(9), h(9), h(15), { place: tr`Studio B`, geo: spot(tz, -0.02, 0.07) });
   put('work', tr`Client call, Marlow`, free(10), h(11), h(12), { url: 'https://meet.example.com/marlow' });
   put('personal', tr`Haircut`, free(13), h(16, 30), h(17, 15));
   put('work', tr`Quarterly numbers`, free(14), h(13), h(15));
   put('home', tr`Dinner with Theo and Nina`, at(17), h(18, 30), h(22), { place: tr`Trattoria Uno`, travel: 20 });
   put('work', tr`Trip to Porto`, free(20), null, 3, { notes: tr`Hotel is booked. Train 08:05.` });
-  put('home', tr`Ella’s recital`, at(26), h(15), h(16, 30), { place: tr`Music school` });
+  put('home', tr`Ella’s recital`, at(26), h(15), h(16, 30), { place: tr`Music school`, geo: spot(tz, 0.062, 0.041) });
   put('personal', tr`Coffee with Jonas`, at(31), h(10), h(11));
   put('home', tr`Winter break`, addMonths(today, 2) - dow(addMonths(today, 2)), null, 7);
   put('home', tr`Lisbon`, addMonths(today, 4), null, 6, { place: tr`Lisbon`, notes: tr`Flights 06:45 out, 21:10 home.` });

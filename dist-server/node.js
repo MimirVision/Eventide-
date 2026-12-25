@@ -1910,6 +1910,24 @@ var NB = {
 	"Times are in {0}.": "Klokkeslettene gjelder {0}.",
 	"Time to get there": "Reisetid",
 	"Travel time": "Reisetid",
+	"{0} from home": "{0} hjemmefra",
+	"{0} from work": "{0} fra jobb",
+	"{0} from {1}": "{0} fra {1}",
+	"Driving time": "Kjøretid",
+	"Add {0}": "Legg til {0}",
+	"Suggest the driving time": "Foreslå kjøretiden",
+	"Looking up the driving time…": "Slår opp kjøretiden …",
+	"The driving time could not be looked up.": "Fikk ikke slått opp kjøretiden.",
+	"Without traffic. Roads © {0} contributors": "Uten kø. Veier © bidragsyterne til {0}",
+	"Estimated from the distance. The installed app asks for the way there.": "Anslått ut fra avstanden. Den installerte appen slår opp veien dit.",
+	"Leave at {0}, without traffic": "Dra kl. {0}, uten kø",
+	"Home and work": "Hjem og jobb",
+	"for the time it takes to drive there": "for hvor lang tid det tar å kjøre dit",
+	"Your address at home": "Adressen hjemme",
+	"The address of your work": "Adressen til jobben",
+	"For an event with an address, Eventide suggests how long the drive is. Once you add it, you are told when it is time to leave.": "Når en hendelse har en adresse, foreslår Eventide hvor lang tid det tar å kjøre dit. Legger du det til, får du beskjed når det er på tide å dra.",
+	"Choose the address from the list, so that Eventide knows where it is.": "Velg adressen fra listen, så Eventide vet hvor den er.",
+	"To find out, your server passes on the two spots on the map to a free route service, but not who is asking. It does not know about traffic.": "For å finne det ut sender serveren din de to stedene på kartet til en gratis rutetjeneste, men ikke hvem som spør. Tjenesten vet ikke noe om kø.",
 	None: "Ingen",
 	Alert: "Varsel",
 	"Remove alert {0}": "Fjern varselet {0}",
@@ -1923,7 +1941,7 @@ var NB = {
 	"Place or address": "Sted eller adresse",
 	Addresses: "Adresser",
 	"Addresses © {0} contributors": "Adresser © bidragsyterne til {0}",
-	"The installed app also looks up addresses here.": "Den installerte appen slår også opp adresser her.",
+	"The preview knows about sixty large cities. The installed app finds any address.": "Forhåndsvisningen kjenner rundt seksti store byer. Den installerte appen finner alle adresser.",
 	"No address found. What you typed is kept as it is.": "Fant ingen adresse. Det du skrev, blir stående som det er.",
 	"Could not look up addresses. What you typed is kept as it is.": "Fikk ikke slått opp adresser. Det du skrev, blir stående som det er.",
 	Done: "Ferdig",
@@ -2220,7 +2238,7 @@ var NB = {
 	"From day to day": "Fra dag til dag",
 	"All calendars, or a set of them": "Alle kalendere, eller et utvalg",
 	"Take back the last change": "Angre den siste endringen",
-	"Forecasts by Open-Meteo, addresses by OpenStreetMap, icons by Phosphor. Sun, moon and holidays are worked out on the device.": "Værvarsel fra Open-Meteo, adresser fra OpenStreetMap, ikoner fra Phosphor. Sol, måne og helligdager regnes ut på enheten.",
+	"Forecasts by Open-Meteo, addresses and driving times by OpenStreetMap, icons by Phosphor. Sun, moon and holidays are worked out on the device.": "Værvarsel fra Open-Meteo, adresser og kjøretider fra OpenStreetMap, ikoner fra Phosphor. Sol, måne og helligdager regnes ut på enheten.",
 	"The preview knows about sixty large cities. The installed app finds any place.": "Forhåndsvisningen kjenner rundt seksti storbyer. Den installerte appen finner alle steder.",
 	"No place by that name.": "Fant ikke noe sted med det navnet.",
 	"Could not look that up. Check the connection.": "Fikk ikke slått det opp. Sjekk nettet.",
@@ -3584,7 +3602,7 @@ function times(c) {
 	return `${s.allDay ? "days" : here?.id ?? s.tz ?? ""} ${s.ms} ${end}`;
 }
 /** Says nothing that would not hold without it. */
-var USUAL = /* @__PURE__ */ new Set([
+var USUAL$1 = /* @__PURE__ */ new Set([
 	"TRANSP:OPAQUE",
 	"STATUS:CONFIRMED",
 	"CLASS:PUBLIC",
@@ -3604,7 +3622,7 @@ function gist(c) {
 	const alarms = c.comps.filter((x) => x.name === "VALARM").map((a) => a.props.filter((p) => ["TRIGGER", "ACTION"].includes(p.name)).map(put).sort().join());
 	return [
 		times(c),
-		...own.map(put).filter((x) => !USUAL.has(x)).sort(),
+		...own.map(put).filter((x) => !USUAL$1.has(x)).sort(),
 		...alarms.sort()
 	].join("\n");
 }
@@ -7151,6 +7169,43 @@ function bags(dir, env) {
 		return heard ? Response.json(heard) : new Response(null, { status: 428 });
 	};
 }
+// server/drive.ts
+/** How long it takes to drive somewhere. Free services on top of OpenStreetMap know that. They are asked from here, so they do not learn who wants to know. */
+/** They speak the same language (OSRM), and the second stands in for the first. */
+var USUAL = ["https://routing.openstreetmap.de/routed-car", "https://router.project-osrm.org"];
+var PATIENCE = 6e3;
+/** Farther from a road than this, one does not get there by car: an island, a mountain. */
+var OFF = 1500;
+var MOST = 3;
+var isPoint = (x) => Array.isArray(x) && x.length === 2 && x.every((n) => typeof n === "number" && Number.isFinite(n)) && Math.abs(x[0]) <= 90 && Math.abs(x[1]) <= 180;
+/** In seconds, one for each of `from`: -1 when no road leads there, null when that could not be said. */
+async function ask$1(from, to, services) {
+	const way = from.flatMap((p) => [p, to]).map(([lat, lon]) => `${lon.toFixed(5)},${lat.toFixed(5)}`).join(";");
+	for (const at of services) try {
+		const r = await fetch(`${at}/route/v1/driving/${way}?overview=false&continue_straight=false`, {
+			headers: {
+				"user-agent": "Eventide/1.0",
+				accept: "application/json"
+			},
+			signal: AbortSignal.timeout(PATIENCE)
+		});
+		const a = JSON.parse(new TextDecoder().decode(await capped(r, 2e5)));
+		if (a.code === "NoRoute" || a.code === "NoSegment") return from.length > 1 ? [...await ask$1(from.slice(0, 1), to, [at]), ...from.slice(1).map(() => null)] : [-1];
+		const legs = a.routes?.[0]?.legs;
+		if (a.code !== "Ok" || legs?.length !== from.length * 2 - 1) continue;
+		const far = (i) => (a.waypoints?.[i]?.distance ?? 0) > OFF;
+		return from.map((_, i) => far(2 * i) || far(2 * i + 1) ? -1 : Math.round(legs[2 * i].duration));
+	} catch {}
+	return from.map(() => null);
+}
+async function drives(m, env) {
+	const { from, to } = m;
+	if (!Array.isArray(from) || !from.length || from.length > MOST || !from.every(isPoint) || !isPoint(to)) throw new Problem(400, "form", "That request could not be read.");
+	const own = env.ROUTE_SERVERS?.split(",").map((s) => s.trim().replace(/\/$/, "")).filter(Boolean);
+	const secs = await ask$1(from, to, own?.length ? own : USUAL);
+	if (secs.every((s) => s === null || !Number.isFinite(s))) throw new Problem(502, "drive", "The driving time could not be looked up.");
+	return { secs };
+}
 // server/gateway.ts
 /**
 * The one part that talks to Apple for the app.
@@ -7546,6 +7601,7 @@ async function gateway(req, env) {
 		if (route === "POST /api/dav") return await passDav(req, s, env, secure);
 		if (route === "POST /api/feed") return await feed(req, env);
 		if (route === "POST /api/contacts") return await contacts(req, s, env);
+		if (route === "POST /api/drive") return json(200, await drives(await read(req), env));
 		if (route === "POST /api/bell") return await talk(req, s, env);
 		if (route === "POST /api/bag") return await bag(req, s, env);
 		throw new Problem(404, "none", "There is nothing at this address.");
@@ -7635,7 +7691,7 @@ function secret() {
 	}
 	return readFileSync(file, "utf8").trim();
 }
-var { ALLOWED_USERS, CALDAV_SERVERS, ALLOW_HTTP, CHECK_EVERY, PUSH_SERVERS } = process.env;
+var { ALLOWED_USERS, CALDAV_SERVERS, ALLOW_HTTP, CHECK_EVERY, PUSH_SERVERS, ROUTE_SERVERS } = process.env;
 var env = {
 	SESSION_SECRET: secret(),
 	ALLOWED_USERS,
@@ -7643,6 +7699,7 @@ var env = {
 	ALLOW_HTTP,
 	CHECK_EVERY,
 	PUSH_SERVERS,
+	ROUTE_SERVERS,
 	fetchPublic
 };
 env.bell = bells(join(dirname(secretFile), "bell"), env);

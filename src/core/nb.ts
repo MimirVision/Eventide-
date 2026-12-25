@@ -911,6 +911,7 @@ export const NB: Record<string, string> = {
   'Tickets are in Nora’s mail. Doors at 18:30.': 'Billettene ligger i e-posten til Nora. Dørene åpner 18:30.',
   Dentist: 'Tannlege',
   'Dr Lindsay, Mill Street 12': 'Dr. Lindsay, Møllegata 12',
+  'Park Road 1': 'Parkveien 1',
   '☐ Return the parcel': '☐ Levere pakken',
   'Parents’ evening': 'Foreldremøte',
   'Hillside School': 'Bakken skole',

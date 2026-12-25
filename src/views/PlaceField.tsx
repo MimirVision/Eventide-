@@ -120,6 +120,9 @@ export function PlaceField({ place, set, done, as }: { place: string; set: (w: W
           onKeyDown={(e) => entered(e) && (e.preventDefault(), done ? done(true) : e.currentTarget.blur())}
           onInput={(e) => { setTyped(true); set({ place: e.currentTarget.value, geo: null }); }} />
         {done && <button type="button" class="chip" onClick={() => done(true)}>{tr`Done`}</button>}
+        {!done && line && (
+          <button type="button" class="wipe" aria-label={tr`${line}. Remove`} onMouseDown={(e) => e.preventDefault()} onClick={() => { setTyped(false); set({ place: '', geo: null }); }}><Icon name="x" size={14} /></button>
+        )}
       </label>
       {own.length > 0 && (
         <div class="quicklen">

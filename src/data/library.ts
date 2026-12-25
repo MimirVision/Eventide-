@@ -9,7 +9,7 @@ import { layers, local, mode, outbox, PREVIEW, say, set, settings, store, today,
 import { account, LEAVING, type Account } from './account.ts';
 import { part } from './bag.ts';
 import { db, later, type CalendarRow, type Queued } from './db.ts';
-import { DEMO_FAMILY, DEMO_FRIENDS, demoCalendars, demoNews, demoResources } from './demo.ts';
+import { DEMO_FAMILY, DEMO_FRIENDS, demoCalendars, demoHome, demoNews, demoResources } from './demo.ts';
 import { close, journal, look, open, spread } from './journal.ts';
 
 export const COLORS = ['#ff6b5e', '#ff9234', '#ffb02e', '#e6c229', '#7bc043', '#2fb58f', '#22b8cf', '#3f9bf2', '#5b7cfa', '#9b6df2', '#d65db1', '#f2679b', '#a07855', '#8a97a6'];
@@ -46,6 +46,7 @@ export function showSample(): void {
   batch(() => {
     store.reset(demoCalendars().map(dressed), demoResources(today.peek(), zone.peek().id));
     mode.value = 'sample';
+    if (PREVIEW && !settings.peek().home) set({ home: demoHome(zone.peek().id) });
     journal.value = demoNews(store.resources(), today.peek(), zone.peek(), Date.now());
     if (!settings.peek().friends.length) set({ friends: DEMO_FRIENDS });
     if (!settings.peek().family.length) set({ family: DEMO_FAMILY });

@@ -143,6 +143,8 @@ input[type=date]::-webkit-calendar-picker-indicator, input[type=time]::-webkit-c
 .line.text { justify-content: flex-start; gap: 13px; }
 .line.text input, .line.text textarea, .bigtitle, .bigname { flex: 1; min-width: 0; width: 100%; background: none; border: 0; outline: none; font-size: 16.500px; padding: 0; }
 .line.text input { height: 50px; }
+.wipe { position: relative; flex: none; width: 32px; height: 50px; margin-right: -8px; display: grid; place-items: center; opacity: .8; }
+.wipe::after { content: ''; position: absolute; inset: 0 -8px; }
 .line.text textarea { padding: 14px 0; resize: none; line-height: 1.35; field-sizing: content; max-height: 260px; }
 .finds { list-style: none; padding: 0 0 4px 32px; }
 .finds li + li { border-top: 1px solid color-mix(in srgb, currentColor 11%, transparent); }
@@ -160,6 +162,9 @@ input[type=date]::-webkit-calendar-picker-indicator, input[type=time]::-webkit-c
 .quicklen, .wrapchips { display: flex; flex-wrap: wrap; gap: 12px 6px; padding: 6px 0 14px; }
 .wrapchips { padding: 10px 0; }
 .savebar { display: flex; justify-content: space-between; align-items: center; margin: 0 4px; }
+.trips { padding-bottom: 6px; }
+.tripnote { padding: 0 0 12px; }
+.bases .lead { padding: 2px 0 14px; font-size: 16px; line-height: 1.4; }
 .savebar .chip { height: 44px; padding: 0 20px; border-radius: 23px; font-size: 16px; }
 .toggle { -webkit-appearance: none; appearance: none; position: relative; flex: none; width: 50px; height: 30px; border-radius: 16px; background: color-mix(in srgb, currentColor 22%, transparent); transition: background-color .25s; cursor: pointer; }
 .toggle::before { content: ''; position: absolute; left: 3px; top: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / .3); transition: transform .45s var(--glide); }

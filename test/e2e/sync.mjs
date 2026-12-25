@@ -1725,6 +1725,195 @@ part('an address for the car', async ({ ada, a, home, ics, has, check }) => {
   check('by keyboard, in the words it was given', ics(home, 'Rehearsal').includes('LOCATION:The old barn'));
 }, 'ada');
 
+part('how long the drive is', async ({ w, ada, a, home, family, club, cloud, ics, has, check }) => {
+  const { road } = w;
+  const hit = (properties, coordinates) => ({ type: 'Feature', properties: { country: 'Norge', countrycode: 'NO', ...properties }, geometry: { type: 'Point', coordinates } });
+  const opera = hit({ type: 'house', name: 'Operahuset', street: 'Kirsten Flagstads plass', housenumber: '1', postcode: '0150', city: 'Oslo' }, [10.7531, 59.9075]);
+  const barn = hit({ type: 'house', name: 'The barn', postcode: '1970', city: 'Hemnes' }, [11.45, 59.68]);
+  const fjord = hit({ type: 'street', osm_key: 'highway', name: 'Fjordgata', postcode: '0268', city: 'Oslo' }, [10.7, 59.92]);
+  const office = hit({ type: 'house', street: 'Kontorveien', housenumber: '2', postcode: '1366', city: 'Lysaker' }, [10.64, 59.911]);
+  const photon = (ctx) => ctx.route(/photon\.komoot\.io/, (r) => {
+    const q = new URL(r.request().url()).searchParams.get('q');
+    return r.fulfill({ json: { type: 'FeatureCollection', features: /oper/i.test(q) ? [opera] : /barn/i.test(q) ? [barn] : /fjord/i.test(q) ? [fjord] : /kontor/i.test(q) ? [office] : [] } });
+  });
+  await photon(ada.ctx);
+  Object.assign(road.secs, { 59.92: 1100, 59.911: 2050 });
+  const flat = (cal, title) => ics(cal, title).replace(/\r\n /g, '');
+  const field = a.locator('.editor').getByLabel('Place', { exact: true });
+  const editor = a.locator('.editor');
+  const trips = editor.locator('.trips');
+  const travel = editor.getByLabel('Travel time');
+  const choose = async (box, text) => {
+    await box.click();
+    await box.fill('');
+    await box.pressSequentially(text, { delay: 15 });
+    await a.locator('.layer:last-of-type .finds button, .finds button').last().waitFor();
+    await a.locator('.finds button').last().click();
+  };
+  const fresh = async (text) => {
+    await a.locator('.dock .add').click();
+    await a.getByLabel('Describe it').fill(text);
+    await a.getByRole('button', { name: 'Details', exact: true }).click();
+    await field.waitFor();
+    await atRest(a);
+  };
+  const add = async () => {
+    await a.locator('.savebar .primary').click();
+    await editor.waitFor({ state: 'detached' });
+  };
+  // A Saturday: nobody sets out from work then.
+  const saturday = 3 + ((6 - new Date(Date.now() + 3 * 86400_000).getDay() + 7) % 7);
+  await fresh(`Ballet in ${saturday} days at 19`);
+  check('without an address there is nothing about driving', (await trips.count()) === 0);
+  await choose(field, 'operaen');
+  await trips.waitFor();
+  check('with one, it is offered', (await trips.innerText()).trim() === 'Suggest the driving time', await trips.innerText());
+  check('and nobody has been asked anything', road.asked.length === 0);
+  await trips.locator('button').click();
+  const bases = sheet(a, 'Home and work');
+  await bases.waitFor();
+  await atRest(a);
+  check('it says who gets to know what', /passes on the two spots on the map to a free route service, but not who is asking/.test(await bases.innerText()), await bases.innerText());
+  await bases.getByLabel('Home', { exact: true }).fill('Fjordgata 5');
+  await a.locator('.bases .finds button').first().waitFor();
+  check('what is only typed is not enough', /Choose the address from the list/.test(await bases.innerText()));
+  await a.locator('.bases .finds button').first().click();
+  check('a number the map does not know will do for this', (await bases.getByLabel('Home', { exact: true }).inputValue()) === 'Fjordgata 5, 0268 Oslo, Norge' && !/Choose the address/.test(await bases.innerText()), await bases.getByLabel('Home', { exact: true }).inputValue());
+  await atRest(a);
+  if (process.env.SHOTS) await a.screenshot({ path: `${process.env.SHOTS}/bases.png` });
+  await a.keyboard.press('Escape');
+  await bases.waitFor({ state: 'detached' });
+  check('back in the editor it knows how long it takes', await until(async () => (await trips.innerText()).trim() === '20 min from home'), await trips.innerText().catch(() => 'nothing'));
+  check('and says what that is worth', /Without traffic\. Roads © OpenStreetMap contributors/.test(await editor.innerText()));
+  check('it has not set it by itself', (await travel.inputValue()) === '0');
+  check('the service was asked once, and for two places only', road.asked.length === 1 && road.asked[0].url === '/route/v1/driving/10.70000,59.92000;10.75310,59.90750?overview=false&continue_straight=false', JSON.stringify(road.asked));
+  const told = JSON.stringify(road.asked[0].headers);
+  check('it does not learn who is asking', road.asked[0].headers['user-agent'] === 'Eventide/1.0' && !/cookie|ada|example|forwarded|referer|origin/i.test(told), told);
+  if (process.env.SHOTS) {
+    await trips.scrollIntoViewIfNeeded();
+    await a.screenshot({ path: `${process.env.SHOTS}/trips.png` });
+  }
+  await trips.locator('button').click();
+  check('one tap takes it over', (await travel.inputValue()) === '20' && /\bon\b/.test(await trips.locator('button').getAttribute('class')), await travel.inputValue());
+  await trips.locator('button').click();
+  check('and another gives it back', (await travel.inputValue()) === '0');
+  await trips.locator('button').click();
+  road.secs[59.68] = 1; // what counts is where one sets out from
+  road.secs[59.92] = 3900;
+  await choose(field, 'the barn');
+  check('it follows to another place', await until(async () => (await travel.inputValue()) === '65'), await travel.inputValue());
+  road.secs[59.92] = 1100;
+  await choose(field, 'operaen');
+  check('and back again, without asking anew', await until(async () => (await travel.inputValue()) === '20') && road.asked.length === 2, `${await travel.inputValue()} ${road.asked.length}`);
+  await travel.selectOption('45');
+  await choose(field, 'the barn');
+  await sleep(600);
+  check('a time chosen by hand stays', (await travel.inputValue()) === '45', await travel.inputValue());
+  await choose(field, 'operaen');
+  await trips.locator('button').click();
+  await add();
+  await until(() => has(home, 'Ballet'));
+  check('it goes to the calendar as Apple writes it', /X-APPLE-TRAVEL-DURATION;VALUE=DURATION:PT20M/.test(flat(home, 'Ballet')), flat(home, 'Ballet'));
+  check('where one lives does not', !/fjordgata/i.test(flat(home, 'Ballet')));
+  await open(a, 'Ballet');
+  check('and the event says when to leave', /Leave at 18:40, 20 min on the way/.test(await sheet(a, 'Ballet').innerText()) && !/from home/.test(await sheet(a, 'Ballet').innerText()), await sheet(a, 'Ballet').innerText());
+  await clear(a);
+
+  // An event that somebody else made, with its spot on the map.
+  const geo = 'LOCATION:Operahuset\\nOslo\r\nX-APPLE-STRUCTURED-LOCATION;VALUE=URI;X-TITLE=Operahuset:geo:59.907500,10.753100\r\n';
+  cloud.save(family, 'GALA.ics', event({ uid: 'GALA', title: 'Gala', start: `${ymd(saturday)}T210000`, end: `${ymd(saturday)}T230000`, more: geo }), '1002');
+  cloud.save(family, 'CHOIR.ics', event({ uid: 'CHOIR', title: 'Choir', start: `${ymd(saturday)}T120000`, end: `${ymd(saturday)}T130000`, more: `${geo}RRULE:FREQ=WEEKLY;COUNT=5\r\n` }), '1002');
+  cloud.save(club, 'TEA.ics', event({ uid: 'TEA', title: 'Tea dance', start: `${ymd(saturday)}T160000`, end: `${ymd(saturday)}T170000`, more: geo }), '1002');
+  await syncNow(a);
+  const page = (t) => sheet(a, t).innerText();
+  const asked = road.asked.length;
+  await open(a, 'Gala');
+  check('an event made elsewhere says how long it takes', await until(async () => /20 min from home\s+Leave at 20:40, without traffic/.test(await page('Gala'))), await page('Gala'));
+  check('which was known already', road.asked.length === asked, String(road.asked.length - asked));
+  if (process.env.SHOTS) await a.screenshot({ path: `${process.env.SHOTS}/gala.png` });
+  await a.getByRole('button', { name: 'Add 20 min from home' }).click();
+  check('one tap puts it into the event', await until(() => /X-APPLE-TRAVEL-DURATION;VALUE=DURATION:PT20M/.test(flat(family, 'Gala'))) && /Leave at 20:40, 20 min on the way/.test(await page('Gala')), await page('Gala'));
+  await a.locator('.toast button').click();
+  check('and undo takes it out', await until(() => !/TRAVEL-DURATION;VALUE=DURATION:PT20M/.test(flat(family, 'Gala'))) && /without traffic/.test(await page('Gala')), await page('Gala'));
+  await clear(a);
+  await open(a, 'Tea dance');
+  check('where nothing can be changed there is only the time', /20 min from home/.test(await page('Tea dance')) && (await a.getByRole('button', { name: /^Add 20 min/ }).count()) === 0, await page('Tea dance'));
+  await clear(a);
+  await open(a, 'Choir');
+  await a.getByRole('button', { name: 'Add 20 min from home' }).click();
+  await a.getByRole('button', { name: 'All of them, past ones too' }).click();
+  check('in a series it is asked for which', await until(() => /PT20M/.test(flat(family, 'Choir')) && !/RECURRENCE-ID/.test(flat(family, 'Choir'))), flat(family, 'Choir'));
+  await clear(a);
+
+  // Work as well, and a day on which one is there.
+  await menu(a);
+  await a.getByRole('button', { name: 'Settings', exact: true }).click();
+  await atRest(a);
+  const row = a.getByRole('button', { name: /^Home and work/ });
+  if (process.env.SHOTS) await a.screenshot({ path: `${process.env.SHOTS}/settings.png` });
+  check('the settings know the address', /Fjordgata 5/.test(await row.innerText()), await row.innerText());
+  await row.click();
+  await atRest(a);
+  await bases.getByLabel('Work', { exact: true }).fill('kontor');
+  await a.locator('.bases .finds button').first().click();
+  await clear(a);
+  const weekday = 3 + ((9 - new Date(Date.now() + 3 * 86400_000).getDay()) % 7); // a Tuesday
+  cloud.save(family, 'PLAY.ics', event({ uid: 'PLAY', title: 'School play', start: `${ymd(weekday)}T140000`, end: `${ymd(weekday)}T150000`, more: geo }), '1002');
+  await syncNow(a);
+  await open(a, 'School play');
+  check('on a working day it begins with work', await until(async () => /35 min from work[\s\S]*20 min from home/.test(await page('School play'))), await page('School play'));
+  await clear(a);
+  await a.locator('.dock .add').click();
+  await a.getByLabel('Describe it').fill(`Matinee in ${weekday} days at 15:30 at Operahuset`);
+  const chips = a.locator('.qchips');
+  check('quick entry offers them', await until(async () => /35 min from work\s+20 min from home/.test(await chips.innerText())), await chips.innerText());
+  check('and where one is just before', !/School play|from Operahuset/.test(await chips.innerText()));
+  await atRest(a);
+  if (process.env.SHOTS) await a.screenshot({ path: `${process.env.SHOTS}/quick.png` });
+  await a.getByRole('button', { name: 'Add 35 min from work' }).click();
+  check('one tap, and the text is written on', /35 min from work/.test(await chips.innerText()) && !/20 min from home/.test(await chips.innerText()) && (await a.evaluate(() => document.activeElement.matches('.quick textarea'))), await chips.innerText());
+  await a.keyboard.press('Enter');
+  await until(() => has(home, 'Matinee'));
+  check('it is saved with the event', /TRAVEL-DURATION;VALUE=DURATION:PT35M/.test(flat(home, 'Matinee')), flat(home, 'Matinee'));
+
+  // The other phone of the same person.
+  const two = await w.phone('ada2');
+  await photon(two.ctx);
+  await connect(two.page, ...ADA);
+  await calmPage(two.page);
+  await open(two.page, 'Gala');
+  check('another device knows where home is', await until(async () => /20 min from home/.test(await sheet(two.page, 'Gala').innerText())), await sheet(two.page, 'Gala').innerText());
+  await clear(two.page);
+
+  // No road, and nobody to ask.
+  Object.assign(road.secs, { 59.92: null, 59.911: null });
+  await fresh(`Island day in ${saturday} days at 10`);
+  const isle = hit({ type: 'house', name: 'The lighthouse', city: 'Hvaler' }, [10.99, 58.99]);
+  await ada.ctx.route(/photon\.komoot\.io/, (r) => r.fulfill({ json: { type: 'FeatureCollection', features: [isle] } }));
+  await choose(field, 'lighthouse');
+  await sleep(1200);
+  check('where no road leads, nothing is said', (await trips.count()) === 0 && !/driving time/i.test(await editor.innerText()), await editor.innerText());
+  road.down = true;
+  isle.geometry.coordinates = [10.9, 58.9];
+  await choose(field, 'lighthouse two');
+  check('without an answer it says so', await until(async () => /The driving time could not be looked up\./.test(await editor.innerText())), await editor.innerText());
+  await add();
+  await until(() => has(home, 'Island day'));
+  road.down = false;
+  await open(a, 'Gala');
+  check('what is known is known without the service', await until(async () => /20 min from home/.test(await page('Gala'))));
+  await clear(a);
+
+  const kept = () => a.evaluate(() => JSON.stringify({ ...localStorage }));
+  check('what is kept of it says nothing of places', /eventide\.ways/.test(await kept()) && !/59\.9075/.test(JSON.parse(await kept())['eventide.ways']), JSON.parse(await kept())['eventide.ways']);
+  await menu(a);
+  await a.locator('.syncline button').first().click();
+  await a.getByRole('button', { name: 'Sign out' }).click();
+  await a.getByRole('button', { name: 'Yes, sign out' }).click();
+  await until(async () => (await stored(a, 'resources')).length === 0);
+  check('after signing out nobody finds the address here', !/fjordgata|eventide\.ways|kontorveien/i.test(await kept()), await kept());
+}, 'ada');
+
 part('a place for the weather', async ({ ada, a, check }) => {
   const towns = { ber: [['Bern', 46.95, 7.45]], bergen: [['Bergen', 60.39, 5.32], ['Bergen op Zoom', 51.5, 4.29]], nowhereton: [] };
   await ada.ctx.route(/geocoding-api\.open-meteo\.com/, async (r) => {

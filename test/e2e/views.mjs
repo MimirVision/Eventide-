@@ -1897,6 +1897,70 @@ part('laid out beside a larger view', async ({ page, check }) => {
   check('it opens with one of those beside the days', views.join() === 'The week,The month,The year,The view used last', views.join());
 }, COMPUTER);
 
+part('the way there, in the sample', async ({ page, check }) => {
+  const layers = page.locator('.layer');
+  const top = page.locator('.layer').last();
+  const shut = async () => {
+    for (let i = 0; i < 8 && (await layers.count()); i++) {
+      await page.keyboard.press('Escape');
+      await sleep(120);
+    }
+  };
+  const openEvent = async (title) => {
+    await shut();
+    await page.keyboard.press('/');
+    await page.getByRole('searchbox').fill(title);
+    await page.locator('.found button', { hasText: title }).first().click();
+    await page.getByRole('dialog', { name: title }).waitFor();
+    await sleep(700);
+  };
+  const event = page.locator('.layer.event');
+  await openEvent('Lunch with Maya');
+  const said = await event.innerText();
+  check('says how long it takes from home, and when to leave', /\b(10|15|20) min from home\s+Leave at 1[12]:\d\d, without traffic/.test(said), said);
+  await event.getByRole('button', { name: /^Add \d+ min from home/ }).click();
+  check('one tap makes it part of the event', await until(async () => /Leave at 1[12]:\d\d, (10|15|20) min on the way/.test(await event.innerText())), await event.innerText());
+  await event.getByRole('button', { name: 'Edit' }).click();
+  const editor = page.locator('.layer.editor');
+  await editor.waitFor();
+  await sleep(700);
+  const trips = editor.locator('.trips');
+  check('the editor knows where that time is from', /\bon\b/.test(await trips.locator('button').first().getAttribute('class')), await trips.innerText());
+  check('and that it is an estimate here', /Estimated from the distance/.test(await editor.innerText()));
+  await editor.locator('.wipe').click();
+  const travel = editor.getByLabel('Travel time');
+  check('without a place there is no way', (await until(async () => (await travel.inputValue()) === '0')) && !(await trips.count()) && (await editor.getByLabel('Place', { exact: true }).inputValue()) === '', await travel.inputValue());
+  await shut();
+
+  await page.locator('.pane:not([inert]) button[aria-label^="Calendars and settings"]').click();
+  await page.locator('.menusheet').getByRole('button', { name: 'Settings' }).click();
+  await sleep(600);
+  const row = page.getByRole('button', { name: /^Home and work/ });
+  check('the settings name it', /Park Road 1/.test(await row.innerText()), await row.innerText());
+  await row.click();
+  await sleep(600);
+  const home = top.getByLabel('Home', { exact: true });
+  await top.locator('.wipe').click();
+  await page.keyboard.press('Escape');
+  await sleep(500);
+  check('it can be taken away', /Add/.test(await row.innerText()), await row.innerText());
+  await openEvent('Ella’s recital');
+  check('and then nothing is said', !/from home/.test(await event.innerText()) && (await event.getByRole('button', { name: 'Map' }).count() + await event.getByRole('link', { name: 'Map' }).count()) === 1, await event.innerText());
+  await event.getByRole('button', { name: 'Edit' }).click();
+  await editor.waitFor();
+  await sleep(700);
+  await trips.getByRole('button', { name: 'Suggest the driving time' }).click();
+  await sleep(700);
+  check('the editor offers to begin with it', await home.isVisible());
+  await home.fill('Berl');
+  await top.locator('.finds button', { hasText: 'Berlin' }).click();
+  await page.keyboard.press('Escape');
+  await sleep(600);
+  check('and has the answer on coming back', /min from home/.test(await trips.innerText().catch(() => 'nothing')), await trips.innerText().catch(() => 'nothing'));
+  const box = await trips.boundingBox();
+  check('in full', box.x >= 0 && box.x + box.width <= page.viewportSize().width, JSON.stringify(box));
+});
+
 part('a notch the phone tells about late', async ({ page, check }) => {
   const at = (css) => page.locator(css).first().evaluate((e) => Math.round(e.getBoundingClientRect().top));
   const [name, words] = [await at('.thead .tline'), await at('.skywords > *')];
