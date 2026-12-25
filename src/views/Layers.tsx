@@ -9,6 +9,7 @@ import { BasesSheet } from './Drive.tsx';
 import { Editor } from './Editor.tsx';
 import { EventSheet } from './EventSheet.tsx';
 import { FreeTimes } from './Free.tsx';
+import { KeysSheet } from './Keys.tsx';
 import { CalendarSheet, MenuSheet } from './MenuSheet.tsx';
 import { BinSheet, NewsSheet } from './News.tsx';
 import { NotifySheet } from './Notify.tsx';
@@ -79,7 +80,7 @@ export function Layers() {
   return (
     <>
       {/* The event that the card is about, wherever it stands. */}
-      {card && <style>{picked(card.occ.id)}</style>}
+      {card && <style>{picked((store.version.value, store.current(card.occ) ?? card.occ).id)}</style>}
       {list.map((l) => (
         <div key={l.n} class="layerwrap" inert={!l.leaving && l.n !== top}>
           <One l={l} />
@@ -94,10 +95,11 @@ function One({ l }: { l: Placed }) {
   switch (l.kind) {
     case 'event': return <EventSheet {...p} occ={l.occ} rung={l.rung} by={l.by} />;
     case 'edit': return <Editor {...p} draft={l.draft} todo={l.todo} occ={l.occ} />;
-    case 'quick': return <Quick {...p} text={l.text} day={l.day} from={l.from} to={l.to} todo={l.todo} set={l.set} by={l.by} />;
+    case 'quick': return <Quick {...p} text={l.text} day={l.day} last={l.last} from={l.from} to={l.to} todo={l.todo} set={l.set} by={l.by} />;
     case 'search': return <Search {...p} text={l.text} />;
     case 'menu': return <MenuSheet {...p} />;
     case 'settings': return <SettingsSheet {...p} />;
+    case 'keys': return <KeysSheet {...p} />;
     case 'themes': return <Themes {...p} part={l.part} />;
     case 'people': return <People {...p} />;
     case 'connect': return <Connect {...p} />;

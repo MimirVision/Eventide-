@@ -320,7 +320,7 @@ export function Timeline() {
     paint();
   }, [sp?.n]);
 
-  useEffect(() => holdEvents(ref.current!, { empty: (day) => push({ kind: 'quick', day }) }), []);
+  useEffect(() => holdEvents(ref.current!, { empty: true }), []);
 
   const click = (e: MouseEvent) => {
     const target = e.target as Element;

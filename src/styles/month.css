@@ -29,7 +29,7 @@
 .month-pages { position: absolute; top: calc(var(--st) + 122px); left: 0; right: 0; bottom: calc(var(--sb) + var(--panel) - 2px); }
 .month.detail .month-pages { bottom: 0; }
 .sea { position: absolute; inset: 0; }
-.sea svg { position: absolute; left: 0; top: 0; overflow: visible; }
+.sea > svg { position: absolute; left: 0; top: 0; overflow: visible; }
 /* The water at the end of a page, hanging over the top of the next one. */
 .tail { --bg: var(--d6); position: absolute; left: -1px; right: -1px; top: calc(100% - 1px); background: var(--bg); transform: translateY(calc((var(--k, 1) - 1) * (100% + 12px))); }
 .tail .crest { top: calc(100% - 1px) !important; transform: scaleY(-1); }

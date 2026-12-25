@@ -3,14 +3,13 @@ import { calm, clamp, desk, low, sideways, wide } from './ui/motion.ts';
 import { Add, Back, Dock, dockAt, VIEWS } from './ui/Dock.tsx';
 import { Ghost, Menu, Toast } from './ui/Float.tsx';
 import { useFrame, useRest } from './ui/hooks.ts';
-import { composing, focused, handTo } from './ui/keyboard.ts';
-import { busy, dayOnShow, focus, goTo, layers, menu, openedDay, pop, push, settings, show, today, undoLast, useSet, view, type View } from './state.ts';
+import { busy, focus, goTo, show, view, type View } from './state.ts';
 import { Bar } from './views/Bar.tsx';
 import { covered, DayLayer } from './views/Day.tsx';
+import { listenToKeys } from './views/keys.ts';
 import { Layers } from './views/Layers.tsx';
 import { MonthView } from './views/Month.tsx';
 import { Timeline } from './views/Timeline.tsx';
-import { turn } from './views/turn.ts';
 import { WeekView } from './views/Week.tsx';
 import { Welcome, welcoming } from './views/Welcome.tsx';
 import { YearView } from './views/Year.tsx';
@@ -120,59 +119,12 @@ function Broad() {
   );
 }
 
-const typing = (e: KeyboardEvent) => (e.target as Element | null)?.matches?.('input, textarea, select, [contenteditable]');
-
-function keys(e: KeyboardEvent): void {
-  if (composing(e)) return;
-  if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'z' && !typing(e) && !layers.value.some((l) => !l.leaving)) {
-    e.preventDefault();
-    menu.value = null;
-    return undoLast();
-  }
-  if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
-  if (e.key === 'Escape') {
-    if (menu.value) menu.value = null;
-    else if (layers.value.some((l) => !l.leaving)) pop();
-    else openedDay.value = null;
-    return;
-  }
-  if (typing(e) || layers.value.some((l) => !l.leaving) || menu.value) return;
-  const act: Record<string, () => void> = {
-    n: () => push({ kind: 'quick', day: dayOnShow() }),
-    '/': () => push({ kind: 'search' }),
-    t: () => {
-      if (openedDay.value) openedDay.value = { day: today.value, from: null, num: null };
-      goTo(today.value);
-    },
-    d: () => (openedDay.value = { day: focus.value, from: null, num: null }),
-    w: () => ((openedDay.value = null), show('week')),
-    m: () => ((openedDay.value = null), show('month')),
-    y: () => ((openedDay.value = null), show('year')),
-    ArrowLeft: () => turn(-1),
-    ArrowRight: () => turn(1),
-    0: () => useSet(null),
-    ...Object.fromEntries(settings.value.sets.slice(0, 9).map((s, i) => [i + 1, () => useSet(s)])),
-  };
-  const f = act[e.key.length === 1 ? e.key.toLowerCase() : e.key];
-  if (!f) return;
-  e.preventDefault();
-  f();
-  requestAnimationFrame(follow);
-}
-
-/** A page or a view that has gone took the focus along. What came in its place has it now, so that Tab and the arrows go on from there. */
-function follow(): void {
-  if (focused()) return;
-  const now = () => document.querySelector<HTMLElement>(openedDay.peek() ? '.dayroom' : '.pane:not([inert])');
-  handTo(() => now()?.querySelector<HTMLElement>('.page:not([inert]) :is(.dscroll, .vscroll)') ?? now());
-}
-
 export function App() {
   useEffect(() => {
-    addEventListener('keydown', keys);
+    const off = listenToKeys();
     addEventListener('pointerover', tips);
     return () => {
-      removeEventListener('keydown', keys);
+      off();
       removeEventListener('pointerover', tips);
     };
   }, []);

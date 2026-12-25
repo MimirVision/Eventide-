@@ -131,12 +131,9 @@ export function SettingsSheet({ n, leaving }: { n: number; leaving?: boolean }) 
       </div>
 
       {mouse.value && (
-        <>
-          <h3>{tr`Keys`}</h3>
-          <dl class="keys">
-            {[['N', tr`New event`], ['/', tr`Search`], ['T', tr`Today`], ['D W M Y', tr`Day, week, month, year`], ['← →', tr`Back and forward`], ['Tab ↑ ↓', tr`From day to day`], ...(s.sets.length ? [['0 1 2', tr`All calendars, or a set of them`]] : []), [/^(Mac|iP)/.test(navigator.platform) ? '⌘ Z' : 'Ctrl Z', tr`Take back the last change`], ['Esc', tr`Close`]].map(([k, v]) => <div key={k}><dt>{k.split(' ').map((x) => <kbd key={x}>{x}</kbd>)}</dt><dd>{v}</dd></div>)}
-          </dl>
-        </>
+        <div class="group">
+          <button class="line" onClick={() => push({ kind: 'keys' })}><span>{tr`Keyboard and mouse`}<em>{tr`everything they can do here`}</em></span><kbd>?</kbd></button>
+        </div>
       )}
       <p class="fine about">Eventide 1.6. {tr`Forecasts by Open-Meteo, addresses and driving times by OpenStreetMap, icons by Phosphor. Sun, moon and holidays are worked out on the device.`}</p>
     </Sheet>

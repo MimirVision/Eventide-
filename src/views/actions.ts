@@ -1,15 +1,16 @@
 /** Menus and sharing for events, used from every view. */
-import { DAY_MS } from '../core/cal.ts';
+import { signal } from '@preact/signals';
+import { DAY_MS, type Day } from '../core/cal.ts';
 import { yearOf } from '../core/find.ts';
 import { cap, distant, many, span } from '../core/locale.ts';
 import { describeRule } from '../core/nlp.ts';
 import type { RRule } from '../core/rrule.ts';
-import { plainTitle, todoState } from '../core/store.ts';
+import { asTodo, plainTitle, todoState } from '../core/store.ts';
 import { zoneFor } from '../core/tz.ts';
 import type { Occ } from '../core/types.ts';
 import { tr } from '../core/words.ts';
 import { on } from '../data/bell.ts';
-import { canEdit, deleteOcc, duplicateOcc, menu, names, push, say, settings, tickTodo, today, writable, zone } from '../state.ts';
+import { addDraft, canEdit, defaultCalendar, deleteOcc, duplicateOcc, menu, names, openDay, openedDay, push, say, settings, store, tickTodo, today, writable, zone } from '../state.ts';
 import { draftOf, lastDay } from '../core/event.ts';
 import type { Point } from '../ui/press.ts';
 
@@ -78,6 +79,45 @@ export const eventText = (o: Occ): string => [plainTitle(o.ev.title), whenText(o
 
 /** Into another calendar when there is one, otherwise beside it as a new event. */
 export const copy = (o: Occ): void => (writable.value.some((c) => c.id !== o.ev.calId) ? push({ kind: 'copy', occ: o }) : duplicateOcc(o));
+
+/** The event that was copied last. `text`: what went to the clipboard for it, to tell whether something else has been copied since. */
+export const clip = signal<{ o: Occ; text: string } | null>(null);
+
+/** A copy on another day, or at another hour. Guests and repeats stay behind. */
+export function paste(o: Occ, day: Day, from?: number): void {
+  const d = draftOf(o);
+  const at = o.allDay ? 0 : (from ?? o.startMin);
+  const len = o.allDay ? (o.endDay - o.day + 1) * 1440 : (o.endDay - o.day) * 1440 + o.endMin - o.startMin;
+  addDraft({
+    ...d,
+    title: todoState(d.title) ? asTodo(plainTitle(d.title), false) : d.title,
+    calId: writable.value.some((c) => c.id === d.calId) ? d.calId : (defaultCalendar.value?.id ?? ''),
+    rule: null,
+    tz: zone.value.id,
+    start: day * DAY_MS + at * 60_000,
+    end: day * DAY_MS + (at + len) * 60_000,
+  });
+}
+
+/** A right click beside the events of a day. `from`: the half hour it was on. `make`: writes something new there. */
+export function dayMenu(day: Day, p: Point, node: Element, make: (todo?: boolean) => void, from?: number): void {
+  const n = names.value;
+  const had = clip.peek();
+  const many_ = store.day(day).length;
+  menu.value = {
+    x: p.x,
+    y: p.y + 6,
+    top: p.y - 6,
+    title: n.full(day, distant(day, today.value)),
+    sub: from === undefined ? (many_ ? many(many_, 'thing') : tr`Nothing planned`) : n.time(from),
+    items: [
+      { label: tr`New event`, icon: 'plus', run: () => make() },
+      { label: tr`New to-do`, icon: 'check-circle-fill', run: () => make(true) },
+      ...(had ? [{ label: tr`Paste ${plainTitle(had.o.ev.title)}`, icon: 'copy', run: () => paste(had.o, day, from) }] : []),
+      ...(openedDay.peek()?.day === day ? [] : [{ label: tr`Open the day`, icon: 'arrow-right', run: () => openDay(day, node) }]),
+    ],
+  };
+}
 
 /** Pass null to close. */
 export function eventMenu(o: Occ | null, p?: Point, node?: Element): void {

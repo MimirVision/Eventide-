@@ -4,9 +4,10 @@ import { tr } from '../core/words.ts';
 import { store } from '../state.ts';
 import { whenText } from './actions.ts';
 import { dayUnder } from './drop.ts';
+import { MOD } from './keys.ts';
 import { whereOf } from './rows.ts';
 
-const SIGNS: Record<string, string> = { ArrowLeft: '←', ArrowRight: '→', Escape: 'Esc' };
+const SIGNS: Record<string, string> = { ArrowLeft: '←', ArrowRight: '→', Escape: 'Esc', Delete: 'Del', 'Control+D': `${MOD}D` };
 
 export function tips(e: PointerEvent): void {
   if (e.pointerType !== 'mouse') return;

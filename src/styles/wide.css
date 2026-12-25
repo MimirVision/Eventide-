@@ -37,6 +37,8 @@
   .broad .wkno { padding: 17px 0 0 4px; font-size: 12px; }
   .broad .month .cell.on:not(.now) b::before { opacity: 1; }
   .broad .month .cell.drop:not(.on, .now) b::before { opacity: 0; }
+  .broad .month .cell.plan::after { content: ''; position: absolute; inset: 3px 2px; z-index: -1; border-radius: 13px; background: color-mix(in srgb, currentColor 17%, transparent); }
+  .broad .month .cell .new { position: absolute; top: 12px; left: 50px; display: none; place-items: center; width: 24px; height: 24px; border-radius: 12px; background: color-mix(in srgb, currentColor 14%, transparent); }
   .broad .month .cell.drop { outline: 2.5px solid currentColor; outline-offset: -4px; border-radius: 14px; }
   .broad .dscroll.drop { outline: 2.5px solid currentColor; outline-offset: -9px; }
   .broad .tt[data-occ] { cursor: pointer; }
@@ -124,6 +126,11 @@
   .broad .right .dfoot { padding-bottom: 40px; min-height: 90px; }
   .broad .left .scroller, .broad :is(.dscroll, .vscroll) { scroll-padding-bottom: 20px; }
   .stage:has(.broad) ~ .toast { bottom: 22px; }
+}
+@media (hover: hover) {
+  .broad .month .cell:hover .new { display: grid; }
+  .broad .month .cell .new:hover { background: color-mix(in srgb, currentColor 26%, transparent); }
+  .broad .month .cell b:hover::before { transform: none; opacity: 1; }
 }
 @media (hover: hover) { .helm .pill button:not(.on):hover { background: color-mix(in srgb, currentColor 9%, transparent); opacity: 1; } .add:hover { transform: scale(1.05); } }
 

@@ -4,7 +4,7 @@ import { ghost } from '../views/drop.ts';
 import { isCard, layers, menu, toast } from '../state.ts';
 import { Icon, type IconName } from './Icon.tsx';
 import { safe } from './hooks.ts';
-import { focused } from './keyboard.ts';
+import { byKeys, focused } from './keyboard.ts';
 import { clamp, EASE, mouse, run, wide } from './motion.ts';
 
 export function Toast() {
@@ -85,20 +85,22 @@ export function Menu() {
     from.current = document.activeElement as HTMLElement;
     const w = el.offsetWidth;
     const h = el.offsetHeight;
-    const x = Math.min(innerWidth - w - 12, Math.max(12, m.x - w * 0.35));
+    // Beside a pointer, but around a finger.
+    const x = Math.min(innerWidth - w - 12, Math.max(12, mouse.peek() ? m.x - 6 : m.x - w * 0.35));
     const below = m.y + 8 + h < innerHeight - 20;
     const y = below ? m.y + 8 : Math.max(12, m.top - h - 8);
     el.style.left = `${x}px`;
     el.style.top = `${y}px`;
     el.style.transformOrigin = `${m.x - x}px ${below ? 0 : h}px`;
     void run(el, [{ transform: 'scale(.72)', opacity: 0 }, { transform: 'none', opacity: 1 }], 460, EASE.float);
-    el.querySelector('button')?.focus({ preventScroll: true });
+    // With the mouse nothing is chosen yet; the arrows begin at the first.
+    (mouse.peek() && !byKeys.on ? el : el.querySelector('button'))?.focus({ preventScroll: true });
   }, [m]);
   if (!m) return null;
   return (
     <>
-      <div class="menu-veil" onPointerDown={() => (menu.value = null)} onContextMenu={(e) => e.preventDefault()} />
-      <div class="menu" ref={ref} role="menu" aria-label={m.title} onKeyDown={keys}>
+      <div class={`menu-veil${mouse.value ? ' clear' : ''}`} onPointerDown={() => (menu.value = null)} onContextMenu={(e) => e.preventDefault()} />
+      <div class="menu" ref={ref} role="menu" tabIndex={-1} aria-label={m.title} onKeyDown={keys}>
         <header>
           <b>{m.title}</b>
           <span>{m.sub}</span>

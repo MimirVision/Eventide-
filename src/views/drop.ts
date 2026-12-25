@@ -6,10 +6,11 @@ import { signal } from '@preact/signals';
 import type { Day } from '../core/cal.ts';
 import { plainTitle } from '../core/store.ts';
 import type { Occ } from '../core/types.ts';
-import { clamp, mouse } from '../ui/motion.ts';
+import { besideThis } from '../ui/beside.ts';
+import { clamp, mouse, wide } from '../ui/motion.ts';
 import { onHold, type Point } from '../ui/press.ts';
-import { canEdit, moveOcc, store } from '../state.ts';
-import { eventMenu } from './actions.ts';
+import { canEdit, moveOcc, push, store } from '../state.ts';
+import { dayMenu, eventMenu } from './actions.ts';
 import { colorOf } from './rows.ts';
 
 /** The day it would land on, while no hour is chosen. */
@@ -70,6 +71,13 @@ export function nudger(y: number): (el: HTMLElement | null | undefined, y: numbe
 
 /** Whatever floats above a day does not hide it. */
 export const dayUnder = (x: number, y: number, under = document.elementsFromPoint(x, y)) => under.map((e) => e.closest<HTMLElement>('[data-day]')).find((e) => e && !e.closest('[inert]'));
+
+/** Writes something new for a day, or several. On a large screen that is done beside the day, and beside another one once the text names it. */
+export function newOn(day: Day, node?: Element | null, o: { todo?: boolean; last?: Day } = {}): void {
+  const at = (d: Day) => (root: Element) => [...root.querySelectorAll<HTMLElement>(`[data-day="${d}"]`)].find((e) => !e.closest('[inert]')) ?? null;
+  const by = wide.peek() ? besideThis(node, (root) => at(planned.peek()?.day ?? day)(root), node?.getBoundingClientRect(), (root) => at(planned.peek()?.last ?? o.last ?? day)(root)) : undefined;
+  push({ kind: 'quick', day, ...o, by });
+}
 
 export interface Trip {
   move(p: Point): void;
@@ -164,8 +172,8 @@ export function carry(occ: Occ, day: Day, p: Point, home?: { grid: Element; grab
   };
 }
 
-/** Hold an event for its menu, keep moving to carry it off. `empty`: what a hold does on a day, beside its events. */
-export function holdEvents(el: HTMLElement, o: { find?(id: string, day: Day): Occ | null | undefined; empty?(day: Day): void } = {}): () => void {
+/** Hold an event for its menu, keep moving to carry it off. On a day, beside its events, a hold begins something new. */
+export function holdEvents(el: HTMLElement, o: { find?(id: string, day: Day): Occ | null | undefined; empty?: boolean } = {}): () => void {
   let trip: Trip | null = null;
   const find = o.find ?? ((id, day) => store.occurrence(id, day));
   return onHold<{ occ: Occ | null; day: Day; node: Element }>(el, {
@@ -180,7 +188,8 @@ export function holdEvents(el: HTMLElement, o: { find?(id: string, day: Day): Oc
       const occ = (node && find(node.dataset.occ!, day)) || null;
       return occ || o.empty ? { occ, day, node: node ?? home } : null;
     },
-    hold: ({ occ, day, node }, p) => (occ ? eventMenu(occ, p, node) : o.empty?.(day)),
+    hold: ({ occ, day, node }, p) => (occ ? eventMenu(occ, p, node) : newOn(day, node)),
+    menu: ({ occ, day, node }, p) => (occ ? eventMenu(occ, p, node) : dayMenu(day, p, node, (todo) => newOn(day, node, { todo }))),
     drag: {
       start: ({ occ, day }, p) => {
         if (!occ || !canEdit(occ)) return false;

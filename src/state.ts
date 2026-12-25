@@ -465,10 +465,12 @@ export type Layer =
   /** `rung`: a notification led to it. `by`: where on a large screen the card stands. */
   | { kind: 'event'; occ: Occ; rung?: boolean; by?: Anchor }
   | { kind: 'edit'; draft: Draft; todo?: boolean; occ?: Occ }
-  | { kind: 'quick'; text?: string; day?: Day; from?: number; to?: number; todo?: boolean; set?: ByHand; by?: Anchor }
+  /** `last`: when it is for several days. */
+  | { kind: 'quick'; text?: string; day?: Day; last?: Day; from?: number; to?: number; todo?: boolean; set?: ByHand; by?: Anchor }
   | { kind: 'search'; text?: string }
   | { kind: 'menu' }
   | { kind: 'settings' }
+  | { kind: 'keys' }
   | { kind: 'themes'; part?: 'layout' }
   | { kind: 'people' }
   | { kind: 'connect' }
@@ -497,7 +499,7 @@ export const layers = signal<Placed[]>([]);
 let layerN = 0;
 export function push(l: Layer): void {
   if (layers.value.some((x) => x.kind === l.kind && !x.leaving)) return;
-  if (l.kind === 'event' && wide.peek()) l = { ...l, by: l.by ?? besideEvent(l.occ.id) };
+  if (l.kind === 'event' && wide.peek()) l = { ...l, by: l.by ?? besideEvent(l.occ) };
   layers.value = [...layers.value, { ...l, n: ++layerN }];
 }
 /** A card beside what it is about, which leaves everything around it awake. */

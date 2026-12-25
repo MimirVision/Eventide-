@@ -50,12 +50,14 @@ export interface ByHand {
   taken?: Habit;
 }
 
-export function toDraft(p: Parse, base: { day?: Day; from?: number; to?: number }, m: Manual, todo: boolean, habit?: Habit): { d: Draft; guess: boolean } {
+export function toDraft(p: Parse, base: { day?: Day; last?: Day; from?: number; to?: number }, m: Manual, todo: boolean, habit?: Habit): { d: Draft; guess: boolean } {
   const rule = m.rule === undefined ? p.rule : null;
   let day = m.day ?? p.day ?? base.day ?? today.value;
   if (rule) day = firstOn(rule, day);
   // "3–5 January" moved to another start is still three days.
-  const lastDay = p.endDay !== null ? p.endDay + day - (p.day ?? day) : day + p.more;
+  // Drawn across several days it has those, unless the text says otherwise.
+  const drawn = p.day === null && p.start === null && base.last !== undefined && base.day !== undefined ? base.last - base.day : 0;
+  const lastDay = p.endDay !== null ? p.endDay + day - (p.day ?? day) : day + (p.more || drawn);
   let guess = false;
   let start = m.start !== undefined ? m.start : p.whole ? null : (p.start ?? base.from ?? null);
   if (start === null && m.start === undefined && !todo && !p.whole && lastDay === day) {
@@ -89,7 +91,7 @@ export function toDraft(p: Parse, base: { day?: Day; from?: number; to?: number 
   return { d, guess };
 }
 
-export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: asked, set, by }: { n: number; leaving?: boolean; text?: string; day?: Day; from?: number; to?: number; todo?: boolean; set?: ByHand; by?: Anchor }) {
+export function Quick({ n: id, leaving, text: first = '', day, last: until, from, to, todo: asked, set, by }: { n: number; leaving?: boolean; text?: string; day?: Day; last?: Day; from?: number; to?: number; todo?: boolean; set?: ByHand; by?: Anchor }) {
   const [text, setText] = useState(first);
   draft.text = text;
   const [man, setMan] = useState<Manual>(set?.man ?? {});
@@ -113,7 +115,7 @@ export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: a
   }, []);
   const todo = ticked ?? p.todo;
   const habit = taken && p.title.toLowerCase().startsWith(taken.title.toLowerCase()) ? taken : habitFor(store, p.title);
-  const { d, guess } = toDraft(p, { day, from, to }, man, todo, habit);
+  const { d, guess } = toDraft(p, { day, last: until, from, to }, man, todo, habit);
   const on = Math.floor(d.start / DAY_MS);
   const tone = toneOf(on);
   const start = Math.round((d.start - on * DAY_MS) / 60_000);
@@ -168,7 +170,7 @@ export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: a
     addDraft(d);
   };
   useEffect(() => {
-    if (leaving && !done.current && text.trim()) say(tr`Not added`, { label: tr`Keep writing`, run: () => push({ kind: 'quick', text, day, from, to, todo: ticked, set: { man, words, taken }, by }) });
+    if (leaving && !done.current && text.trim()) say(tr`Not added`, { label: tr`Keep writing`, run: () => push({ kind: 'quick', text, day, last: until, from, to, todo: ticked, set: { man, words, taken }, by }) });
   }, [leaving]);
   const drop = (x: Partial<Manual>) => {
     setMan({ ...man, ...x });
@@ -287,7 +289,7 @@ export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: a
                     <button type="button" onClick={() => use(h)}>
                       <s class="dot" style={`--c:${store.calendar(h.calId)?.color}`} />
                       <span>{h.title}</span>
-                      <em>{h.start !== null ? `${n.time(h.start)}, ${span(h.length)}` : ''}</em>
+                      <em>{h.start !== null && from === undefined ? `${n.time(h.start)}, ${span(h.length)}` : ''}</em>
                     </button>
                   </li>
                 ))}

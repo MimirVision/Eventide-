@@ -15,8 +15,8 @@ import { onPinch } from '../ui/pinch.ts';
 import { besideThis } from '../ui/beside.ts';
 import { onHold, type Point } from '../ui/press.ts';
 import { canEdit, dayBg, dayBlock, dayInk, forecast, landing, locale, moveOcc, names, now, nowMin, place, push, set, settings, store, today, unsure, zone } from '../state.ts';
-import { eventMenu } from './actions.ts';
-import { carried, carry, dropDay, grids, hover, nudger, planned, SNAP, snap, type Trip } from './drop.ts';
+import { dayMenu, eventMenu } from './actions.ts';
+import { carried, carry, dropDay, grids, hover, newOn, nudger, planned, SNAP, snap, type Trip } from './drop.ts';
 import { colorOf, tint, whereOf } from './rows.ts';
 
 export interface Spot {
@@ -116,7 +116,8 @@ export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, c
       cancelAnimationFrame(raf);
       hover.value = null;
     };
-    const create = (h: { day: Day; from: number; to: number } | null) => {
+    const create = (h: { day: Day; from: number; to: number } | null, todo?: boolean) => {
+      if (h && todo) return done(), newOn(h.day, root, { todo });
       if (!h) return done();
       // On a large screen the block stays, and the card is beside it.
       const g = geo.current;
@@ -143,7 +144,11 @@ export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, c
         const occ = node ? (store.occurrence(node.dataset.occ!, spot(p).day) ?? null) : null;
         return { occ, end: !!target.closest('.grip'), node: node ?? root, p };
       },
-      menu: ({ occ, node }, p) => (occ ? eventMenu(occ, p, node) : create(fresh(p))),
+      menu: ({ occ, node }, p) => {
+        const h = fresh(p);
+        if (occ) eventMenu(occ, p, node);
+        else dayMenu(h.day, p, root, (todo) => create(h, todo), h.from);
+      },
       hold: ({ occ, node }, p) => {
         if (occ) eventMenu(occ, p, node);
         else hover.value = { grid: root, kind: 'new', ...fresh(p), occ: null };

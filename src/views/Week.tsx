@@ -158,7 +158,7 @@ function Hours({ first, len, w, h }: { first: Day; len: number; w: number; h: nu
     }
   };
 
-  useEffect(() => holdEvents(root.current!, { empty: (day) => push({ kind: 'quick', day }) }), []);
+  useEffect(() => holdEvents(root.current!, { empty: true }), []);
 
   const bars = allDay(days);
   const lanes = low ? 2 : 3;
@@ -260,7 +260,7 @@ function Cards({ first }: { first: Day }) {
       : open.length ? (open.length > 1 ? tr`${which} are open.` : tr`${which} is open.`)
         : best === t ? tr`Today has the most room.` : tr`${wd(best)} has the most room.`;
   const root = useRef<HTMLDivElement>(null);
-  useEffect(() => holdEvents(root.current!, { empty: (day) => push({ kind: 'quick', day }) }), []);
+  useEffect(() => holdEvents(root.current!, { empty: true }), []);
   const sp = landing();
   useEffect(() => void (sp && plunge(nodeOf(root.current!, sp.id))), [sp?.n]);
   return (
