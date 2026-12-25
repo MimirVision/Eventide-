@@ -1,7 +1,7 @@
 .dayroom { position: absolute; inset: 0; z-index: 20; overflow: clip; will-change: transform; }
 .hold { position: absolute; inset: 0; overflow: clip; }
 .hold .hold { background: var(--bg); }
-.moving .mod:first-child::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: var(--floor); background: var(--bg); }
+.moving .dscroll > .mod:first-child::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: var(--floor); background: var(--bg); }
 /* While a day opens or closes: the wave along the edge of the water, and what was written where it came from. */
 .edge, .edge div { position: absolute; left: 0; top: 0; width: 100%; height: 0; overflow-x: clip; pointer-events: none; will-change: transform; }
 .edge { z-index: 20; }

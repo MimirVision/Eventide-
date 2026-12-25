@@ -1,7 +1,7 @@
 /** On a computer: the way back and on, the views, and something new, in one row at the top. Nothing of a week or a month lies under it. */
 import { useLayoutEffect } from 'preact/hooks';
 import { tr } from '../core/words.ts';
-import { away, Add, choose, home, KEYS, viewName, VIEWS } from '../ui/Dock.tsx';
+import { away, Add, choose, home, keyOf, viewName, VIEWS } from '../ui/Dock.tsx';
 import { useSize } from '../ui/hooks.ts';
 import { Icon } from '../ui/Icon.tsx';
 import { openedDay, today, view } from '../state.ts';
@@ -23,7 +23,7 @@ export function Bar({ wide: tell }: { wide: (px: number) => void }) {
         <span class="vs" style={`--at:${VIEWS.indexOf(at)}`}>
           <span class="drop-ind" />
           {VIEWS.map((v) => (
-            <button key={v} class={v === at ? 'on' : undefined} aria-current={v === at ? 'page' : undefined} aria-keyshortcuts={KEYS[v] ?? 'D'} onClick={() => choose(v)}>
+            <button key={v} class={v === at ? 'on' : undefined} aria-current={v === at ? 'page' : undefined} aria-keyshortcuts={keyOf(v) ?? 'D'} onClick={() => choose(v)}>
               {viewName(v)}
             </button>
           ))}

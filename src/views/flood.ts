@@ -93,8 +93,7 @@ function flood(room: HTMLElement, day: Day, box: DOMRect, r: DOMRect, place: Ele
 
 /** The layers below the first one come up out of the depth after it, or go back down there. Until then it is all the water of the day itself. */
 function deeper(room: HTMLElement, box: DOMRect, back: boolean): void {
-  const first = room.querySelector<HTMLElement>(`${PAGE} .mod`);
-  const rest = [...room.querySelectorAll(`${PAGE} :is(.mod:not(:first-child), .dfoot)`)];
+  const [first, ...rest] = room.querySelectorAll<HTMLElement>(`${PAGE} :is(.mod, .dfoot)`);
   if (!first || !rest.length) return;
   const far = at(rest[0])[1] + box.bottom + 16 - rest[0].getBoundingClientRect().top;
   if (far <= 0) return;

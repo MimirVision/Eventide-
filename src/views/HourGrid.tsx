@@ -78,15 +78,15 @@ const stretch = signal<number | null>(null);
 export const HOUR = { min: 30, max: 110 };
 export const hourPx = () => stretch.value ?? settings.value.hourPx;
 
-/** `inset` and `end`: room beside the grid that a notch may cover. `col`: the width of a day in the week, for titles that adapt to it. */
-export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, col }: { days: Day[]; px: number; range: [number, number]; gutter: number; inset?: number; end?: number; small?: boolean; col?: number }) {
+/** `inset` and `end`: room beside the grid that a notch may cover. `col`: the width of a day in the week, for titles that adapt to it. `times`: how much larger the hours are here than the setting says. */
+export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, col, times = 1 }: { days: Day[]; px: number; range: [number, number]; gutter: number; inset?: number; end?: number; small?: boolean; col?: number; times?: number }) {
   const el = useRef<HTMLDivElement>(null);
   const [h0, h1] = range;
   const n = names.value;
   const t = today.value;
   const lead = gutter + inset;
-  const geo = useRef({ days, px, h0, h1, lead, end });
-  geo.current = { days, px, h0, h1, lead, end };
+  const geo = useRef({ days, px, h0, h1, lead, end, times });
+  geo.current = { days, px, h0, h1, lead, end, times };
   const y = (min: number) => ((min - h0 * 60) / 60) * px;
   const fromClick = useRef<(p: Point) => void>(() => undefined);
 
@@ -209,21 +209,41 @@ export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, c
   useEffect(() => {
     const root = el.current!;
     let from = 0;
-    return onPinch(root, {
+    const pin = (y: number) => (pinned.current = { hours: (y - root.getBoundingClientRect().top) / geo.current.px, y });
+    const done = () => {
+      pinned.current = null;
+      if (stretch.peek() !== null) set({ hourPx: Math.round(stretch.peek()!) });
+      stretch.value = null;
+    };
+    // The wheel does it too, with Ctrl. Two fingers on the pad of a laptop come in as the same.
+    let rest = 0;
+    const wheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      const now = stretch.peek() ?? geo.current.px / geo.current.times;
+      pin(e.clientY);
+      stretch.value = clamp(now * Math.exp(-0.011 * clamp(e.deltaMode ? e.deltaY * 16 : e.deltaY, -15, 15)), HOUR.min, HOUR.max);
+      clearTimeout(rest);
+      rest = window.setTimeout(done, 350);
+    };
+    root.addEventListener('wheel', wheel, { passive: false });
+    const off = onPinch(root, {
       start: (p) => {
         from = settings.peek().hourPx;
-        pinned.current = { hours: (p.y - root.getBoundingClientRect().top) / geo.current.px, y: p.y };
+        pin(p.y);
       },
       move: (k, p) => {
         pinned.current!.y = p.y;
         stretch.value = clamp(from * k, HOUR.min, HOUR.max);
       },
-      end: () => {
-        pinned.current = null;
-        if (stretch.peek() !== null) set({ hourPx: Math.round(stretch.peek()!) });
-        stretch.value = null;
-      },
+      end: done,
     });
+    return () => {
+      off();
+      root.removeEventListener('wheel', wheel);
+      if (rest && pinned.current) done();
+      clearTimeout(rest);
+    };
   }, []);
   useLayoutEffect(() => {
     const root = el.current!;
@@ -255,13 +275,16 @@ export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, c
   // Three days on a phone: the title may take two lines, and the hours beside it tell the time.
   const narrow = !small && !!col && col < 180;
   // Titles in the week: what is left of a column for them, and their sizes.
-  const type = !small ? { pad: 18, least: 11, most: 15, tight: 0.01 } : broad.value ? { pad: 17, least: 11, most: 13.5, tight: 0.01 } : { pad: 9.5, least: 11, most: 11, tight: 0.03 };
+  const type = !small ? { pad: 18, least: 11, most: 15, tight: 0.01 } : broad.value ? { pad: 17, least: 11, most: col && col > 180 ? 15 : 13.5, tight: 0.01 } : { pad: 9.5, least: 11, most: 11, tight: 0.03 };
+  // On a large screen it says beside the hours what time it is.
+  const clock = broad.value && days.includes(t) && nowMin.value >= h0 * 60 && nowMin.value <= h1 * 60 ? y(nowMin.value) : null;
   return (
     <div class={`hgrid${small ? ' small' : ''}${narrow ? ' narrow' : ''}`} ref={el} onClick={near} style={`height:${H}px;--px:${px}px;--gut:${gutter}px;padding:0 ${end}px 0 ${lead}px`}>
       <div class="hlabels" style={`left:${inset}px;color:${dayInk(days[0])}`} aria-hidden="true">
         {Array.from({ length: h1 - h0 + 1 }, (_, i) => (
-          <span key={i} style={`top:${i * px}px`}>{i && i < h1 - h0 ? n.hour(h0 + i) : ''}</span>
+          <span key={i} style={`top:${i * px}px`}>{i && i < h1 - h0 && !(clock !== null && Math.abs(i * px - clock) < 16) ? n.hour(h0 + i) : ''}</span>
         ))}
+        {clock !== null && <b style={`top:${clock}px`}>{n.time(nowMin.value).replace(/\s?[ap]\.?m\.?$/i, '')}</b>}
       </div>
       {days.map((d) => {
         const spots = lay(store.day(d), d, least);
@@ -294,7 +317,11 @@ export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, c
               // Where a word does not fit across a very narrow block, the title runs down it instead.
               const upright = !!fit && !fit.whole && col! * wide < 32 && height > 44;
               const free = y(covered) - top - 4;
-              const limit = covered < x.b ? `max-height:${upright ? `${free}px` : `max(1lh,round(down,${free}px,1lh))`};` : '';
+              // On a large screen also when and where, once the title has its line.
+              const room = covered < x.b ? Math.min(height, free + 4) : height;
+              const under = small && broad.value && fit && !upright && col! * wide >= 84 ? clamp(Math.floor((room - 24) / 16), 0, 2) : 0;
+              const limit = under ? `max-height:max(1lh,round(down,${room - 5 - under * 16}px,1lh));` : covered < x.b ? `max-height:${upright ? `${free}px` : `max(1lh,round(down,${free}px,1lh))`};` : '';
+              const name = <b lang={locale.value.tag} style={`${fit && !upright ? `font-size:${narrow && !fit.whole ? 12 : fit.size}px;` : ''}${limit}`}>{title}</b>;
               return (
                 <button
                   key={o.id}
@@ -304,7 +331,13 @@ export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, c
                   aria-label={`${title}, ${n.range(o.startMin, o.endMin)}`}
                   onClick={() => push({ kind: 'event', occ: o })}
                 >
-                  <b lang={locale.value.tag} style={`${fit && !upright ? `font-size:${narrow && !fit.whole ? 12 : fit.size}px;` : ''}${limit}`}>{title}</b>
+                  {under ? (
+                    <div class="tops">
+                      {name}
+                      <span>{col! * wide >= 118 ? n.range(o.startMin, o.endMin) : n.time(o.startMin)}{under < 2 && o.ev.place && ` · ${whereOf(o, true)}`}</span>
+                      {under > 1 && o.ev.place && <span>{whereOf(o, true)}</span>}
+                    </div>
+                  ) : name}
                   {!small && height >= (narrow ? 60 : 42) && !(narrow && col! * wide < 90) && <span>{n.range(o.startMin, o.endMin)}{o.ev.place && height > 52 && !narrow ? ` · ${whereOf(o, true)}` : ''}</span>}
                   {(!small || (mouse.value && height > 16)) && canEdit(o) && o.day === o.endDay && <i class="grip" />}
                 </button>
@@ -323,6 +356,7 @@ export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, c
               </div>
             )}
             {isToday && nowMin.value >= h0 * 60 && nowMin.value <= h1 * 60 && <i class="hnow" style={`top:${y(nowMin.value)}px`} />}
+            {!isToday && small && clock !== null && <i class="hnow far" style={`top:${clock}px`} />}
           </div>
         );
       })}

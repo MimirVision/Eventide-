@@ -32,7 +32,7 @@
   .broad .sea:not(.roomy) .tt::before { left: 1px; }
   .broad .sea text { font-size: 13px; letter-spacing: -.01em; }
   .broad .month .cell .over { position: absolute; top: 8px; right: 9px; line-height: 34px; font-size: 12.500px; opacity: .84; font-variant-numeric: tabular-nums; }
-  .broad .tt::before { left: 2px; top: 3px; bottom: 3px; width: 3px; }
+  .broad .tt::before { left: 2px; top: 3px; bottom: 3px; width: 3px; box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 26%, transparent); }
   .broad .tt.holiday { padding-left: 3px; }
   .broad .wkno { padding: 17px 0 0 4px; font-size: 12px; }
   .broad .month .cell.on:not(.now) b::before { opacity: 1; }
@@ -49,7 +49,13 @@
   .broad .whours .small .blk.tiny { padding-block: 0; }
   .broad .whours .small .blk.tiny b { font-size: 11.500px; line-height: 1.1; }
   .broad .whours .small .blk em { font-size: 12.500px; line-height: 15px; }
+  .blk .tops { position: sticky; top: var(--stick, 12px); flex: none; }
+  .blk .tops > * { position: static; }
+  .broad .whours .small .blk span { font-size: 12.500px; line-height: 16px; }
   .broad .hlabels span { font-size: 12.500px; }
+  .hlabels b { position: absolute; right: 2px; margin-top: -10px; padding: 0 5px; font: 620 12.500px/20px 'Familjen'; font-variant-numeric: tabular-nums; border-radius: 10px; background: var(--today); color: var(--today-ink); }
+  .hnow.far { height: 1px; margin-top: 0; opacity: .4; z-index: 0; }
+  .hnow.far::before { display: none; }
   .broad .wday b { font-size: 27px; line-height: 30px; }
   .broad .wday i { font-size: 14px; line-height: 17px; }
   .broad .wday em { font-size: 13.500px; }
@@ -62,6 +68,23 @@
   .broad .dates { grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(2, 1fr) calc((100% - var(--foot)) / 3 + var(--foot)); }
   .broad .ridge { padding: 0 28px 0 32px; font-size: 17px; }
   .broad .ynote { left: 32px; }
+
+  /* The days of the months before and after. */
+  .broad .month .cell.out > * { opacity: .6; }
+  .broad .sea .far { opacity: .55; }
+  .broad .tt time { margin-right: 6px; font-weight: 450; opacity: .84; font-variant-numeric: tabular-nums; }
+
+  /* A large screen is further away. */
+  .broad .month .huge .cell b { font-size: 27px; height: 37px; line-height: 37px; min-width: 40px; }
+  .broad .month .huge .cell b::before { width: 43px; height: 43px; margin: -21.5px; }
+  .broad .huge .titles { padding-top: 5px; }
+  .broad .huge .tt { height: 20px; line-height: 20px; font-size: 14.500px; padding-left: 10px; }
+  .broad .huge .tt.holiday { padding-left: 3px; }
+  .broad .huge .tt::before { width: 3.500px; top: 3.500px; bottom: 3.500px; }
+  .broad .huge text { font-size: 14.500px; }
+  .broad .month .huge .cell .over { font-size: 14px; line-height: 37px; }
+  .broad .month .huge .cell .new { top: 13px; left: 56px; width: 27px; height: 27px; border-radius: 14px; }
+  .broad .huge .wkno { padding-top: 20px; font-size: 13px; }
 
   /* In low rows the dates and the titles are as small as on a phone. */
   .broad .month .squat .cell { padding-top: 4px; }
@@ -123,6 +146,24 @@
   .broad .dates { grid-template-rows: repeat(3, 1fr); }
   .broad .wcards { grid-template-rows: 1fr 1fr; }
   .broad .wcard:nth-child(n + 5) ul { bottom: 10px; }
+  /* A day: what is planned on the left, everything else in layers beside it. */
+  .broad .dscroll.two { --aside: clamp(340px, 37%, 580px); --m: max(44px, calc(50% - 390px)); display: grid; grid-template-columns: minmax(0, 1fr) var(--aside); grid-template-rows: minmax(100%, auto); }
+  .broad .two .aside { --m: 32px; display: flex; flex-direction: column; min-width: 0; padding-top: 86px; background: var(--bg); }
+  .broad .two .aside .dfoot { flex: 1; }
+  .broad .two .hbrief { max-width: calc(var(--m) + 560px); }
+  .broad .right .strip7 { margin: 0 auto 0 18px; }
+
+  .broad .wcard { padding-top: 13px; }
+  .broad .wcard header { font-size: 15.500px; }
+  .broad .wcard header b { font-size: 25px; }
+  .broad .wcard ul { top: 45px; }
+  .broad .wcard li { font-size: 16px; line-height: 27px; }
+  .broad .wcard li .tx { height: 27px; }
+  .broad .wcard li .tx:has(.at) { height: auto; padding-bottom: 7px; }
+  .broad .wcard li .at { flex: 0 0 100%; line-height: 20px; margin-top: -3px; font-size: 14px; overflow: hidden; text-overflow: ellipsis; }
+  .broad .wcard li time { font-size: 14px; }
+  .broad .wcard.sum { font-size: 16px; }
+
   .broad .right .dfoot { padding-bottom: 40px; min-height: 90px; }
   .broad .left .scroller, .broad :is(.dscroll, .vscroll) { scroll-padding-bottom: 20px; }
   .stage:has(.broad) ~ .toast { bottom: 22px; }
@@ -131,6 +172,8 @@
   .broad .month .cell:hover .new { display: grid; }
   .broad .month .cell .new:hover { background: color-mix(in srgb, currentColor 26%, transparent); }
   .broad .month .cell b:hover::before { transform: none; opacity: 1; }
+  .broad .month .cell .over:hover { text-decoration: underline; text-underline-offset: 4px; }
+  .broad .month .cell.out:hover > * { opacity: .85; }
 }
 @media (hover: hover) { .helm .pill button:not(.on):hover { background: color-mix(in srgb, currentColor 9%, transparent); opacity: 1; } .add:hover { transform: scale(1.05); } }
 

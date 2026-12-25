@@ -18,7 +18,7 @@ import { Crest } from '../ui/Crest.tsx';
 import { outOfView, safe, useSize } from '../ui/hooks.ts';
 import { Icon, Moon } from '../ui/Icon.tsx';
 import { focused, handTo, useBack } from '../ui/keyboard.ts';
-import { calm, clamp, nodeOf, plunge } from '../ui/motion.ts';
+import { calm, clamp, desk, nodeOf, plunge } from '../ui/motion.ts';
 import { wave } from '../ui/sizes.ts';
 import { Pager } from '../ui/Pager.tsx';
 import { onPull } from '../ui/pull.ts';
@@ -193,6 +193,10 @@ function DayPage({ d, w, onBar }: { d: Day; w: number; onBar?: (b: Bar) => void 
     back: () => <LookingBack d={d} />,
   };
   const list = s.modules.filter((m) => !s.modulesOff.includes(m) && has[m]());
+  // On a large screen what is planned stands on the left, whatever the order, and the rest beside it.
+  const two = desk.value && list.length > 1;
+  const main = two && list.includes('schedule') ? 'schedule' : list[0];
+  const rest = list.filter((m) => m !== main);
   // The first module shares the day's own layer with the date.
   const tones = useMemo(() => depths(palette.value, depthOf(d), isToday, Math.max(2, list.length + 1)), [d, isToday, palette.value, list.length, weekStart.value]);
   const { y } = fromDay(d);
@@ -211,7 +215,7 @@ function DayPage({ d, w, onBar }: { d: Day; w: number; onBar?: (b: Bar) => void 
       if (i && x.offsetTop <= edge) k = i;
       else if (i && x.offsetTop < edge + 34) sharp = true;
     });
-    const next = { k, solid: el.scrollTop > 6, sharp };
+    const next = { k: two ? 0 : k, solid: el.scrollTop > 6, sharp: sharp && !two };
     if (next.k !== was.current.k || next.solid !== was.current.solid || next.sharp !== was.current.sharp) onBar((was.current = next));
   };
 
@@ -231,8 +235,25 @@ function DayPage({ d, w, onBar }: { d: Day; w: number; onBar?: (b: Bar) => void 
   useEffect(() => holdEvents(scroll.current!, { find: (id) => store.occurrence(id, d) ?? birthdaysNear(d).find((b) => b.o.id === id)?.o }), [d]);
 
   const vars = (k: number) => surface(tones[k].bg, tones[k].ink);
+  const [top, end] = [toHex(tones[0].bg), toHex(tones[Math.max(0, list.length - 1)].bg)];
+  const below = (
+    <>
+      {rest.map((id, i) => (
+        <section key={id} class={`mod m-${id}`} style={vars(i + 1)}>
+          <Crest h={wave(12, 14)} seed={d + i * 5} width={w || 390} k={i % 2 ? 1 : -1} class="lap" />
+          <div class="inner arrive">{body[id]()}</div>
+        </section>
+      ))}
+      <div class="dfoot" style={vars(Math.max(0, list.length - 1))}>
+        <button class="chip" onClick={() => push({ kind: 'arrange' })}>
+          <Icon name="rows" size={15} />
+          {tr`Arrange this page`}
+        </button>
+      </div>
+    </>
+  );
   return (
-    <div class={`dscroll${dropDay.value === d && onBar ? ' drop' : ''}`} data-day={d} ref={scroll} onScroll={onScroll} tabIndex={-1} style={`background:linear-gradient(${toHex(tones[0].bg)} 50%, ${toHex(tones[Math.max(0, list.length - 1)].bg)} 50%)`}>
+    <div class={`dscroll${two ? ' two' : ''}${dropDay.value === d && onBar ? ' drop' : ''}`} data-day={d} ref={scroll} onScroll={onScroll} tabIndex={-1} style={`background:${two ? `linear-gradient(90deg, ${top} calc(100% - var(--aside)), ${end} 0)` : `linear-gradient(${top} 50%, ${end} 50%)`}`}>
       <section class="mod" style={vars(0)}>
         <div class="hero">
           <b class="hnum" data-num style={`font-weight:${Math.round(430 + load * 270)}`}>{fromDay(d).d}</b>
@@ -252,20 +273,9 @@ function DayPage({ d, w, onBar }: { d: Day; w: number; onBar?: (b: Bar) => void 
         {hol && <p class="hhol arrive">{hol}</p>}
         <p class="hbrief arrive">{unbroken(text)}</p>
         <SunCurve d={d} />
-        {list[0] && <div class={`inner arrive m-${list[0]}`}>{body[list[0]]()}</div>}
+        {main && <div class={`inner arrive m-${main}`}>{body[main]()}</div>}
       </section>
-      {list.slice(1).map((id, i) => (
-        <section key={id} class={`mod m-${id}`} style={vars(i + 1)}>
-          <Crest h={wave(12, 14)} seed={d + i * 5} width={w || 390} k={i % 2 ? 1 : -1} class="lap" />
-          <div class="inner arrive">{body[id]()}</div>
-        </section>
-      ))}
-      <div class="dfoot" style={vars(Math.max(0, list.length - 1))}>
-        <button class="chip" onClick={() => push({ kind: 'arrange' })}>
-          <Icon name="rows" size={15} />
-          {tr`Arrange this page`}
-        </button>
-      </div>
+      {two ? <div class="aside" style={vars(0)}>{below}</div> : below}
     </div>
   );
 }
@@ -347,7 +357,7 @@ function Schedule({ d }: { d: Day }) {
       )}
       {hours ? (
         <div class="dhours nopull">
-          <HourGrid days={[d]} px={px} range={hourRange([d])} gutter={44} end={16} />
+          <HourGrid days={[d]} px={px} range={hourRange([d])} gutter={desk.value ? 48 : 44} end={16} times={1.2} />
         </div>
       ) : (
         <Cards d={d} />

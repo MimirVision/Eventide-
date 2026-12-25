@@ -1,6 +1,7 @@
 /** What keys and the mouse can do, for whoever sits at a computer. */
 import { tr } from '../core/words.ts';
 import { settings } from '../state.ts';
+import { keyOf } from '../ui/Dock.tsx';
 import { Icon, type IconName } from '../ui/Icon.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
 import { MOD } from './keys.ts';
@@ -29,7 +30,7 @@ export function KeysSheet({ n, leaving }: { n: number; leaving?: boolean }) {
         <section>
           <h3>{tr`Around the calendar`}</h3>
           <ul>
-            {row(tr`Year, month, week, day`, 'Y', 'M', 'W', 'D')}
+            {row(tr`Year, month, week, day`, keyOf('year')!, keyOf('month')!, keyOf('week')!, 'D')}
             {row(tr`Back and on`, 'arrow-left', 'arrow-right')}
             {row(tr`Today`, 'T')}
             {row(tr`Search, or go to a date`, '/', [mod, 'K'])}

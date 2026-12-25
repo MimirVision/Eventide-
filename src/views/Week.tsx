@@ -1,4 +1,4 @@
-/** Seven columns under one wave, or a spread of eight cards. */
+/** Seven columns under one wave, or five of them, or a spread of eight cards. */
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 import { gaps } from '../core/briefing.ts';
 import { dow, fromDay, startOfWeek, weekNumber, type Day } from '../core/cal.ts';
@@ -13,7 +13,7 @@ import { Crest } from '../ui/Crest.tsx';
 import { away } from '../ui/Dock.tsx';
 import { HeadActions, Title, Turn } from '../ui/Head.tsx';
 import { outOfView, pictured, safe, useSize } from '../ui/hooks.ts';
-import { calm, low as lowly, nodeOf, plunge, sideways, wide } from '../ui/motion.ts';
+import { calm, desk, low as lowly, nodeOf, plunge, sideways, wide } from '../ui/motion.ts';
 import { wave } from '../ui/sizes.ts';
 import { Icon, WxIcon } from '../ui/Icon.tsx';
 import { Pager } from '../ui/Pager.tsx';
@@ -21,7 +21,7 @@ import { Swell } from '../ui/swell.ts';
 import { dayBg, dayBlock, dayInk, fahrenheit, focus, forecast, goTo, landing, names, nowMin, openDay, push, set, settings, store, tintChrome, today, view, weekStart } from '../state.ts';
 import { carried, carriedFrom, dropDay, holdEvents } from './drop.ts';
 import { Dot } from './Dot.tsx';
-import { firstLines, goesOn, isBar, rowsFor, tint, type Row } from './rows.ts';
+import { firstLines, goesOn, isBar, rowsFor, tint, whereOf, type Row } from './rows.ts';
 import { HourGrid, hourPx, hourRange } from './HourGrid.tsx';
 import { sky, skyVars, Stars } from './Sky.tsx';
 
@@ -37,6 +37,9 @@ export const layout = (): 'hours' | 'three' | 'cards' => {
 const three = () => layout() === 'three';
 /** How many days a page has. */
 export const stride = () => (three() ? 3 : 7);
+/** Whether the weekend can be left out, and whether it is. */
+const canHide = () => desk.value && layout() === 'hours';
+const work = () => canHide() && !settings.value.weekend;
 const pageOf = (d: Day): number => (three() ? Math.floor((d - today.value) / 3) : weekOf(d));
 const firstOf = (i: number): Day => (three() ? today.value + i * 3 : mondayOf(i));
 
@@ -61,6 +64,9 @@ export function WeekView() {
   }, [here, sky.value]);
   // The two buttons and three layouts share the width of a phone.
   const slim = !wide.value && !sideways.value;
+  // Without its weekend a week has five days in a row, whatever day it begins with.
+  const shown = work() ? 5 : len;
+  const begin = (i: number) => firstOf(i) + (work() ? (7 - weekStart.value) % 7 : 0);
   const near = (i: number) => {
     const [d, was] = [focus.peek(), pageOf(focus.peek())];
     if (was !== i) focus.value = i === pageOf(today.value) ? today.value : firstOf(i) + d - firstOf(was);
@@ -70,7 +76,7 @@ export function WeekView() {
       <Stars h={150} />
       <header class="head">
         <div class="head-title">
-          {len === 3 ? <Title text={n.days(first, first + 2)} order={index} small={wide.value || fromDay(first).m === fromDay(first + 2).m ? tr`Week ${weekNumber(first, weekStart.value)}` : undefined} /> : <Title text={tr`Week ${weekNumber(first, weekStart.value)}`} order={index} small={n.days(first, first + 6)} />}
+          {len === 3 ? <Title text={n.days(first, first + 2)} order={index} small={wide.value || fromDay(first).m === fromDay(first + 2).m ? tr`Week ${weekNumber(first, weekStart.value)}` : undefined} /> : <Title text={tr`Week ${weekNumber(first, weekStart.value)}`} order={index} small={n.days(begin(index), begin(index) + shown - 1)} />}
         </div>
         <Turn what={len === 3 ? 'three days' : 'week'} by={(x) => goTo(focus.peek() + x * len)} />
         <HeadActions />
@@ -78,13 +84,14 @@ export function WeekView() {
       <div class="tools">
         <div class="chips">
           <Chip icon={slim ? undefined : 'clipboard-text'} label={tr`Free times`} onClick={() => push({ kind: 'free', from: Math.max(first, today.value) })}>{slim ? tr`Free` : tr`Free times`}</Chip>
+          {canHide() && <Chip on={!settings.value.weekend} icon="briefcase" onClick={() => set({ weekend: !settings.value.weekend })}>{tr`Weekdays`}</Chip>}
           {!cards && <Chip on={settings.value.fullDay} icon={slim ? undefined : 'clock'} onClick={() => set({ fullDay: !settings.value.fullDay })}>{tr`${24} h`}</Chip>}
         </div>
         <Seg small label={tr`Week layout`} value={layout()} options={sideways.value ? [['hours', tr`Hours`], ['cards', tr`Cards`]] : [['hours', tr`Hours`], ['three', many(3, 'day')], ['cards', tr`Cards`]]} onChange={(v) => set({ week: v })} />
       </div>
       <div class="week-pages">
         <Pager key={len} axis="x" index={index} min={base - 1500} max={base + 1500} keep={from === null ? null : pageOf(from)} onNear={near} onIndex={() => undefined} label={tr`Weeks`}>
-          {(i, size) => (cards ? <Cards first={firstOf(i)} /> : <Hours first={firstOf(i)} len={len} w={size.w} h={size.h} />)}
+          {(i, size) => (cards ? <Cards first={firstOf(i)} /> : <Hours first={begin(i)} len={shown} w={size.w} h={size.h} />)}
         </Pager>
       </div>
     </div>
@@ -97,19 +104,23 @@ function Hours({ first, len, w, h }: { first: Day; len: number; w: number; h: nu
   const days = useMemo(() => Array.from({ length: len }, (_, i) => first + i), [first, len]);
   const n = names.value;
   const range = hourRange(days);
-  const px = hourPx();
   const root = useRef<HTMLDivElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
   const low = lowly.value;
   const inset = low ? safe.value.left : 0;
   const end = low ? safe.value.right : 0;
-  // "10 am" needs a wider margin than "10".
-  const gutter = n.h12 ? 36 : 29;
+  // "10 am" needs a wider margin than "10". On a large screen the time it is now stands there too.
+  const gutter = desk.value ? (n.h12 ? 54 : 48) : n.h12 ? 36 : 29;
   const lead = gutter + inset;
   const col = (w - lead - end) / len;
   const TOP = low ? 56 : wide.value ? 110 : 96;
   const most = low ? 14 : 26;
   const amp = wave(most, most);
+  const bars = allDay(days);
+  const lanes = low ? 2 : 3;
+  const strip = bars.length ? Math.min(lanes, Math.max(...bars.map((b) => b.lane + 1))) * BAR + 4 : 0;
+  // Where a window is higher than the hours need, they take all of it.
+  const px = desk.value ? Math.max(hourPx(), Math.floor((h - TOP - strip - 18) / (range[1] - range[0]))) : hourPx();
 
   // One wave over the whole week, as high as each day is full.
   const swell = useMemo(
@@ -160,9 +171,6 @@ function Hours({ first, len, w, h }: { first: Day; len: number; w: number; h: nu
 
   useEffect(() => holdEvents(root.current!, { empty: true }), []);
 
-  const bars = allDay(days);
-  const lanes = low ? 2 : 3;
-  const strip = bars.length ? Math.min(lanes, Math.max(...bars.map((b) => b.lane + 1))) * BAR + 4 : 0;
   const id = `wk${first}`;
   return (
     <div class="whours" ref={root}>
@@ -190,7 +198,7 @@ function Hours({ first, len, w, h }: { first: Day; len: number; w: number; h: nu
       </div>
       <div class="wall" style={`top:${TOP}px;left:${lead}px;right:${end}px;height:${strip}px`}>
         {bars.filter((b) => b.lane < lanes).map((b) => (
-          <button key={b.occ.id} data-occ={b.occ.id} class={`abar${b.to > b.from || len === 3 ? ' long' : ''}${carried.value === b.occ.id ? ' lifted' : ''}`} onClick={() => push({ kind: 'event', occ: b.occ })} style={`left:${(b.from / len) * 100}%;width:calc(${((b.to - b.from + 1) / len) * 100}% - 3px);top:${b.lane * BAR}px;${tint(b.occ)};color:${dayInk(first + b.from)};--blk:${dayBlock(first + b.from)}`}>
+          <button key={b.occ.id} data-occ={b.occ.id} class={`abar${b.to > b.from || len === 3 || wide.value ? ' long' : ''}${carried.value === b.occ.id ? ' lifted' : ''}`} onClick={() => push({ kind: 'event', occ: b.occ })} style={`left:${(b.from / len) * 100}%;width:calc(${((b.to - b.from + 1) / len) * 100}% - 3px);top:${b.lane * BAR}px;${tint(b.occ)};color:${dayInk(first + b.from)};--blk:${dayBlock(first + b.from)}`}>
             {b.text}
           </button>
         ))}
@@ -232,8 +240,9 @@ function allDay(days: Day[], want = (r: Row) => r.kind !== 'event' && r.kind !==
   return out;
 }
 
-/** From line to line in a card, and how many stays have a line down its edge. */
+/** From line to line in a card (see --line in the styles), and how many stays have a line down its edge. */
 const LINE = 23;
+const BROAD = 27;
 const EDGE = 3;
 
 function Cards({ first }: { first: Day }) {
@@ -241,7 +250,7 @@ function Cards({ first }: { first: Day }) {
   const t = today.value;
   const s = settings.value;
   const [list, size] = useSize<HTMLUListElement>(); // all cards have the same room
-  const max = Math.max(1, Math.floor(size.h / LINE));
+  const max = Math.max(1, Math.floor(size.h / (desk.value ? BROAD : LINE)));
   // A stay is named where it begins, on the first card and today. The others show that it goes on by a line along their edge.
   const lines = new Map(allDay(Array.from({ length: 7 }, (_, i) => first + i), isBar).filter((b) => b.lane < EDGE).map((b) => [b.occ.id, b.lane]));
   // What is left of the week: its working days, or the weekend once those are over.
@@ -272,6 +281,9 @@ function Cards({ first }: { first: Day }) {
         const load = store.load(d);
         const isToday = d === t;
         const { show, more } = firstLines(all.filter((r) => !isBar(r) || !i || isToday || r.part![0] === 1 || !lines.has(r.key)), max, isToday);
+        // Where there is room for it, also where to be.
+        const places = show.map((r) => (desk.value && r.kind === 'event' ? whereOf(r.occ!, true) : ''));
+        const tell = !more && show.length + places.filter(Boolean).length <= max;
         return (
           <section key={d} data-day={d} class={`wcard${dropDay.value === d ? ' drop' : ''}`} style={`--bg:${dayBg(d)};--ink:${dayInk(d)}`} onClick={(e) => {
             const node = (e.target as Element).closest<HTMLElement>('[data-occ]');
@@ -291,7 +303,7 @@ function Cards({ first }: { first: Day }) {
               {show.map((r, k) => (
                 <li key={r.key} data-occ={r.occ?.id} class={`${r.kind}${r.done ? ' done' : ''}${r.occ && carried.value === r.occ.id ? ' lifted' : ''}`}>
                   {r.occ && <Dot o={r.occ} />}
-                  <span class="tx"><span>{r.time && <time>{r.time}</time>}{r.text}</span>{isBar(r) && <small>{goesOn(r)}</small>}</span>
+                  <span class="tx"><span>{r.time && <time>{r.time}</time>}{r.text}</span>{isBar(r) && <small>{goesOn(r)}</small>}{tell && places[k] && <small class="at">{places[k]}</small>}</span>
                   {more > 0 && k === show.length - 1 && <em>+{more}</em>}
                 </li>
               ))}

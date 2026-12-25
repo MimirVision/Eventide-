@@ -76,6 +76,8 @@ export interface Settings extends Layout {
   dayFrom: number;
   dayTo: number;
   fullDay: boolean;
+  /** Whether a week on a large screen has its weekend. */
+  weekend: boolean;
   hourPx: number;
   length: number;
   alert: number | null;
@@ -125,7 +127,7 @@ export const STANDARD: Layout = {
 };
 export const DEFAULTS: Settings = {
   ...STANDARD, form: 1, lang: null, theme: 'eventide', mix: DEFAULT_MIX, appearance: 'auto', place: null, home: null, work: null, tz: null, fahrenheit: null, h12: null, weekStart: null,
-  phoneWords: false, holidays: null, dayFrom: 7, dayTo: 23, fullDay: false, hourPx: 52, length: 60, alert: null,
+  phoneWords: false, holidays: null, dayFrom: 7, dayTo: 23, fullDay: false, weekend: true, hourPx: 52, length: 60, alert: null,
   defaultCal: null, hidden: [], friends: [], family: [], modules: ['schedule', 'todos', 'weather', 'birthdays', 'back'], modulesOff: [], schedule: 'cards', week: null, month: 'swell',
   year: 'ridge', motion: 'auto', welcomed: false, looks: {}, locked: [], sets: [], set: null, told: {}, notify: WISHES, quiet: [], once: true, copy: { busy: false, as: '' },
 };
@@ -134,7 +136,7 @@ export const DEFAULTS: Settings = {
  * What every device has for itself: what it shows and how, whether things may move, what can be changed from it, and what it
  * wants notifications of. All the other settings belong to the person, and go along from device to device (data/bag.ts).
  */
-const HERE: ReadonlySet<keyof Settings> = new Set(['form', 'welcomed', 'hidden', 'set', 'locked', 'start', 'week', 'month', 'year', 'schedule', 'fullDay', 'hourPx', 'motion', 'notify', 'quiet']);
+const HERE: ReadonlySet<keyof Settings> = new Set(['form', 'welcomed', 'hidden', 'set', 'locked', 'start', 'week', 'month', 'year', 'schedule', 'fullDay', 'weekend', 'hourPx', 'motion', 'notify', 'quiet']);
 export const SHARED = (Object.keys(DEFAULTS) as (keyof Settings)[]).filter((k) => !HERE.has(k));
 
 const KEY = 'eventide.settings';

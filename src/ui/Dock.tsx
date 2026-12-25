@@ -1,14 +1,16 @@
 /** The floating bar: four views, one button to add, and above it the way back to today. */
 import { signal } from '@preact/signals';
 import { useLayoutEffect, useRef } from 'preact/hooks';
-import { tr } from '../core/words.ts';
+import { lang, tr } from '../core/words.ts';
 import { dayOnShow, focus, goTo, openedDay, push, show, toast, today, view, type View } from '../state.ts';
 import { Glyph, Icon } from './Icon.tsx';
 import { primeKeyboard } from './keyboard.ts';
 import { clamp, sideways, wide } from './motion.ts';
 
 export const VIEWS: View[] = ['year', 'month', 'timeline', 'week'];
-export const KEYS: Record<View, string | undefined> = { year: 'Y', month: 'M', timeline: undefined, week: 'W' };
+const KEYS: Record<string, Partial<Record<View, string>>> = { en: { year: 'Y', month: 'M', week: 'W' }, nb: { year: 'Å', month: 'M', week: 'U' } };
+/** The key for a view: the first letter of its name. Those of the English names always do it too. */
+export const keyOf = (v: View): string | undefined => KEYS[lang.value]?.[v] ?? KEYS.en[v];
 
 /** Position of the pager as a decimal index, so the marker follows the finger. */
 export const dockAt = signal(VIEWS.indexOf(view.peek()));
@@ -54,7 +56,7 @@ export function Dock({ go }: { go: (v: View) => void }) {
             key={v}
             class={v === at ? 'on' : undefined}
             aria-current={v === at ? 'page' : undefined}
-            aria-keyshortcuts={KEYS[v] ?? (big ? 'D' : undefined)}
+            aria-keyshortcuts={keyOf(v) ?? (big ? 'D' : undefined)}
             onClick={() => choose(v, go)}
           >
             <Glyph name={v} size={24} />

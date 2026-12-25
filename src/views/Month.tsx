@@ -183,7 +183,7 @@ export function MonthView({ bare = false }: { bare?: boolean }) {
     e.preventDefault();
     const d = Number(cell.dataset.day) + by;
     pick(d);
-    handTo(() => wrap.current?.querySelector<HTMLElement>(`.page:not([inert]) .cell[data-day="${d}"]`));
+    handTo(() => wrap.current?.querySelector<HTMLElement>(`.page:not([inert]) .cell[data-day="${d}"]:not(.out)`));
   };
 
   return (
@@ -222,7 +222,7 @@ function dayAt(root: HTMLElement, x: number, y: number): Day | null {
   const row = startOfWeek(focus.peek(), weekStart.peek());
   let best: Day | null = null;
   let near = Infinity;
-  for (const c of root.querySelectorAll<HTMLElement>('.page:not([inert]) [data-day]')) {
+  for (const c of root.querySelectorAll<HTMLElement>('.page:not([inert]) [data-day]:not(.out)')) {
     const r = c.getBoundingClientRect();
     const same = startOfWeek(Number(c.dataset.day), weekStart.peek()) === row;
     const d = Math.abs(r.left + r.width / 2 - x) * 1.3 + Math.abs(r.top + 18 - y) - (same ? 24 : 0);
@@ -237,6 +237,7 @@ function dayAt(root: HTMLElement, x: number, y: number): Day | null {
 /** Inside a day with titles: down to the first line, from one line to the next, from the left edge to the words, and their size (see .tt). */
 const SMALL = { top: 30, line: 15, pad: 9, text: 11 };
 const LARGE = { top: 44, line: 18, pad: 19, text: 13 };
+const HUGE = { top: 50, line: 21, pad: 20, text: 14.5 };
 const SNUG = { ...LARGE, pad: 11 };
 const SQUAT = { top: 28, line: 14, text: 11.5 };
 /** From line to line in the day below the month (see --row there). */
@@ -276,16 +277,20 @@ function Sea({ index, rel, w, h, gut, picked, detail, bare }: { index: number; r
   const col = (w - gut) / 7;
   const roomy = bare && col > 98;
   const squat = bare && rowH < 64;
-  const size = squat ? { ...SQUAT, pad: roomy ? 14 : 8 } : roomy ? LARGE : bare ? SNUG : SMALL;
+  const huge = bare && col > 190 && rowH > 128;
+  const size = squat ? { ...SQUAT, pad: roomy ? 14 : 8 } : huge ? HUGE : roomy ? LARGE : bare ? SNUG : SMALL;
+  // On a large screen its first and last week are whole weeks, with the days of the months beside it.
+  const [from, to] = bare ? [0, weeks * 7] : [lead, lead + count];
+  const isOut = (i: number) => i < lead || i >= lead + count;
 
-  const levels = useMemo(() => Array.from({ length: weeks * 7 }, (_, i) => (i >= lead && i < lead + count ? store.load(first + i - lead, one) : 0)), [index, one, weeks, lead, store.version.value, store.hidden.value]);
+  const levels = useMemo(() => Array.from({ length: weeks * 7 }, (_, i) => (i >= from && i < to ? store.load(first + i - lead, one) : 0)), [index, one, weeks, lead, bare, store.version.value, store.hidden.value]);
 
   const lines = detail ? Math.max(1, Math.floor((rowH - size.top) / size.line)) : 0;
   const all = useMemo(() => {
     if (!detail) return [];
-    const days = Array.from({ length: weeks * 7 }, (_, i) => (i >= lead && i < lead + count ? rowsFor(first + i - lead, one) : []));
+    const days = Array.from({ length: weeks * 7 }, (_, i) => (i >= from && i < to ? rowsFor(first + i - lead, one) : []));
     return Array.from({ length: weeks }, (_, r) => inLines(days.slice(r * 7, r * 7 + 7))).flat();
-  }, [detail, index, one, weeks, lead, t, store.version.value, store.hidden.value]);
+  }, [detail, index, one, weeks, lead, bare, t, store.version.value, store.hidden.value]);
   // When there are more than fit: beside the list of days the number of the rest stands at the top, on a phone it takes the last line.
   const cells = useMemo(
     () =>
@@ -394,14 +399,15 @@ function Sea({ index, rel, w, h, gut, picked, detail, bare }: { index: number; r
 
   const tone = (r: number) => (weeks > 1 ? Math.round((r * 6) / (weeks - 1)) : 0);
   const plan = planned.value;
+  const later = useRef(0);
   return (
-    <div class={`sea${tight ? ' tight' : ''}${roomy ? ' roomy' : ''}${squat ? ' squat' : ''}`} ref={root}>
+    <div class={`sea${tight ? ' tight' : ''}${roomy ? ' roomy' : ''}${huge ? ' huge' : ''}${squat ? ' squat' : ''}`} ref={root}>
       <svg width={w} height={h} aria-hidden="true">
         {Array.from({ length: weeks }, (_, r) => (
           <path key={r} class="water" style={`fill:var(--d${tone(r)})`} />
         ))}
         {ribbons.map((b, k) => (
-          <path key={`${b.key}${b.row}${b.a}`} class="rib" data-k={k} stroke-width={size.line - 1} stroke-linecap={b.starts || b.ends ? 'round' : 'butt'} style={`--c:${b.color}`} />
+          <path key={`${b.key}${b.row}${b.a}`} class={`rib${isOut(b.row * 7 + b.a) && isOut(b.row * 7 + b.b) ? ' far' : ''}`} data-k={k} stroke-width={size.line - 1} stroke-linecap={b.starts || b.ends ? 'round' : 'butt'} style={`--c:${b.color}`} />
         ))}
         {ribbons.map((b, k) => {
           // Its name runs along it and over the days.
@@ -411,7 +417,7 @@ function Sea({ index, rel, w, h, gut, picked, detail, bare }: { index: number; r
           return (
             <g key={`${b.key}${b.row}${b.a}t`}>
               <path class="ribline" id={id} data-k={k} />
-              <text style={`fill:var(--i${tone(b.row)})`}><textPath href={`#${id}`} startOffset={(from - x0).toFixed(1)}>{oneLine(b.text, Math.min(x1, w - 4) - from, size.text)}</textPath></text>
+              <text class={isOut(b.row * 7 + b.a) && isOut(b.row * 7 + b.b) ? 'far' : undefined} style={`fill:var(--i${tone(b.row)})`}><textPath href={`#${id}`} startOffset={(from - x0).toFixed(1)}>{oneLine(b.text, Math.min(x1, w - 4) - from, size.text)}</textPath></text>
             </g>
           );
         })}
@@ -422,15 +428,16 @@ function Sea({ index, rel, w, h, gut, picked, detail, bare }: { index: number; r
             {weekNumber(first - lead + r * 7, weekStart.value)}
           </span>
         ))}
-      {Array.from({ length: count }, (_, k) => {
-        const d = first + k;
-        const i = lead + k;
+      {Array.from({ length: to - from }, (_, k) => {
+        const i = from + k;
+        const d = first + i - lead;
+        const out = isOut(i);
         const list = store.day(d, one);
         const r = Math.floor(i / 7);
         const load = levels[i];
-        const cls = `cell${d === t ? ' now' : ''}${d === picked ? ' on' : ''}${dropDay.value === d ? ' drop' : ''}${bare && plan && d >= plan.day && d <= plan.last ? ' plan' : ''}`;
+        const cls = `cell${out ? ' out' : ''}${d === t ? ' now' : ''}${d === picked && !out ? ' on' : ''}${dropDay.value === d ? ' drop' : ''}${bare && plan && d >= plan.day && d <= plan.last ? ' plan' : ''}`;
         return (
-          <button key={d} class={cls} data-day={d} data-i={i} tabIndex={d === (mine ? picked : first) ? undefined : -1} style={`width:${col}px;height:${rowH}px;color:var(--i${tone(r)})`} aria-label={`${names.value.full(d)}, ${list.length ? tr`${list.length} planned` : tr`open`}`} aria-pressed={d === picked}
+          <button key={d} class={cls} data-day={d} data-i={i} tabIndex={d === (mine ? picked : first) && !out ? undefined : -1} style={`width:${col}px;height:${rowH}px;color:var(--i${tone(r)})`} aria-label={`${names.value.full(d)}, ${list.length ? tr`${list.length} planned` : tr`open`}`} aria-pressed={d === picked}
             onClick={(e) => {
               const at = e.target as Element;
               const id = bare && at.closest<HTMLElement>('[data-occ]')?.dataset.occ;
@@ -438,15 +445,23 @@ function Sea({ index, rel, w, h, gut, picked, detail, bare }: { index: number; r
               if (occ) push({ kind: 'event', occ });
               else if (at.closest('.new')) newOn(d, e.currentTarget);
               // With a mouse the number leads to the day, and the room beside it is for something new.
-              else if (bare && mouse.peek() && e.detail && !at.closest('[data-num]')) focus.value = d;
-              else if ((bare && mouse.peek() && e.detail) || (detail && !bare) || low.value || focus.peek() === d) openDay(d, detail ? e.currentTarget : (document.querySelector('.panel') ?? e.currentTarget));
+              else if (bare && mouse.peek() && e.detail && !at.closest('[data-num], .over')) {
+                clearTimeout(later.current);
+                // Another month comes to the front only once it is clear that there is no second click.
+                if (!out) focus.value = d;
+                else if (e.detail === 1) later.current = window.setTimeout(() => (focus.value = d), 280);
+              } else if ((bare && mouse.peek() && e.detail) || (detail && !bare) || low.value || focus.peek() === d) openDay(d, detail ? e.currentTarget : (document.querySelector('.panel') ?? e.currentTarget));
               else focus.value = d;
             }}
-            onDblClick={(e) => bare && mouse.peek() && !(e.target as Element).closest('[data-occ], [data-num], .new') && newOn(d, e.currentTarget)}>
-            <b data-num style={`font-weight:${Math.round(420 + load * 280)}`}>{k + 1}</b>
+            onDblClick={(e) => {
+              if (!bare || !mouse.peek() || (e.target as Element).closest('[data-occ], [data-num], .new, .over')) return;
+              clearTimeout(later.current);
+              newOn(d, e.currentTarget);
+            }}>
+            <b data-num style={`font-weight:${Math.round(420 + load * 280)}`}>{out ? fromDay(d).d : i - lead + 1}</b>
             {bare && <i class="new"><Icon name="plus" size={13} /></i>}
             {detail && bare && cells[i].more > 0 && <em class="over">{roomy ? tr`${cells[i].more} more` : `+${cells[i].more}`}</em>}
-            {detail ? <Titles rows={cells[i].show} more={bare ? 0 : cells[i].more} /> : rowH > 36 && <Dots colors={list.map(colorOf).slice(0, clamp(Math.floor((col - 4) / 10), 2, 4))} />}
+            {detail ? <Titles rows={cells[i].show} more={bare ? 0 : cells[i].more} times={bare && col >= 170} /> : rowH > 36 && <Dots colors={list.map(colorOf).slice(0, clamp(Math.floor((col - 4) / 10), 2, 4))} />}
           </button>
         );
       })}
@@ -464,12 +479,13 @@ function Dots({ colors }: { colors: string[] }) {
   );
 }
 
-function Titles({ rows, more }: { rows: (Row | null)[]; more: number }) {
+function Titles({ rows, more, times }: { rows: (Row | null)[]; more: number; times: boolean }) {
   return (
     <span class="titles">
       {rows.map((r, k) =>
         r ? (
           <i key={r.key} class={`tt ${r.kind}${isBar(r) ? ' bar' : ''}${r.done ? ' done' : ''}${r.occ && carried.value === r.occ.id ? ' lifted' : ''}`} data-occ={r.occ?.id} style={r.occ ? `${tint(r.occ)}` : undefined}>
+            {times && r.kind === 'event' && r.occ!.day === r.occ!.endDay && <time>{r.time}</time>}
             {!isBar(r) && r.text}
           </i>
         ) : (

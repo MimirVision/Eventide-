@@ -1,7 +1,7 @@
 /** What the keyboard does, and copying and pasting with it. */
 import type { Day } from '../core/cal.ts';
 import type { Occ } from '../core/types.ts';
-import { tr } from '../core/words.ts';
+import { lang, tr } from '../core/words.ts';
 import { busy, dayOnShow, deleteOcc, focus, goTo, isCard, layers, menu, moveOcc, canEdit, openedDay, pop, push, say, settings, show, store, today, undoLast, useSet, view, type Placed } from '../state.ts';
 import { besideEvent } from '../ui/beside.ts';
 import { composing, focused, handTo } from '../ui/keyboard.ts';
@@ -155,7 +155,8 @@ export function keys(e: KeyboardEvent): void {
     0: () => useSet(null),
     ...Object.fromEntries(settings.value.sets.slice(0, 9).map((s, i) => [i + 1, () => useSet(s)])),
   };
-  const f = act[k];
+  // By the names the views have here.
+  const f = act[lang.value === 'nb' ? ({ u: 'w', å: 'y' }[k] ?? k) : k];
   if (!f) return;
   does(() => (l && pop(l.n), f()));
   requestAnimationFrame(follow);
