@@ -351,7 +351,7 @@ export const NB: Record<string, string> = {
   'for the time it takes to drive there': 'for hvor lang tid det tar å kjøre dit',
   'Your address at home': 'Adressen hjemme',
   'The address of your work': 'Adressen til jobben',
-  'For an event with an address, Eventide suggests how long the drive is. Once you add it, you are told when it is time to leave.': 'Når en hendelse har en adresse, foreslår Eventide hvor lang tid det tar å kjøre dit. Legger du det til, får du beskjed når det er på tide å dra.',
+  'For an event with an address, Eventide suggests how long the drive is. Add it, and with notifications on you are told when it is time to leave.': 'Når en hendelse har en adresse, foreslår Eventide hvor lang tid det tar å kjøre dit. Legger du det til, får du beskjed når du må dra, så lenge varsler er på.',
   'Choose the address from the list, so that Eventide knows where it is.': 'Velg adressen fra listen, så Eventide vet hvor den er.',
   'To find out, your server passes on the two spots on the map to a free route service, but not who is asking. It does not know about traffic.': 'For å finne det ut sender serveren din de to stedene på kartet til en gratis rutetjeneste, men ikke hvem som spør. Tjenesten vet ikke noe om kø.',
   None: 'Ingen',

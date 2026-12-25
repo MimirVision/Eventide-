@@ -17,8 +17,12 @@ export const able = computed(() => PREVIEW || !!account.value);
 const ways = signal<Record<string, [number, number]>>(local.get(KEY) ?? {});
 const name = (from: Point, to: Point) => `${mark(from.join())}-${mark(to.join())}`;
 
-/** In seconds. Below zero when no road leads there; undefined when it is not known yet. */
-export const drive = (from: Point, to: Point): number | undefined => (PREVIEW ? roughly(from, to) : ways.value[name(from, to)]?.[0]);
+/** In seconds. Below zero when no road leads there; undefined when it is not known yet, or no longer. */
+export function drive(from: Point, to: Point): number | undefined {
+  if (PREVIEW) return roughly(from, to);
+  const [secs, at] = ways.value[name(from, to)] ?? [];
+  return at && at > Date.now() - MONTH ? secs : undefined;
+}
 
 /** Finds out how long it is from each of them. Throws when nobody can say. */
 export async function measure(from: Point[], to: Point): Promise<void> {

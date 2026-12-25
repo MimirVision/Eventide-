@@ -102,7 +102,7 @@ function BaseField({ k }: { k: 'home' | 'work' }) {
 export function BasesSheet({ n, leaving }: { n: number; leaving?: boolean }) {
   return (
     <Sheet n={n} leaving={leaving} title={tr`Home and work`} class="bases">
-      <p class="lead">{tr`For an event with an address, Eventide suggests how long the drive is. Once you add it, you are told when it is time to leave.`}</p>
+      <p class="lead">{tr`For an event with an address, Eventide suggests how long the drive is. Add it, and with notifications on you are told when it is time to leave.`}</p>
       <BaseField k="home" />
       <BaseField k="work" />
       <p class="fine">{tr`To find out, your server passes on the two spots on the map to a free route service, but not who is asking. It does not know about traffic.`}</p>

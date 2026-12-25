@@ -53,7 +53,7 @@ If you want to look around in your own calendars first, turn on **Only look, to 
 
 Connect with the same Apple Account on each of your devices. On a computer, open the same address in a browser and connect there. That account is your user, there is no other one to make. These are then the same everywhere:
 
-- how the app looks, your place, the names and colours you give to calendars, and most other settings;
+- how the app looks, your place, the addresses of home and work, the names and colours you give to calendars, and most other settings;
 - links you subscribe to, one for a work calendar included, and birthdays from your contacts;
 - calendars that are only in Eventide, also those opened from a file.
 
@@ -76,7 +76,7 @@ If you ever change your Apple Account password, Apple cancels all app-specific p
 Open *Calendars*, *Notifications*, and turn them on. The iPhone asks once whether Eventide may send them, and it only asks an app that was opened from the Home Screen. Each phone turns them on for itself. From then on your own server tells you, also while Eventide is closed:
 
 - **before something begins:** when the alert in the event says so, or 15 minutes before when it has none;
-- **when it is time to leave,** for an event with a travel time;
+- **when it is time to leave,** for an event with a travel time. Eventide can suggest one (*Driving there*, under *Good to know*);
 - **what the day brings,** at seven in the morning: the weather, what is on, and birthdays. If you like, the day to come as well, the evening before;
 - **what others do** in shared calendars, and invitations. Where the calendar server says who it was, their name is there too.
 
@@ -132,6 +132,7 @@ What the server keeps is encrypted with `SESSION_SECRET`. On Cloudflare it lies 
 - **Notifications** travel through Apple's servers, encrypted so that only your phone can read them.
 - **Birthdays:** if you ask for them, the app looks once a day whether your iCloud contacts have changed, and then fetches the cards of those with a birthday. iCloud sends whole cards. The app keeps the name and the date of birth and throws the rest away; your server only passes them on.
 - **Addresses** are looked up while you type in the *Place* field of an event, at [Photon](https://photon.komoot.io), a free service on top of [OpenStreetMap](https://www.openstreetmap.org/copyright). It receives what you type there, roughly where your calendar's place is (to about 10 km), and your IP address. The same goes for a place you name while writing something new ("at Corner Café"): those words are looked up, and nothing else about the event.
+- **Driving times** are asked for only once you have given an address under *Home and work*. When you open or write an event with a spot on the map, your server passes on two places, that one and where you set out from, to a free route service on top of OpenStreetMap ([routing.openstreetmap.de](https://routing.openstreetmap.de), or [OSRM's own](https://project-osrm.org) when that does not answer). It is not told who asks, and does not see your IP address. The answer stays on the device for a month, so nothing is asked twice. Take the addresses away, and nobody is asked.
 - **Weather** comes from [Open-Meteo](https://open-meteo.com), which receives the coordinates of the place you picked and, like any website, your IP address. No account, no name, no events.
 
 Signing out removes from the device all that is at Apple or kept on your server, and it comes back when you sign in again. To cut off access completely, delete the app-specific password at Apple.
@@ -141,6 +142,7 @@ Signing out removes from the device all that is at Apple or kept on your server,
 - **English and Norwegian:** the app follows the language of the phone, and *Settings*, *Language and region* changes it. What the app says is quoted in English here.
 - **Write it as you would say it:** "Dinner with Kim Friday 19:30 at Corner Café". English always works, and so does the language of the phone or of the country it lives in if that is German, Dutch, Norwegian, Danish, Swedish, French, Spanish or Italian. Words in quotes are left alone, and the buttons below the line change what was understood.
 - **Places:** type a name or an address into *Place* and choose from the list, or name it in the sentence ("at Corner Café", "på Kontrast") and choose below it. The event then has the full address and the spot on the map, which is what Maps and a car's navigation go by. Next time the name is enough. Under *Settings*, *Place* you say where it should look first.
+- **Driving there:** give your address under *Settings*, *Home and work*, and that of your work if you like. An event with a spot on the map then says how long the drive is and when to leave. *Add* makes it the travel time of the event, so it is saved there, for everyone in a shared calendar. It is counted without traffic and rounded up to five minutes; in the rush hour, choose more yourself. This has been tested with the same routing program on a small made-up map, not yet against the service that is asked.
 - **What’s new**, under *Calendars*, tells what has been added, moved or deleted in shared calendars and in subscribed ones since you last looked. A dot at the top says when there is something, and with notifications on there is a number on the app's icon.
 - **Invitations** wait there, too. An event somebody has invited you to asks *Going*, *Maybe* or *Not going*, for one date or for the whole series, and iCloud passes the answer on to whoever invited you, a few seconds later, when it can no longer be taken back. What you say no to is no longer among your days; the search still finds it, if you change your mind.
 - **Birthdays** are in no calendar at iCloud: Apple's app works them out from your contacts. *Calendars*, *Birthdays from your contacts* does the same here, with their age.
@@ -170,6 +172,7 @@ Signing out removes from the device all that is at Apple or kept on your server,
 | `ALLOWED_USERS` | Only these Apple Accounts may sign in, separated by commas. |
 | `SESSION_SECRET` | The key for the encrypted cookie and for all that the server keeps. Made for you. Change it to sign everybody out and delete the rest. |
 | `CALDAV_SERVERS` | Other CalDAV servers to offer besides iCloud, for example `https://dav.example.com`. |
+| `ROUTE_SERVERS` | Your own service for driving times, if you run one: the address of an [OSRM](https://project-osrm.org) server. With several, separated by commas, the next is asked when one does not answer. |
 | `CHECK_EVERY` | How often the server looks for changes while notifications are on, in minutes. Left out: every 5 by day, every 20 at night. |
 
 On Cloudflare the first two are in `.data/cloudflare-secrets.json`; edit it and run `npm run deploy` again. At home, set them as environment variables. **Do not share the `.data` folder.**
