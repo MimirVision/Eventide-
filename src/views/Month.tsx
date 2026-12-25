@@ -15,7 +15,7 @@ import { useSize } from '../ui/hooks.ts';
 import { WxIcon } from '../ui/Icon.tsx';
 import { byKeys, handTo } from '../ui/keyboard.ts';
 import { Pager } from '../ui/Pager.tsx';
-import { clamp, low } from '../ui/motion.ts';
+import { clamp, desk, low } from '../ui/motion.ts';
 import { wave } from '../ui/sizes.ts';
 import { onPinch } from '../ui/pinch.ts';
 import { onHold } from '../ui/press.ts';
@@ -238,7 +238,8 @@ function Sea({ index, rel, w, h, gut, picked, detail, bare }: { index: number; r
   const count = daysInMonth(y, m);
   const lead = (dow(first) - weekStart.value + 7) % 7;
   const weeks = Math.ceil((lead + count) / 7);
-  const foot = detail || low.value ? 98 : 0;
+  // The dock floats over the last week, where there is one.
+  const foot = desk.value ? 8 : detail || low.value ? 98 : 0;
   const HEADROOM = bare ? 32 : low.value ? 24 : 46;
   const rowH = (h - HEADROOM - foot) / weeks;
   // Low rows get lower waves, or a busy day would ride into the one above it.

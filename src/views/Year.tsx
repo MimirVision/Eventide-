@@ -10,7 +10,7 @@ import { Seg } from '../ui/bits.tsx';
 import { away } from '../ui/Dock.tsx';
 import { HeadActions, Title, Turn } from '../ui/Head.tsx';
 import { pictured, safe, useSize } from '../ui/hooks.ts';
-import { clamp, low, wide } from '../ui/motion.ts';
+import { clamp, desk, low, wide } from '../ui/motion.ts';
 import { Pager } from '../ui/Pager.tsx';
 import { focus, names, palette, set, settings, show, store, tintChrome, today, view, weekStart } from '../state.ts';
 import { CalendarChips, dayInMonth, only } from './Month.tsx';
@@ -83,7 +83,7 @@ function Ridges({ y, w, h }: { y: number; w: number; h: number }) {
   const sorted = months.flat().sort((a, b) => a - b);
   const lo = sorted[Math.floor(sorted.length * 0.06)];
   const hi = Math.max(lo + 0.12, sorted[Math.floor(sorted.length * 0.97)]);
-  const foot = (low.value ? 88 : 162) + safe.value.bottom;
+  const foot = (low.value ? 88 : desk.value ? 64 : 162) + safe.value.bottom;
   const head = low.value ? 30 : 62;
   const step = (h - head - foot) / 12;
   const amp = Math.min(74, step * 1.5);

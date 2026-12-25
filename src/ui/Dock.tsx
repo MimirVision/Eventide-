@@ -2,18 +2,30 @@
 import { signal } from '@preact/signals';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { tr } from '../core/words.ts';
-import { dayOnShow, focus, goTo, openedDay, push, toast, today, view, type View } from '../state.ts';
+import { dayOnShow, focus, goTo, openedDay, push, show, toast, today, view, type View } from '../state.ts';
 import { Glyph, Icon } from './Icon.tsx';
 import { primeKeyboard } from './keyboard.ts';
 import { clamp, sideways, wide } from './motion.ts';
 
 export const VIEWS: View[] = ['year', 'month', 'timeline', 'week'];
-const KEYS: Record<View, string | undefined> = { year: 'Y', month: 'M', timeline: undefined, week: 'W' };
+export const KEYS: Record<View, string | undefined> = { year: 'Y', month: 'M', timeline: undefined, week: 'W' };
 
 /** Position of the pager as a decimal index, so the marker follows the finger. */
 export const dockAt = signal(VIEWS.indexOf(view.peek()));
 /** Non-zero when a view is showing something other than now: 1 for what is still to come, -1 for what has been. */
 export const away: Record<View, { value: number }> = { year: signal(0), month: signal(0), timeline: signal(0), week: signal(0) };
+
+/** Beside the list of days the third one opens the page of a day. */
+export const viewName = (v: View): string => ({ year: tr`Year`, month: tr`Month`, timeline: wide.value ? tr`Day` : tr`Days`, week: tr`Week` })[v];
+
+/** A view, chosen beside the list of days. Where somebody already is, one more tap leads back to today. */
+export function choose(v: View, go: (v: View) => void = show): void {
+  if (wide.peek() && v === 'timeline') return void (openedDay.value ??= { day: focus.value, from: null, num: null });
+  const page = openedDay.value;
+  if (page) openedDay.value = null;
+  if (v === view.value && !page) home();
+  else go(v);
+}
 
 export function Dock({ go }: { go: (v: View) => void }) {
   const drop = useRef<HTMLSpanElement>(null);
@@ -33,8 +45,6 @@ export function Dock({ go }: { go: (v: View) => void }) {
     }
   });
   const at = big ? (openedDay.value ? 'timeline' : view.value) : VIEWS[Math.round(clamp(dockAt.value, 0, VIEWS.length - 1))];
-  // Beside the list of days the third one opens the page of a day.
-  const names: Record<View, string> = { year: tr`Year`, month: tr`Month`, timeline: big ? tr`Day` : tr`Days`, week: tr`Week` };
   return (
     <nav class="dock" aria-label={tr`Views`}>
       <div class="pill">
@@ -45,17 +55,10 @@ export function Dock({ go }: { go: (v: View) => void }) {
             class={v === at ? 'on' : undefined}
             aria-current={v === at ? 'page' : undefined}
             aria-keyshortcuts={KEYS[v] ?? (big ? 'D' : undefined)}
-            onClick={() => {
-              if (big && v === 'timeline') return void (openedDay.value ??= { day: focus.value, from: null, num: null });
-              const page = openedDay.value;
-              if (page) openedDay.value = null;
-              // Where somebody already is, one more tap leads back to today.
-              if (v === view.value && !page) home();
-              else go(v);
-            }}
+            onClick={() => choose(v, go)}
           >
             <Glyph name={v} size={24} />
-            {names[v]}
+            {viewName(v)}
           </button>
         ))}
       </div>
@@ -65,7 +68,7 @@ export function Dock({ go }: { go: (v: View) => void }) {
   );
 }
 
-function home(): void {
+export function home(): void {
   if (openedDay.value) openedDay.value = { day: today.value, from: null, num: null };
   goTo(today.value);
 }

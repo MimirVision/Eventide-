@@ -1,16 +1,17 @@
-import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
-import { addMonths } from './core/cal.ts';
-import { calm, clamp, low, sideways, wide } from './ui/motion.ts';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { calm, clamp, desk, low, sideways, wide } from './ui/motion.ts';
 import { Add, Back, Dock, dockAt, VIEWS } from './ui/Dock.tsx';
 import { Ghost, Menu, Toast } from './ui/Float.tsx';
 import { useFrame, useRest } from './ui/hooks.ts';
 import { composing, focused, handTo } from './ui/keyboard.ts';
 import { dayOnShow, focus, goTo, layers, menu, openedDay, pop, push, settings, show, today, undoLast, useSet, view, type View } from './state.ts';
+import { Bar } from './views/Bar.tsx';
 import { covered, DayLayer } from './views/Day.tsx';
 import { Layers } from './views/Layers.tsx';
 import { MonthView } from './views/Month.tsx';
 import { Timeline } from './views/Timeline.tsx';
-import { stride, WeekView } from './views/Week.tsx';
+import { turn } from './views/turn.ts';
+import { WeekView } from './views/Week.tsx';
 import { Welcome, welcoming } from './views/Welcome.tsx';
 import { YearView } from './views/Year.tsx';
 import { tips } from './views/tips.ts';
@@ -106,13 +107,14 @@ function Broad() {
     if (first.current) first.current = false;
     else goTo(focus.peek(), true);
   }, [day]);
+  const [bar, setBar] = useState(0);
   return (
     <div class="broad">
       <div class="left"><Timeline /></div>
-      <div class="right">
+      <div class="right" style={desk.value ? `--bar:${bar}px` : undefined}>
         <div class="pane" key={v} tabIndex={-1} inert={covered.value}>{v === 'year' ? <YearView /> : v === 'week' ? <WeekView /> : <MonthView bare />}</div>
         <DayLayer />
-        <Dock go={show} />
+        {desk.value ? <Bar wide={setBar} /> : <Dock go={show} />}
       </div>
     </div>
   );
@@ -135,11 +137,6 @@ function keys(e: KeyboardEvent): void {
     return;
   }
   if (typing(e) || layers.value.some((l) => !l.leaving) || menu.value) return;
-  const go = (n: number) => {
-    const d = openedDay.value ? focus.value + n : view.value === 'week' || sideways.value ? focus.value + n * stride() : view.value === 'month' ? addMonths(focus.value, n) : view.value === 'year' ? addMonths(focus.value, n * 12) : focus.value + n;
-    if (openedDay.value) openedDay.value = { day: d, from: null, num: null };
-    goTo(d);
-  };
   const act: Record<string, () => void> = {
     n: () => push({ kind: 'quick', day: dayOnShow() }),
     '/': () => push({ kind: 'search' }),
@@ -151,8 +148,8 @@ function keys(e: KeyboardEvent): void {
     w: () => ((openedDay.value = null), show('week')),
     m: () => ((openedDay.value = null), show('month')),
     y: () => ((openedDay.value = null), show('year')),
-    ArrowLeft: () => go(-1),
-    ArrowRight: () => go(1),
+    ArrowLeft: () => turn(-1),
+    ArrowRight: () => turn(1),
     0: () => useSet(null),
     ...Object.fromEntries(settings.value.sets.slice(0, 9).map((s, i) => [i + 1, () => useSet(s)])),
   };

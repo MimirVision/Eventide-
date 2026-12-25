@@ -5,7 +5,7 @@ import { unread } from '../data/journal.ts';
 import { inUse, push } from '../state.ts';
 import { Icon } from './Icon.tsx';
 import { primeKeyboard } from './keyboard.ts';
-import { wide } from './motion.ts';
+import { desk, wide } from './motion.ts';
 import { tr } from '../core/words.ts';
 
 /** Text that rolls like an odometer when it changes. `order` decides the direction. */
@@ -48,9 +48,9 @@ export function Title({ text, order, small }: { text: string; order: number; sma
   );
 }
 
-/** Beside the title on large screens, where there may be no finger to swipe with. */
+/** Beside the title on large screens, where there may be no finger to swipe with. Larger ones have it in the bar (see Dock.tsx). */
 export function Turn({ by, what }: { by: (n: 1 | -1) => void; what: 'week' | 'month' | 'year' | 'three days' }) {
-  if (!wide.value) return null;
+  if (!wide.value || desk.value) return null;
   const [back, on] = { week: [tr`Previous week`, tr`Next week`], month: [tr`Previous month`, tr`Next month`], year: [tr`Previous year`, tr`Next year`], 'three days': [tr`Previous three days`, tr`Next three days`] }[what];
   return (
     <span class="turn">

@@ -14,6 +14,8 @@ export const prefersReduced = media('(prefers-reduced-motion: reduce)');
 export const prefersDark = media('(prefers-color-scheme: dark)');
 /** Room for the list of days and another view beside it. The stylesheets use the same conditions, here and below. */
 export const wide = media('(min-width: 780px) and (min-height: 560px)');
+/** Room for everything that steers the views in one row at the top, so that nothing has to float above them. */
+export const desk = media('(min-width: 1200px) and (min-height: 560px)');
 /** Low, but not narrow: one view at a time, with the heading and the tools on one line. */
 export const low = media('(max-height: 559px) and (min-aspect-ratio: 5/4)');
 /** A phone on its side: nothing but the week. A window as low as that, or zoomed in as far, keeps all its views. */

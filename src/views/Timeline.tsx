@@ -17,7 +17,7 @@ import { HeadActions, Title } from '../ui/Head.tsx';
 import { outOfView, safe, useFrame, useSize } from '../ui/hooks.ts';
 import { Icon, Moon, WxIcon } from '../ui/Icon.tsx';
 import { byKeys, handTo } from '../ui/keyboard.ts';
-import { calm, clamp, EASE, halt as still, nodeOf, plunge, run, wide } from '../ui/motion.ts';
+import { calm, clamp, desk, EASE, halt as still, nodeOf, plunge, run, wide } from '../ui/motion.ts';
 import { room, row, scale, second, SETTLE, skyHigh, wave } from '../ui/sizes.ts';
 import {
   dayBg, dayInk, dayTone, fahrenheit, focus, forecast, holidayCountry, landing, mode, names, now, openDay, openedDay, palette, place, push, seek, settings, show, store, tickTodo, tintChrome, today, tuning, view, weekStart, zone,
@@ -370,7 +370,8 @@ export function Timeline() {
           </svg>
         </div>
         <button class="head-title" onClick={() => show('month')} aria-label={tr`${names.value.month(lead)} ${ly}, open month view`}>
-          <Title text={names.value.month(lead)} order={ly * 12 + fromDay(lead).m} small={ly !== fromDay(t).y && String(ly)} />
+          {/* The month stands over the month itself on a computer, so there it is the day that is told here. */}
+          <Title text={desk.value && lead === t ? names.value.weekday(t) : names.value.month(lead)} order={ly * 12 + fromDay(lead).m + (lead === t ? 0.5 : 0)} small={desk.value && lead === t ? names.value.dayMonth(t) : ly !== fromDay(t).y && String(ly)} />
         </button>
         <HeadActions />
       </div>

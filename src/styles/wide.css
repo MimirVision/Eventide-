@@ -100,6 +100,33 @@
   .broad .wcard:nth-child(n + 5) ul { bottom: calc(var(--foot) + 10px); }
 }
 
+/* Everything that steers the views in one row at the top (views/Bar), and all the rest for the calendar. --bar: how wide it is. */
+@media (min-width: 1200px) and (min-height: 560px) {
+  .helm { position: absolute; top: 7px; right: 20px; z-index: 40; display: flex; align-items: center; gap: 10px; }
+  .helm .pill { flex: none; align-items: center; padding: 4px; border-radius: 24px; box-shadow: 0 0 0 .5px color-mix(in srgb, var(--paper-ink) 14%, transparent), 0 3px 14px rgb(0 0 0 / .1), 0 1px 2px rgb(0 0 0 / .08); }
+  .helm .pill button { flex: none; flex-direction: row; height: 34px; padding: 0 12px; border-radius: 18px; font-size: 14.500px; }
+  .helm .pill .step { width: 34px; padding: 0; }
+  .helm .pill .here { opacity: .62; }
+  .helm .vs { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); margin-left: 9px; }
+  .helm .vs::before { content: ''; position: absolute; left: -5px; top: 7px; bottom: 7px; width: 1px; background: color-mix(in srgb, currentColor 16%, transparent); }
+  .helm .vs button { min-width: 62px; }
+  .helm .drop-ind { top: 0; bottom: 0; width: 25%; border-radius: 18px; transform: translateX(calc(var(--at) * 100%)); transition: transform .5s var(--glide); }
+  .helm .add { width: 42px; height: 42px; box-shadow: 0 0 0 2px var(--paper), 0 3px 14px rgb(0 0 0 / .16), 0 1px 2px rgb(0 0 0 / .1); }
+  .helm .add svg { width: 21px; height: 21px; }
+  .broad .right .head { padding-right: calc(var(--bar) + 40px); }
+  .broad .right .dbar { padding-right: calc(var(--bar) + 44px); }
+
+  .broad .vfoot { height: 14px; }
+  .broad :is(.wcards, .dates) { --foot: 0px; }
+  .broad .dates { grid-template-rows: repeat(3, 1fr); }
+  .broad .wcards { grid-template-rows: 1fr 1fr; }
+  .broad .wcard:nth-child(n + 5) ul { bottom: 10px; }
+  .broad .right .dfoot { padding-bottom: 40px; min-height: 90px; }
+  .broad .left .scroller, .broad :is(.dscroll, .vscroll) { scroll-padding-bottom: 20px; }
+  .stage:has(.broad) ~ .toast { bottom: 22px; }
+}
+@media (hover: hover) { .helm .pill button:not(.on):hover { background: color-mix(in srgb, currentColor 9%, transparent); opacity: 1; } .add:hover { transform: scale(1.05); } }
+
 /* A phone on its side: the week from edge to edge, everything else kept clear of the notch. And low windows, with all views but no room for more than the view itself. */
 .side { position: absolute; inset: 0; }
 @media (max-height: 559px) and (min-aspect-ratio: 5/4) {
