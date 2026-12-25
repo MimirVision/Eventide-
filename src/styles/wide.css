@@ -4,6 +4,8 @@
 .broad { position: absolute; inset: 0; display: grid; grid-template-columns: var(--side) minmax(0, 1fr); }
 /* A message sits above the dock, or in the middle while a sheet is open. */
 .stage:not([inert]):has(.broad) ~ .toast { left: var(--side); }
+.stage:not([inert]):has(.alone) ~ .toast { left: 0; }
+.broad.alone { grid-template-columns: minmax(0, 1fr); }
 .stage:has(.broad) ~ .toast { transition: left .4s var(--glide), bottom .4s var(--glide); }
 .broad .left, .broad .right { position: relative; overflow: clip; }
 .broad .right .pane { position: absolute; inset: 0; width: auto; height: auto; animation: fade .35s; }
@@ -11,7 +13,7 @@
 
 @media (min-width: 780px) and (min-height: 560px) {
   .month .head, .year .head, .week .head { padding-left: 30px; padding-right: 22px; }
-  .broad .right .head-acts { display: none; }
+  .broad .right .head .head-acts { display: none; }
   .turn { display: flex; }
   .broad .right .tools { left: 12px; right: 12px; }
   .broad .month-pages { bottom: 0; }
@@ -133,6 +135,12 @@
   .helm .pill { flex: none; align-items: center; padding: 4px; border-radius: 24px; box-shadow: 0 0 0 .5px color-mix(in srgb, var(--paper-ink) 14%, transparent), 0 3px 14px rgb(0 0 0 / .1), 0 1px 2px rgb(0 0 0 / .08); }
   .helm .pill button { flex: none; flex-direction: row; height: 34px; padding: 0 12px; border-radius: 18px; font-size: 14.500px; }
   .helm .pill .step { width: 34px; padding: 0; }
+  .helm .pill .step:first-child { margin-right: 9px; }
+  .helm .head-acts { display: flex; gap: 0; margin: 0 9px 0 -9px; padding: 0; position: static; }
+  .helm .pill .round { width: 34px; padding: 0; border-radius: 50%; color: inherit; }
+  .helm .round svg { width: 18px; height: 18px; }
+  .helm .round .new { top: 5px; right: 4px; }
+  .helm .part { display: none; }
   .helm .pill .here { opacity: .62; }
   .helm .vs { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); margin-left: 9px; }
   .helm .vs::before { content: ''; position: absolute; left: -5px; top: 7px; bottom: 7px; width: 1px; background: color-mix(in srgb, currentColor 16%, transparent); }

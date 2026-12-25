@@ -130,6 +130,8 @@ export const NB: Record<string, string> = {
   'New to-do': 'Nytt gjøremål', 'Paste {0}': 'Lim inn {0}', 'Open the day': 'Åpne dagen',
   'Copied. {0}V puts it on the day the mouse is on': 'Kopiert. {0}V legger den på dagen musa er på',
   Weekdays: 'Hverdager',
+  'Save what you are writing': 'Lagre det du skriver',
+  'Hide the list of days': 'Skjul dagslista', 'Show the list of days': 'Vis dagslista', 'The list of days, shown or not': 'Vis eller skjul dagslista',
   Print: 'Skriv ut', 'Print what is on show': 'Skriv ut det som vises',
   'From a calendar file': 'Fra en kalenderfil', 'Drop it on the window': 'Slipp den på vinduet', 'Let go to see what is in it': 'Slipp for å se hva som er i den',
   'Only calendar files can be opened here. They end in .ics': 'Her kan du bare åpne kalenderfiler. De slutter på .ics',

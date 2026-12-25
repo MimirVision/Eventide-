@@ -6,10 +6,11 @@ import { busy, dayOnShow, deleteOcc, focus, goTo, isCard, layers, menu, moveOcc,
 import { besideEvent } from '../ui/beside.ts';
 import { isCalendarFile } from '../data/library.ts';
 import { composing, focused, handTo } from '../ui/keyboard.ts';
-import { mouse } from '../ui/motion.ts';
+import { desk, mouse } from '../ui/motion.ts';
 import type { Point } from '../ui/press.ts';
 import { clip, copy, eventText, paste } from './actions.ts';
 import { dayUnder, grids } from './drop.ts';
+import { foldDays } from './Bar.tsx';
 import { offerFiles, openText } from './Files.tsx';
 import { editCard } from './Layers.tsx';
 import { only } from './Month.tsx';
@@ -112,6 +113,15 @@ function onPaste(e: ClipboardEvent): void {
 
 // ---------------------------------------------------------------- keys
 
+/** What the button at the bottom of a sheet does. A field that is being written in is finished first. */
+function confirm(): void {
+  const all = document.querySelectorAll<HTMLButtonElement>('.sheet-foot .savebar .primary');
+  const button = all[all.length - 1];
+  if (!button) return;
+  (focused() as HTMLElement | null)?.blur();
+  setTimeout(() => button.click(), 30);
+}
+
 export function keys(e: KeyboardEvent): void {
   if (composing(e) || e.defaultPrevented) return;
   const l = card();
@@ -122,6 +132,7 @@ export function keys(e: KeyboardEvent): void {
     f();
   };
   if (e.metaKey || e.ctrlKey) {
+    if (k === 'Enter') return does(confirm);
     if (!free || e.altKey || e.shiftKey) return;
     if (k === 'z') return does(() => ((menu.value = null), undoLast()));
     if (menu.value) return;
@@ -153,6 +164,7 @@ export function keys(e: KeyboardEvent): void {
       if (openedDay.value) openedDay.value = { day: today.value, from: null, num: null };
       goTo(today.value);
     },
+    l: () => desk.peek() && foldDays(),
     d: () => (openedDay.value = { day: focus.value, from: null, num: null }),
     w: () => ((openedDay.value = null), show('week')),
     m: () => ((openedDay.value = null), show('month')),

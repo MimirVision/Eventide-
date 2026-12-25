@@ -24,7 +24,7 @@
 .crest .foam { fill: none; stroke: light-dark(transparent, rgb(255 255 255 / .3)); stroke-width: 1.300; transform-box: view-box; }
 .sheet-head { position: relative; z-index: 1; display: flex; align-items: center; gap: 4px; padding: 10px 10px 4px 22px; min-height: 58px; }
 .sheet-head h2 { flex: 1; font-size: calc(27px * var(--head-size)); min-width: 0; }
-.sheet-body { flex: 1 1 auto; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; padding: 14px calc(var(--side) - var(--bar, 0px)) calc(var(--sb) + 26px) var(--side); margin-top: -10px; -webkit-overflow-scrolling: touch; --side: 22px; --soft: linear-gradient(transparent, #000 14px); -webkit-mask: var(--soft); mask: var(--soft); }
+.sheet-body { flex: 1 1 auto; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; padding: 14px calc(var(--edge) - var(--bar, 0px)) calc(var(--sb) + 26px) var(--edge); margin-top: -10px; -webkit-overflow-scrolling: touch; --edge: 22px; --soft: linear-gradient(transparent, #000 14px); -webkit-mask: var(--soft); mask: var(--soft); }
 /* Bars that take room (see watchBars): slim, and kept free also where nothing scrolls, so that left and right stay alike. */
 .bars .sheet-body { scrollbar-gutter: stable; }
 .bars :is(.slim, .sheet-body, .sheet textarea)::-webkit-scrollbar { width: 14px; }
@@ -130,6 +130,37 @@
 .chip.live > input, .chip.live > select { position: absolute; inset: -6px 0; width: 100%; height: calc(100% + 12px); opacity: 0; font-size: 16px; cursor: pointer; }
 input[type=date]::-webkit-calendar-picker-indicator, input[type=time]::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 
+/* A date or a time at a computer (ui/Typed) */
+.typed { text-align: center; cursor: text; }
+.sheet .typed.ofday { width: 152px; }
+.sheet .typed.ofclock { width: 88px; }
+.typed:focus { outline: 2.500px solid var(--ink, currentColor); outline-offset: -1px; }
+.chip.live > input.typed { inset: 0; height: 100%; padding: 0 10px; border: 0; border-radius: inherit; background: none; font: inherit; cursor: pointer; outline: none; }
+/* While it is written in, it stands in the place of what the chip says. */
+.chip.live:has(> .typed:focus) { -webkit-text-fill-color: transparent; box-shadow: none; }
+.chip.live > input.typed:focus { opacity: 1; -webkit-text-fill-color: currentColor; cursor: text; }
+.chip.live:has(> .typed:focus) > svg { opacity: 0; }
+.typedrop { position: fixed; inset: auto; margin: 0; padding: 12px; border: 0; border-radius: 20px; overflow: hidden; font-size: 15px; font-weight: 500; line-height: 20px; color: var(--paper-ink); background: var(--paper); box-shadow: 0 0 0 1px light-dark(rgb(0 0 0 / .08), rgb(255 255 255 / .16)), 0 16px 50px rgb(0 0 0 / .34); -webkit-text-fill-color: currentColor; }
+.typedrop button:hover { background: color-mix(in srgb, currentColor 9%, transparent); }
+.typedrop button.on { color: var(--paper); background: var(--paper-ink); }
+.typedrop.time { padding: 0; }
+.typedrop .times { height: 264px; min-width: 116px; padding: 6px; outline: none; overflow: hidden auto; overscroll-behavior: contain; }
+.typedrop .times button { display: flex; align-items: center; justify-content: space-between; gap: 18px; width: 100%; height: 33px; padding: 0 12px; border-radius: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.typedrop .times em { font-size: 14px; font-weight: 450; opacity: .78; }
+.typedrop header { display: flex; align-items: center; padding: 0 0 6px 10px; }
+.typedrop header b { flex: 1; font-size: 16.500px; font-weight: 620; }
+.typedrop header button { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; }
+.typedrop .days { display: grid; grid-template-columns: repeat(7, 36px); text-align: center; }
+.typedrop .days.weeks { grid-template-columns: 26px repeat(7, 36px); margin-left: -4px; }
+.typedrop .days i { font-size: 12.500px; font-weight: 450; opacity: .8; padding-bottom: 3px; }
+.typedrop .days u { align-self: center; font-size: 11.500px; font-weight: 450; opacity: .74; text-decoration: none; font-variant-numeric: tabular-nums; }
+.typedrop .days button { position: relative; height: 36px; padding-bottom: 4px; border-radius: 12px; font-variant-numeric: tabular-nums; }
+.typedrop .days .out { opacity: .5; }
+.typedrop .days :disabled { opacity: .3; pointer-events: none; }
+.typedrop .days .now:not(.on) { color: var(--accent-ink, inherit); box-shadow: inset 0 0 0 1.500px var(--accent); }
+.typedrop .days span { position: absolute; left: 0; right: 0; bottom: 5px; display: flex; justify-content: center; gap: 2px; }
+.typedrop .days s { width: 4px; height: 4px; border-radius: 50%; background: var(--c); }
+
 /* Forms */
 .group { border-radius: 22px; background: color-mix(in srgb, currentColor var(--g, 6.5%), transparent); padding: 3px 16px; margin-bottom: 14px; }
 .settings .group { margin-bottom: 6px; }
@@ -144,7 +175,7 @@ input[type=date]::-webkit-calendar-picker-indicator, input[type=time]::-webkit-c
 .fold[aria-expanded=true] > svg { transform: rotate(90deg); }
 .pair, .chosen { display: flex; gap: 6px; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
 .pair { padding-block: 6px; }
-.sheet input[type=date], .sheet input[type=time], .sheet input[type=number], .sheet select { position: relative; -webkit-appearance: none; appearance: none; height: 38px; border: 0; border-radius: 12px; padding: 0 11px; font-size: 16px; font-weight: 540; font-variant-numeric: tabular-nums; background-color: color-mix(in srgb, currentColor var(--f, 8.5%), transparent); min-width: 0; }
+.sheet input[type=date], .sheet input[type=time], .sheet input[type=number], .sheet .typed, .sheet select { position: relative; -webkit-appearance: none; appearance: none; height: 38px; border: 0; border-radius: 12px; padding: 0 11px; font-size: 16px; font-weight: 540; font-variant-numeric: tabular-nums; background-color: color-mix(in srgb, currentColor var(--f, 8.5%), transparent); min-width: 0; }
 .sheet input[type=number] { width: 72px; text-align: center; }
 .sheet input::-webkit-date-and-time-value { text-align: center; min-height: 1.35em; }
 .sheet input::-webkit-datetime-edit { padding: 0; }
@@ -428,7 +459,7 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bord
   .beside :is(.sheet, .quick) { pointer-events: auto; left: 0; top: 0; margin: 0; translate: none; width: 400px; max-height: min(660px, calc(100% - 24px)); border-radius: 24px; box-shadow: 0 0 0 1px rgb(0 0 0 / .1), 0 4px 14px rgb(0 0 0 / .16), 0 22px 64px rgb(0 0 0 / .4); }
   .beside .quick { width: 430px; }
   .beside .gliding { transition: left .3s var(--glide), top .3s var(--glide); }
-  .beside .sheet-body { --side: 20px; padding-block: 0 18px; margin-top: 0; --soft: linear-gradient(#000 calc(100% - 14px), transparent); }
+  .beside .sheet-body { --edge: 20px; padding-block: 0 18px; margin-top: 0; --soft: linear-gradient(#000 calc(100% - 14px), transparent); }
   .beside .etitle { font-size: calc(27px * var(--head-size)); padding: 2px 0 8px; }
   .beside .etitle .tick { margin-top: 3px; }
   .beside .ewhen { font-size: 16.500px; }
@@ -454,7 +485,7 @@ kbd { display: inline-grid; place-items: center; min-width: 25px; height: 23px; 
 @media (min-width: 1000px) and (min-height: 560px) {
   /* As high as what it holds. It keeps its place when that becomes more. */
   .layer.editor .sheet { --top: max(20px, 50% - 330px); top: var(--top); translate: none; width: 880px; margin-left: -440px; height: auto; max-height: calc(100% - var(--top) - 20px); }
-  .editor .sheet-body { display: grid; grid-template: repeat(5, auto) auto / repeat(2, minmax(0, 1fr)); gap: 0 16px; --side: 26px; }
+  .editor .sheet-body { display: grid; grid-template: repeat(5, auto) auto / repeat(2, minmax(0, 1fr)); gap: 0 16px; --edge: 26px; }
   .editor .sheet-body > * { grid-column: 1 / -1; }
   .editor .sheet-body > .group { grid-column: 2; align-self: start; }
   .editor .sheet-body > .group.when { grid-area: 3 / 1 / span 4; }

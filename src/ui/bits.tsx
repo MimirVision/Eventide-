@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { isoDate, isoTime, parseIsoDate, parseIsoTime, toDay } from '../core/cal.ts';
 import { Icon, type IconName } from './Icon.tsx';
 import { clamp } from './motion.ts';
+import { canType, Typed } from './Typed.tsx';
 
 /** Two or three choices with a marker that slides between them. */
 export function Seg<T extends string>({ value, options, onChange, label, small }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string; small?: boolean }) {
@@ -94,11 +95,29 @@ const KIND = {
   number: { text: String, read: (s: string) => (s ? Math.round(Number(s)) : null), min: 1, max: 500 },
 };
 
+export interface FieldProps {
+  type: keyof typeof KIND;
+  value: number | null;
+  min?: number;
+  max?: number;
+  label: string;
+  set: (v: number) => void;
+  /** What it means when it is emptied. Otherwise it goes back to what it had. */
+  clear?: () => void;
+  /** Somebody has come into it. */
+  enter?: () => void;
+  /** For when something ends: when it starts, in minutes. */
+  from?: number;
+}
+export function Field(p: FieldProps) {
+  return p.type !== 'number' && canType() ? <Typed {...p} min={p.min ?? KIND[p.type].min} max={p.max ?? KIND[p.type].max} /> : <Native {...p} />;
+}
+
 /**
  * The browser's own field for a date, a time or a number. While somebody is in it, what it shows is theirs: on the way to the 24th it says 2.
- * Only what makes sense is passed on. A phone's picker can also empty it: that is `clear`, or else it goes back to what it had.
+ * Only what makes sense is passed on. A phone's picker can also empty it.
  */
-export function Field({ type, value, min = KIND[type].min, max = KIND[type].max, label, set, clear, enter }: { type: keyof typeof KIND; value: number | null; min?: number; max?: number; label: string; set: (v: number) => void; clear?: () => void; enter?: () => void }) {
+function Native({ type, value, min = KIND[type].min, max = KIND[type].max, label, set, clear, enter }: FieldProps) {
   const el = useRef<HTMLInputElement>(null);
   const { text, read } = KIND[type];
   const show = () => void (el.current && (el.current.value = value === null ? '' : text(value))); // it may lose the focus by being taken away

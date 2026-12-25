@@ -134,7 +134,13 @@ export function Editor({ n: id, leaving, draft, todo: ticked, occ }: { n: number
     >
       <textarea ref={title} class="bigtitle" rows={1} value={d.title} placeholder={tr`Title`} aria-label={tr`Title`} enterkeyhint="done" autocomplete="off"
         onInput={(e) => up({ title: e.currentTarget.value.replace(/\n/g, ' ') })}
-        onKeyDown={(e) => entered(e) && (e.preventDefault(), e.currentTarget.blur())} />
+        onKeyDown={(e) => {
+          if (!entered(e) || e.ctrlKey || e.metaKey) return;
+          e.preventDefault();
+          const next = e.currentTarget.parentElement!.querySelector<HTMLElement>('.when .typed');
+          if (next) next.focus();
+          else e.currentTarget.blur();
+        }} />
       <div class="calrow" role="radiogroup" aria-label={tr`Calendar`}>
         {writable.value.filter((c) => !theirs || c.id === d.calId).map((c) => (
           <button key={c.id} role="radio" aria-checked={c.id === d.calId} class={`chip${c.id === d.calId ? ' on' : ''}`} onClick={() => up({ calId: c.id })}>
@@ -169,7 +175,7 @@ export function Editor({ n: id, leaving, draft, todo: ticked, occ }: { n: number
               const end = v * DAY_MS + mins(kept.current) * 60_000;
               up({ end: d.allDay ? (v + 1) * DAY_MS : end > d.start ? end : d.start + 15 * 60_000 });
             }} />
-            {!d.allDay && <Field type="time" value={mins(d.end)} label={tr`End time`} enter={enter} set={(m) => up({ end: endAt(m, d.start, kept.current) })} />}
+            {!d.allDay && <Field type="time" value={mins(d.end)} label={tr`End time`} enter={enter} from={d.end - d.start <= DAY_MS ? mins(d.start) : undefined} set={(m) => up({ end: endAt(m, d.start, kept.current) })} />}
           </span>
         </div>
         {!d.allDay && (

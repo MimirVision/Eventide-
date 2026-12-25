@@ -461,7 +461,7 @@ function Sea({ index, rel, w, h, gut, picked, detail, bare }: { index: number; r
             <b data-num style={`font-weight:${Math.round(420 + load * 280)}`}>{out ? fromDay(d).d : i - lead + 1}</b>
             {bare && <i class="new"><Icon name="plus" size={13} /></i>}
             {detail && bare && cells[i].more > 0 && <em class="over">{roomy ? tr`${cells[i].more} more` : `+${cells[i].more}`}</em>}
-            {detail ? <Titles rows={cells[i].show} more={bare ? 0 : cells[i].more} times={bare && col >= 170} room={roomy && !squat ? { px: col - 17, size: size.text, spare: lines - cells[i].show.length } : undefined} /> : rowH > 36 && <Dots colors={list.map(colorOf).slice(0, clamp(Math.floor((col - 4) / 10), 2, 4))} />}
+            {detail ? <Titles rows={cells[i].show} more={bare ? 0 : cells[i].more} times={bare && col >= 170} room={roomy && !squat ? { px: col - 32, size: size.text, spare: lines - cells[i].show.length } : undefined} /> : rowH > 36 && <Dots colors={list.map(colorOf).slice(0, clamp(Math.floor((col - 4) / 10), 2, 4))} />}
           </button>
         );
       })}
@@ -485,7 +485,7 @@ function longOnes(rows: (Row | null)[], times: boolean, { px, size, spare }: Roo
   for (const r of rows.slice(rows.findLastIndex((x) => !x || isBar(x)) + 1) as Row[]) {
     if (out.size >= spare) break;
     const text = times && r.kind === 'event' ? `${r.time}  ${r.text}` : r.text;
-    if (text.length * size * 0.36 > px && linesIn(text, px, size) > 1) out.add(r);
+    if (text.length * size * 0.65 > px && linesIn(text, px, size) > 1) out.add(r);
   }
   return out;
 }

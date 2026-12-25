@@ -3,7 +3,7 @@ import { calm, clamp, desk, low, sideways, wide } from './ui/motion.ts';
 import { Add, Back, Dock, dockAt, VIEWS } from './ui/Dock.tsx';
 import { Ghost, Menu, Toast } from './ui/Float.tsx';
 import { useFrame, useRest } from './ui/hooks.ts';
-import { busy, focus, goTo, show, view, type View } from './state.ts';
+import { busy, focus, goTo, settings, show, view, type View } from './state.ts';
 import { Bar } from './views/Bar.tsx';
 import { covered, DayLayer } from './views/Day.tsx';
 import { DropZone } from './views/Files.tsx';
@@ -95,7 +95,7 @@ function Side() {
   );
 }
 
-/** Tablets and computers: the days always on the left, one larger view beside them. */
+/** Tablets and computers: the days on the left, one larger view beside them. A computer can do without the days. */
 function Broad() {
   const v = view.value === 'timeline' ? 'month' : view.value;
   useLayoutEffect(() => {
@@ -109,9 +109,10 @@ function Broad() {
     else goTo(focus.peek(), true);
   }, [day]);
   const [bar, setBar] = useState(0);
+  const alone = desk.value && !settings.value.days;
   return (
-    <div class="broad">
-      <div class="left"><Timeline /></div>
+    <div class={`broad${alone ? ' alone' : ''}`}>
+      {!alone && <div class="left"><Timeline /></div>}
       <div class="right" style={desk.value ? `--bar:${bar}px` : undefined}>
         <div class="pane" key={v} tabIndex={-1} inert={covered.value}>{v === 'year' ? <YearView /> : v === 'week' ? <WeekView /> : <MonthView bare />}</div>
         <DayLayer />

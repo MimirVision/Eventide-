@@ -3,6 +3,7 @@ import { tr } from '../core/words.ts';
 import { PREVIEW, settings } from '../state.ts';
 import { keyOf } from '../ui/Dock.tsx';
 import { Icon, type IconName } from '../ui/Icon.tsx';
+import { desk } from '../ui/motion.ts';
 import { Sheet } from '../ui/Sheet.tsx';
 import { MOD } from './keys.ts';
 
@@ -33,6 +34,7 @@ export function KeysSheet({ n, leaving }: { n: number; leaving?: boolean }) {
             {row(tr`Year, month, week, day`, keyOf('year')!, keyOf('month')!, keyOf('week')!, 'D')}
             {row(tr`Back and on`, 'arrow-left', 'arrow-right')}
             {row(tr`Today`, 'T')}
+            {desk.value && row(tr`The list of days, shown or not`, 'L')}
             {row(tr`Search, or go to a date`, '/', [mod, 'K'])}
             {row(tr`Settings`, ',')}
             {!PREVIEW && row(tr`Print what is on show`, [mod, 'P'])}
@@ -59,6 +61,7 @@ export function KeysSheet({ n, leaving }: { n: number; leaving?: boolean }) {
             {row(tr`Copy to another calendar`, [mod, 'D'])}
             {row(tr`Delete`, 'Del')}
             {row(tr`Undo`, [mod, 'Z'])}
+            {row(tr`Save what you are writing`, [mod, 'Enter'])}
             {row(tr`Close`, 'Esc')}
           </ul>
           <h3>{tr`With the mouse`}</h3>
