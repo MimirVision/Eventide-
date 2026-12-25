@@ -24,7 +24,16 @@
 .crest .foam { fill: none; stroke: light-dark(transparent, rgb(255 255 255 / .3)); stroke-width: 1.300; transform-box: view-box; }
 .sheet-head { position: relative; z-index: 1; display: flex; align-items: center; gap: 4px; padding: 10px 10px 4px 22px; min-height: 58px; }
 .sheet-head h2 { flex: 1; font-size: calc(27px * var(--head-size)); min-width: 0; }
-.sheet-body { flex: 1 1 auto; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; padding: 14px 22px calc(var(--sb) + 26px); margin-top: -10px; -webkit-overflow-scrolling: touch; --soft: linear-gradient(transparent, #000 14px); -webkit-mask: var(--soft); mask: var(--soft); }
+.sheet-body { flex: 1 1 auto; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; padding: 14px calc(var(--side) - var(--bar, 0px)) calc(var(--sb) + 26px) var(--side); margin-top: -10px; -webkit-overflow-scrolling: touch; --side: 22px; --soft: linear-gradient(transparent, #000 14px); -webkit-mask: var(--soft); mask: var(--soft); }
+/* Bars that take room (see watchBars): slim, and kept free also where nothing scrolls, so that left and right stay alike. */
+.bars .sheet-body { scrollbar-gutter: stable; }
+.bars :is(.slim, .sheet-body, .sheet textarea)::-webkit-scrollbar { width: 14px; }
+.bars :is(.slim, .sheet-body, .sheet textarea)::-webkit-scrollbar-thumb { min-height: 44px; border: 4px solid transparent; border-radius: 7px; background: color-mix(in srgb, currentColor 32%, transparent) padding-box; }
+.bars :is(.slim, .sheet-body, .sheet textarea)::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, currentColor 55%, transparent); }
+.bars .sheet-body::-webkit-scrollbar-track { margin: 10px 0 18px; }
+@supports not selector(::-webkit-scrollbar) {
+  .bars :is(.slim, .sheet-body, .sheet textarea) { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, currentColor 32%, transparent) transparent; }
+}
 /* The first and last few points are empty at rest, so only what is scrolled past them fades. */
 .sheet:has(.sheet-foot) .sheet-body { padding-bottom: 16px; --soft: linear-gradient(transparent, #000 14px, #000 calc(100% - 14px), transparent); }
 .tide + .sheet-body { margin-top: 0; padding-top: 4px; }
@@ -419,7 +428,7 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bord
   .beside :is(.sheet, .quick) { pointer-events: auto; left: 0; top: 0; margin: 0; translate: none; width: 400px; max-height: min(660px, calc(100% - 24px)); border-radius: 24px; box-shadow: 0 0 0 1px rgb(0 0 0 / .1), 0 4px 14px rgb(0 0 0 / .16), 0 22px 64px rgb(0 0 0 / .4); }
   .beside .quick { width: 430px; }
   .beside .gliding { transition: left .3s var(--glide), top .3s var(--glide); }
-  .beside .sheet-body { padding: 0 20px 18px; margin-top: 0; --soft: linear-gradient(#000 calc(100% - 14px), transparent); }
+  .beside .sheet-body { --side: 20px; padding-block: 0 18px; margin-top: 0; --soft: linear-gradient(#000 calc(100% - 14px), transparent); }
   .beside .etitle { font-size: calc(27px * var(--head-size)); padding: 2px 0 8px; }
   .beside .etitle .tick { margin-top: 3px; }
   .beside .ewhen { font-size: 16.500px; }
@@ -443,8 +452,9 @@ kbd { display: inline-grid; place-items: center; min-width: 25px; height: 23px; 
 
 /* With room for it, all fields of an event at once: when on the left, everything else on the right. */
 @media (min-width: 1000px) and (min-height: 560px) {
-  .layer.editor .sheet { width: 880px; margin-left: -440px; height: min(660px, calc(100% - 40px)); }
-  .editor .sheet-body { display: grid; grid-template: repeat(5, auto) 1fr / repeat(2, minmax(0, 1fr)); gap: 0 16px; padding-inline: 26px; }
+  /* As high as what it holds. It keeps its place when that becomes more. */
+  .layer.editor .sheet { --top: max(20px, 50% - 330px); top: var(--top); translate: none; width: 880px; margin-left: -440px; height: auto; max-height: calc(100% - var(--top) - 20px); }
+  .editor .sheet-body { display: grid; grid-template: repeat(5, auto) auto / repeat(2, minmax(0, 1fr)); gap: 0 16px; --side: 26px; }
   .editor .sheet-body > * { grid-column: 1 / -1; }
   .editor .sheet-body > .group { grid-column: 2; align-self: start; }
   .editor .sheet-body > .group.when { grid-area: 3 / 1 / span 4; }
@@ -456,6 +466,13 @@ kbd { display: inline-grid; place-items: center; min-width: 25px; height: 23px; 
 .cacts { flex: none; display: flex; }
 .cacts button { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 17px; opacity: .84; }
 @media (hover: hover) { .cacts button:hover { background: color-mix(in srgb, currentColor 13%, transparent); opacity: 1; } }
+
+/* What is in a calendar file */
+.filesheet .found li { gap: 13px; min-height: 60px; }
+.filesheet .sub { padding-bottom: 6px; }
+.dropzone { position: absolute; inset: 0; z-index: 90; display: grid; place-items: center; pointer-events: none; background: rgb(4 14 22 / .5); }
+.dropzone::before { content: ''; position: absolute; inset: 18px; border: 3px dashed rgb(255 255 255 / .7); border-radius: 26px; }
+.dropzone p { display: grid; justify-items: center; gap: 10px; padding: 24px 34px; border-radius: 26px; font-size: 20px; font-weight: 580; color: var(--paper-ink); background: var(--paper); box-shadow: 0 22px 64px rgb(0 0 0 / .4); }
 
 /* Sets of calendars */
 .sets { padding-bottom: 6px; }

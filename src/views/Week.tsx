@@ -42,6 +42,11 @@ const canHide = () => desk.value && layout() === 'hours';
 const work = () => canHide() && !settings.value.weekend;
 const pageOf = (d: Day): number => (three() ? Math.floor((d - today.value) / 3) : weekOf(d));
 const firstOf = (i: number): Day => (three() ? today.value + i * 3 : mondayOf(i));
+/** Without its weekend a week has five days in a row, whatever day it begins with. */
+const begin = (i: number): Day => firstOf(i) + (work() ? (7 - weekStart.value) % 7 : 0);
+const shownOf = () => (work() ? 5 : stride());
+/** The days on the page that a day is on. */
+export const pageWith = (d: Day): { first: Day; days: number } => ({ first: begin(pageOf(d)), days: shownOf() });
 
 /** The hour at the upper edge. Shared, so that weeks line up as you swipe, also when one begins earlier in the day than another. */
 let kept: number | null = null;
@@ -64,9 +69,7 @@ export function WeekView() {
   }, [here, sky.value]);
   // The two buttons and three layouts share the width of a phone.
   const slim = !wide.value && !sideways.value;
-  // Without its weekend a week has five days in a row, whatever day it begins with.
-  const shown = work() ? 5 : len;
-  const begin = (i: number) => firstOf(i) + (work() ? (7 - weekStart.value) % 7 : 0);
+  const shown = shownOf();
   const near = (i: number) => {
     const [d, was] = [focus.peek(), pageOf(focus.peek())];
     if (was !== i) focus.value = i === pageOf(today.value) ? today.value : firstOf(i) + d - firstOf(was);
@@ -283,7 +286,8 @@ function Cards({ first }: { first: Day }) {
         const { show, more } = firstLines(all.filter((r) => !isBar(r) || !i || isToday || r.part![0] === 1 || !lines.has(r.key)), max, isToday);
         // Where there is room for it, also where to be.
         const places = show.map((r) => (desk.value && r.kind === 'event' ? whereOf(r.occ!, true) : ''));
-        const tell = !more && show.length + places.filter(Boolean).length <= max;
+        const lots = max - show.length - places.filter(Boolean).length;
+        const tell = !more && lots >= 0;
         return (
           <section key={d} data-day={d} class={`wcard${dropDay.value === d ? ' drop' : ''}`} style={`--bg:${dayBg(d)};--ink:${dayInk(d)}`} onClick={(e) => {
             const node = (e.target as Element).closest<HTMLElement>('[data-occ]');
@@ -301,7 +305,7 @@ function Cards({ first }: { first: Day }) {
             </header>
             <ul ref={i ? undefined : list}>
               {show.map((r, k) => (
-                <li key={r.key} data-occ={r.occ?.id} class={`${r.kind}${r.done ? ' done' : ''}${r.occ && carried.value === r.occ.id ? ' lifted' : ''}`}>
+                <li key={r.key} data-occ={r.occ?.id} class={`${r.kind}${r.done ? ' done' : ''}${desk.value && tell && lots >= show.length ? ' whole' : ''}${r.occ && carried.value === r.occ.id ? ' lifted' : ''}`}>
                   {r.occ && <Dot o={r.occ} />}
                   <span class="tx"><span>{r.time && <time>{r.time}</time>}{r.text}</span>{isBar(r) && <small>{goesOn(r)}</small>}{tell && places[k] && <small class="at">{places[k]}</small>}</span>
                   {more > 0 && k === show.length - 1 && <em>+{more}</em>}

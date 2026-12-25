@@ -74,7 +74,8 @@ function curve(y: number, m: number, one: string | null): number[] {
 }
 
 function Ridges({ y, w, h }: { y: number; w: number; h: number }) {
-  const still = useMemo(pictured, []);
+  // Only the year that is looked at rises. The last wave of the one before would show above it on the way.
+  const still = useMemo(() => pictured() || y !== fromDay(focus.peek()).y, []);
   const one = only.value;
   const t = today.value;
   const n = names.value;
@@ -95,8 +96,8 @@ function Ridges({ y, w, h }: { y: number; w: number; h: number }) {
     const pts: [number, number][] = [[-20, base], [x0 * 0.6, base - 2], ...c.map((_, d) => at(d)), [w + 20, base - 3]];
     const k = (i * 6) / 11;
     const f = Math.floor(k);
-    // Twelve edges in one place would shine through as a line, so only the last one reaches the end, where it has no light on it either.
-    return { base, at, k, d: `${smooth(pts, 1)}V${i < 11 ? h - 3 : h}H-20Z`, fill: k === f ? `var(--d${f})` : `color-mix(in oklch, var(--d${f}), var(--d${f + 1}) ${Math.round((k - f) * 100)}%)` };
+    // Each goes down to behind the next one and no further: what lies under all the others is not seen, and takes a large screen time to paint.
+    return { base, at, k, d: `${smooth(pts, 1)}V${i < 11 ? Math.min(h - 3, base + step + 50).toFixed(1) : h}H-20Z`, fill: k === f ? `var(--d${f})` : `color-mix(in oklch, var(--d${f}), var(--d${f + 1}) ${Math.round((k - f) * 100)}%)` };
   });
   const note = useMemo(() => words(y, months, one), [months, names.value]);
   return (

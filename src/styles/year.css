@@ -8,7 +8,7 @@
 .ridge-svg path { stroke: light-dark(transparent, rgb(255 255 255 / .09)); }
 .rg { animation: rise 1s var(--glide) both; animation-delay: calc(var(--k) * 28ms); }
 .still .rg { animation: none; }
-@keyframes rise { from { transform: translateY(46px); opacity: 0; } }
+@keyframes rise { from { transform: translateY(46px); } }
 .ynote { position: absolute; left: 20px; right: 40px; color: var(--i6); font-size: 14.500px; line-height: 1.35; z-index: 2; text-wrap: pretty; max-width: 440px; }
 
 .dates { --foot: calc(var(--sb) + 78px); position: absolute; inset: 14px 0 0; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr) calc((100% - var(--foot)) / 4 + var(--foot)); grid-template-rows: repeat(3, round(down, (100% - var(--foot)) / 4, 1px)) 1fr; }

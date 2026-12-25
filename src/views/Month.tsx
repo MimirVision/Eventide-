@@ -10,7 +10,7 @@ import { tr } from '../core/words.ts';
 import { At, Chip, Seg } from '../ui/bits.tsx';
 import { away } from '../ui/Dock.tsx';
 import { HeadActions, Title, Turn } from '../ui/Head.tsx';
-import { oneLine } from '../ui/fit.ts';
+import { linesIn, oneLine } from '../ui/fit.ts';
 import { useSize } from '../ui/hooks.ts';
 import { Icon, WxIcon } from '../ui/Icon.tsx';
 import { byKeys, handTo } from '../ui/keyboard.ts';
@@ -461,7 +461,7 @@ function Sea({ index, rel, w, h, gut, picked, detail, bare }: { index: number; r
             <b data-num style={`font-weight:${Math.round(420 + load * 280)}`}>{out ? fromDay(d).d : i - lead + 1}</b>
             {bare && <i class="new"><Icon name="plus" size={13} /></i>}
             {detail && bare && cells[i].more > 0 && <em class="over">{roomy ? tr`${cells[i].more} more` : `+${cells[i].more}`}</em>}
-            {detail ? <Titles rows={cells[i].show} more={bare ? 0 : cells[i].more} times={bare && col >= 170} /> : rowH > 36 && <Dots colors={list.map(colorOf).slice(0, clamp(Math.floor((col - 4) / 10), 2, 4))} />}
+            {detail ? <Titles rows={cells[i].show} more={bare ? 0 : cells[i].more} times={bare && col >= 170} room={roomy && !squat ? { px: col - 17, size: size.text, spare: lines - cells[i].show.length } : undefined} /> : rowH > 36 && <Dots colors={list.map(colorOf).slice(0, clamp(Math.floor((col - 4) / 10), 2, 4))} />}
           </button>
         );
       })}
@@ -479,12 +479,30 @@ function Dots({ colors }: { colors: string[] }) {
   );
 }
 
-function Titles({ rows, more, times }: { rows: (Row | null)[]; more: number; times: boolean }) {
+/** Long titles take a second line where a day has one to spare. Not above a ribbon: that lies where its line is. */
+function longOnes(rows: (Row | null)[], times: boolean, { px, size, spare }: Room): Set<Row> {
+  const out = new Set<Row>();
+  for (const r of rows.slice(rows.findLastIndex((x) => !x || isBar(x)) + 1) as Row[]) {
+    if (out.size >= spare) break;
+    const text = times && r.kind === 'event' ? `${r.time}  ${r.text}` : r.text;
+    if (text.length * size * 0.36 > px && linesIn(text, px, size) > 1) out.add(r);
+  }
+  return out;
+}
+interface Room {
+  px: number;
+  size: number;
+  /** Lines with nothing on them. */
+  spare: number;
+}
+
+function Titles({ rows, more, times, room }: { rows: (Row | null)[]; more: number; times: boolean; room?: Room }) {
+  const long = room && room.spare > 0 ? longOnes(rows, times, room) : null;
   return (
     <span class="titles">
       {rows.map((r, k) =>
         r ? (
-          <i key={r.key} class={`tt ${r.kind}${isBar(r) ? ' bar' : ''}${r.done ? ' done' : ''}${r.occ && carried.value === r.occ.id ? ' lifted' : ''}`} data-occ={r.occ?.id} style={r.occ ? `${tint(r.occ)}` : undefined}>
+          <i key={r.key} class={`tt ${r.kind}${isBar(r) ? ' bar' : ''}${long?.has(r) ? ' long' : ''}${r.done ? ' done' : ''}${r.occ && carried.value === r.occ.id ? ' lifted' : ''}`} data-occ={r.occ?.id} style={r.occ ? `${tint(r.occ)}` : undefined}>
             {times && r.kind === 'event' && r.occ!.day === r.occ!.endDay && <time>{r.time}</time>}
             {!isBar(r) && r.text}
           </i>

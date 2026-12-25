@@ -36,6 +36,24 @@ export function watchSafeArea(): void {
   new ResizeObserver(read).observe(probe, { box: 'border-box' });
 }
 
+/** With a mouse most computers keep a bar beside what can be scrolled, and it takes room. Then ours are slim, and sheets make up for them. */
+export function watchBars(): void {
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:fixed;left:0;top:0;width:60px;height:60px;overflow:hidden scroll;visibility:hidden;pointer-events:none';
+  document.body.append(probe);
+  const root = document.documentElement;
+  const read = () => {
+    probe.className = '';
+    const bars = probe.offsetWidth > probe.clientWidth;
+    probe.className = 'slim';
+    root.classList.toggle('bars', bars);
+    root.style.setProperty('--bar', bars ? `${probe.offsetWidth - probe.clientWidth}px` : '0px');
+  };
+  read();
+  // A mouse plugged into a Mac brings them on.
+  addEventListener('focus', read);
+}
+
 /**
  * How far a scroller has to move for something in it to be seen whole: below `above`, which its header covers,
  * and clear of the dock and of a message. The upper end counts more.

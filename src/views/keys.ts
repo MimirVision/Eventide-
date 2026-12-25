@@ -4,11 +4,13 @@ import type { Occ } from '../core/types.ts';
 import { lang, tr } from '../core/words.ts';
 import { busy, dayOnShow, deleteOcc, focus, goTo, isCard, layers, menu, moveOcc, canEdit, openedDay, pop, push, say, settings, show, store, today, undoLast, useSet, view, type Placed } from '../state.ts';
 import { besideEvent } from '../ui/beside.ts';
+import { isCalendarFile } from '../data/library.ts';
 import { composing, focused, handTo } from '../ui/keyboard.ts';
 import { mouse } from '../ui/motion.ts';
 import type { Point } from '../ui/press.ts';
 import { clip, copy, eventText, paste } from './actions.ts';
 import { dayUnder, grids } from './drop.ts';
+import { offerFiles, openText } from './Files.tsx';
 import { editCard } from './Layers.tsx';
 import { only } from './Month.tsx';
 import { turn } from './turn.ts';
@@ -93,6 +95,11 @@ function onCopy(e: ClipboardEvent): void {
 function onPaste(e: ClipboardEvent): void {
   if (typing(e) || busy() || menu.peek()) return;
   const text = plain(e.clipboardData?.getData('text/plain') ?? '');
+  const files = [...(e.clipboardData?.files ?? [])].filter(isCalendarFile);
+  if (files.length || /^BEGIN:VCALENDAR/i.test(text)) {
+    e.preventDefault();
+    return files.length ? offerFiles(files) : openText(text);
+  }
   const had = clip.peek();
   const to = pointed();
   if (had && (!text || text === plain(had.text))) paste(had.o, to.day, to.from);

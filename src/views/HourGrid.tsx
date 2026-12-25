@@ -9,7 +9,7 @@ import { utcToWall, wallMinutes } from '../core/tz.ts';
 import type { Occ } from '../core/types.ts';
 import { showers } from '../core/weather.ts';
 import { tr } from '../core/words.ts';
-import { fitWords } from '../ui/fit.ts';
+import { fitWords, linesIn } from '../ui/fit.ts';
 import { clamp, mouse, wide as broad } from '../ui/motion.ts';
 import { onPinch } from '../ui/pinch.ts';
 import { besideThis } from '../ui/beside.ts';
@@ -319,7 +319,8 @@ export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, c
               const free = y(covered) - top - 4;
               // On a large screen also when and where, once the title has its line.
               const room = covered < x.b ? Math.min(height, free + 4) : height;
-              const under = small && broad.value && fit && !upright && col! * wide >= 84 ? clamp(Math.floor((room - 24) / 16), 0, 2) : 0;
+              const span = col! * wide;
+              const under = small && broad.value && fit && !upright && span >= 84 ? clamp(Math.floor((room - 5) / 16) - linesIn(title, span - type.pad, fit.size), 0, 2) : 0;
               const limit = under ? `max-height:max(1lh,round(down,${room - 5 - under * 16}px,1lh));` : covered < x.b ? `max-height:${upright ? `${free}px` : `max(1lh,round(down,${free}px,1lh))`};` : '';
               const name = <b lang={locale.value.tag} style={`${fit && !upright ? `font-size:${narrow && !fit.whole ? 12 : fit.size}px;` : ''}${limit}`}>{title}</b>;
               return (
@@ -334,7 +335,7 @@ export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, c
                   {under ? (
                     <div class="tops">
                       {name}
-                      <span>{col! * wide >= 118 ? n.range(o.startMin, o.endMin) : n.time(o.startMin)}{under < 2 && o.ev.place && ` · ${whereOf(o, true)}`}</span>
+                      <span>{span >= 118 ? n.range(o.startMin, o.endMin) : n.time(o.startMin)}{under < 2 && o.ev.place && ` · ${whereOf(o, true)}`}</span>
                       {under > 1 && o.ev.place && <span>{whereOf(o, true)}</span>}
                     </div>
                   ) : name}

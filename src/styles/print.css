@@ -1,0 +1,75 @@
+/* What is on show, on paper (views/Print). */
+@media screen {
+  #paper { position: fixed; left: 0; top: 0; width: 261mm; visibility: hidden; pointer-events: none; }
+}
+@media print {
+  html, body { height: auto !important; overflow: visible !important; background: #fff !important; }
+  body > :not(#paper) { display: none !important; }
+}
+#paper { --s: 1; color-scheme: light; color: #14212a; background: #fff; font: 450 calc(9.6pt * var(--s))/1.3 'Familjen', sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+#paper .red { color: #b3372b; }
+
+.ptop { display: flex; align-items: flex-end; gap: 16px; font-size: 9.500pt; }
+.ptop h1 { font-size: 25pt; }
+.ptop ul { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 3px 14px; margin: 0 0 3px auto; }
+.ptop li { display: flex; align-items: center; gap: 5px; }
+.ptop li::before { content: ''; width: 9px; height: 9px; border-radius: 5px; background: var(--c); }
+.pwater { width: 100%; height: 14px; margin: 5px 0 4px; }
+.pwater path { fill: none; stroke-width: 1.500; vector-effect: non-scaling-stroke; }
+
+.ptable { height: 175mm; display: grid; grid-template-rows: auto repeat(var(--w), minmax(min-content, 1fr)); overflow: hidden; }
+.long .ptable { height: auto; overflow: visible; }
+.ptable > * { display: grid; grid-template-columns: 1.900em repeat(var(--n), minmax(0, 1fr)); break-inside: avoid; }
+.pdays b { padding: 0 6px 3px; font-weight: 580; }
+.ptable section { position: relative; border-top: 1px solid #aeb9bd; }
+.ptable section > i { grid-area: 1 / 1; padding-top: 5px; font-size: .84em; color: #5a6b74; }
+.pcell { grid-row: 1 / -1; margin-top: -1px; border: solid #dde3e5; border-width: 1px 0 0 1px; border-top-color: #aeb9bd; }
+.pcell.rest { background: #f4f6f6; }
+.ptable h2 { grid-row: 1; padding: 3px 6px 1px; font: 620 1.360em/1.2 'Familjen'; letter-spacing: -.02em; display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.ptable h2 em { font: 450 .640em/1.2 'Familjen'; letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ptable ul { min-width: 0; padding: 1px 5px 4px 6px; }
+.ptable .out { opacity: .42; }
+.ptable li { position: relative; padding: 0 0 1px 9px; overflow-wrap: break-word; }
+.ptable.brief li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ptable li::before { content: ''; position: absolute; left: 0; top: .18em; bottom: .16em; width: 3px; border-radius: 2px; background: var(--c); }
+#paper li time { margin-right: .150em; color: #42535c; font-variant-numeric: tabular-nums; }
+#paper li.done { text-decoration: line-through; opacity: .6; }
+.ptable section > p { margin: 1px 4px 1px 5px; padding: 0 7px; border-radius: 1em; font-size: .97em; line-height: 1.450em; font-weight: 580; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: color-mix(in srgb, var(--c) 26%, #fff); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 62%, #fff); }
+.ptable section > p.came { margin-left: 0; border-radius: 0 1em 1em 0; }
+.ptable section > p.goes { margin-right: 0; border-radius: 1em 0 0 1em; }
+.ptable section > p.came.goes { border-radius: 0; }
+/* A to-do has a box to tick. */
+:is(.ptable, .ptodos) li.todo { padding-left: 1.300em; }
+:is(.ptable, .ptodos) li.todo::before { left: 0; top: .22em; bottom: auto; width: .800em; height: .800em; border-radius: 3px; background: none; border: 1.500px solid var(--c); }
+
+.large { font-size: 1.160em; }
+.large h2 { min-height: 6px; font-size: 1em; }
+.large h2 em { font-size: 1em; }
+.large li { padding-bottom: .620em; }
+.large li :is(time, span, small) { display: block; }
+.large li span { font-weight: 600; }
+.large li small { font-size: .93em; color: #42535c; }
+.large li::before { bottom: .800em; }
+
+.pday { margin-top: 8px; font-size: 11.500pt; }
+.pday li { display: grid; grid-template-columns: 8.600em 1fr; padding: 7px 0; border-top: 1px solid #dde3e5; break-inside: avoid; }
+.pday li:first-child { border-top: 0; }
+.pday li div { padding-left: 12px; border-left: 4px solid var(--c); }
+.pday li :is(b, span, small) { display: block; }
+.pday li b { font-weight: 620; font-size: 1.090em; }
+.pday li small { margin-top: 2px; font-size: .900em; color: #42535c; white-space: pre-line; overflow-wrap: anywhere; }
+.pnum { font-size: 52pt; line-height: .86; font-weight: 700; letter-spacing: -.05em; }
+.ptop h1 small { display: block; margin-top: 3px; font: 450 11pt/1.3 'Familjen'; letter-spacing: 0; }
+#paper h3 { margin: 16px 0 4px; font-size: 15pt; }
+.ptodos { font-size: 11.500pt; }
+.ptodos li { position: relative; padding-block: 3px; }
+.ptodos li::before { content: ''; position: absolute; }
+.ptodos li.todo { padding-left: 22px; }
+.ptodos li.todo::before { top: .400em; }
+.pnone { padding: 14px 0; }
+
+.pyear { height: 174mm; display: grid; grid-template: repeat(3, 1fr) / repeat(4, 1fr); gap: 5mm 9mm; padding-top: 2mm; }
+.pyear h2 { font-size: 13pt; margin-bottom: 3px; }
+.pyear div { display: grid; grid-template-columns: repeat(7, 1fr); gap: 1px; text-align: center; font-variant-numeric: tabular-nums; }
+.pyear i { font-size: 7.500pt; color: #5a6b74; }
+.pyear b { font-weight: 500; font-size: 9pt; line-height: 5.600mm; border-radius: 4px; }

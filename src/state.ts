@@ -2,7 +2,8 @@
 import { batch, computed, effect, signal } from '@preact/signals';
 import { DAY_MS, dow, toDay, type Day } from './core/cal.ts';
 import type { Base } from './core/drive.ts';
-import { answerOcc, copyIcs, createIcs, draftOf, newRhythm, rebase, removeOcc, saveEdit, setHomeZone, withUid, type Change } from './core/event.ts';
+import { adopt } from './core/bundle.ts';
+import { answerOcc, copyIcs, createIcs, draftOf, newRhythm, newUid, parseResource, rebase, removeOcc, saveEdit, setHomeZone, withUid, type Change, type Parsed } from './core/event.ts';
 import { answerIn, partyOf, type Answer } from './core/guests.ts';
 import { andList, detectLocale, homeAfter, many, Names, type Home } from './core/locale.ts';
 import { merge3 } from './core/merge.ts';
@@ -12,10 +13,11 @@ import { asTodo, plainTitle, Store, todoState } from './core/store.ts';
 import { cssVars, DEFAULT_MIX, palette as makePalette, themeById, type Mix } from './core/theme.ts';
 import { toHex } from './core/color.ts';
 import { deviceZoneId, UTC, utcToWall, wallDay, wallMinutes, wallToUtc, zoneFor, type Zone } from './core/tz.ts';
-import { resKey, type CalEvent, type Calendar, type Draft, type Occ, type Person, type Scope } from './core/types.ts';
+import { resKey, type CalEvent, type Calendar, type Draft, type Occ, type Person, type Resource, type Scope } from './core/types.ts';
 import { fetchForecast, placeForZone, sampleForecast, type Forecast, type Place } from './core/weather.ts';
 import { lang, langOf, tr, type Lang } from './core/words.ts';
 import { account } from './data/account.ts';
+import type { Found } from './data/library.ts';
 import { besideEvent, type Anchor } from './ui/beside.ts';
 import { tap } from './ui/feel.ts';
 import { motionPref, prefersDark, wide } from './ui/motion.ts';
@@ -475,7 +477,9 @@ export type Layer =
   | { kind: 'keys' }
   | { kind: 'themes'; part?: 'layout' }
   | { kind: 'people' }
-  | { kind: 'connect' }
+  /** `link`: to a calendar somebody may want to follow. */
+  | { kind: 'connect'; link?: string }
+  | { kind: 'file'; found: Found[] }
   | { kind: 'calendar'; id: string }
   | { kind: 'place' }
   | { kind: 'bases' }
@@ -772,6 +776,24 @@ export function copyTo(was: Occ, calId: string, all: boolean, as: string | null)
   if (!o) return say(tr`${plainTitle(was.ev.title)} has been deleted`);
   const { uid, ics } = copyIcs(store.get(o.ev.key)!, o, all, as);
   commit([{ calId, href: `${outbox.collection(calId)}${uid}.ics`, ics }], (as === null ? tr`Copied to ${store.calendar(calId)?.name}` : tr`Shown as taken in ${store.calendar(calId)?.name}`) + unseen(calId), { day: o.day });
+}
+
+/** Events from a file, for one of the calendars there are. What is in it already is brought up to date. `day`: where to look then. */
+export function takeIn(list: Resource[], calId: string, text: string, day: Day): void {
+  const uids = (p?: Parsed) => p?.master?.uid ?? p?.overrides[0]?.uid ?? '';
+  const here = new Map<string, string>();
+  const away = new Set<string>();
+  for (const r of store.resources()) {
+    const uid = uids(store.get(resKey(r.calId, r.href)));
+    if (r.calId === calId) here.set(uid, r.href);
+    else away.add(uid);
+  }
+  commit(list.map((r) => {
+    const uid = uids(parseResource(r.calId, r.href, r.ics));
+    const own = newUid();
+    // Two calendars of one account may not hold the same one.
+    return { calId, href: here.get(uid) ?? `${outbox.collection(calId)}${own}.ics`, ics: adopt(r.ics, away.has(uid) && !here.has(uid) ? own : undefined) };
+  }), text + unseen(calId), { day });
 }
 
 export function duplicateOcc(o: Occ): void {

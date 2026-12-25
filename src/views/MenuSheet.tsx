@@ -11,9 +11,11 @@ import { bin, told, unread } from '../data/journal.ts';
 import { COLORS, discard, dress, freshColor, lock, newCalendar } from '../data/library.ts';
 import { Chip, Toggle } from '../ui/bits.tsx';
 import { Icon, type IconName } from '../ui/Icon.tsx';
+import { wide } from '../ui/motion.ts';
 import { Sheet } from '../ui/Sheet.tsx';
 import { bellState, hush } from './Notify.tsx';
-import { mode, now, palette, pop, push, say, set, settings, inUse, store, today, toggleCalendar, useSet, writable, defaultCalendar, type Layer } from '../state.ts';
+import { heading, print } from './Print.tsx';
+import { mode, now, palette, pop, PREVIEW, push, say, set, settings, inUse, store, today, toggleCalendar, useSet, writable, defaultCalendar, type Layer } from '../state.ts';
 
 /** "2 min ago", refreshed with the clock. */
 export const ago = (t: number): string => {
@@ -144,9 +146,9 @@ export function MenuSheet({ n, leaving }: { n: number; leaving?: boolean }) {
     push(l);
   };
   const [naming, setNaming] = useState<string | null>(null);
-  const row = (icon: IconName, title: string, detail: preact.ComponentChildren, l: Layer) => (
+  const row = (icon: IconName, title: string, detail: preact.ComponentChildren, l: Layer | (() => void)) => (
     <li>
-      <button onClick={() => go(l)}>
+      <button onClick={() => (typeof l === 'function' ? l() : go(l))}>
         <Icon name={icon} size={21} />
         <span>{title}</span>
         <em>{detail}</em>
@@ -218,6 +220,7 @@ export function MenuSheet({ n, leaving }: { n: number; leaving?: boolean }) {
         {bin.value.length > 0 && row('trash', tr`Recently deleted`, String(bin.value.length), { kind: 'bin' })}
         {row('users', tr`People`, drifting.length ? tr`${drifting.length > 1 ? tr`${drifting[0].name} and ${drifting.length - 1} more` : drifting[0].name} drifting` : '', { kind: 'people' })}
         {row('clipboard-text', tr`Free times`, '', { kind: 'free', from: today.value })}
+        {wide.value && !PREVIEW && row('printer', tr`Print`, heading(), print)}
         {row('bell', tr`Notifications`, bellState(), { kind: 'notify' })}
         {row('palette', tr`Appearance`, <span class="ramp">{p.days.map((c, i) => <s key={i} style={`background:${toHex(c)}`} />)}<s style={`background:${toHex(p.today)}`} /></span>, { kind: 'themes' })}
         {row('gear-six', tr`Settings`, '', { kind: 'settings' })}

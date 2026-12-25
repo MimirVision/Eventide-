@@ -77,6 +77,20 @@ export function splitIcs(source: string, calId: string, fallback = 'Imported'): 
   return { name: name || fallback, color, resources, skipped };
 }
 
+/**
+ * An event from a file, for one of the calendars there are. Whoever is invited stays behind: a calendar server
+ * would take it for an invitation of ours, and write to them. `uid`: when it has to be told apart from another.
+ */
+export function adopt(ics: string, uid?: string): string {
+  const root = parseICS(ics).find((c) => c.name === 'VCALENDAR');
+  for (const c of root?.comps ?? []) {
+    if (c.name !== 'VEVENT') continue;
+    c.props = c.props.filter((p) => p.name !== 'ORGANIZER' && p.name !== 'ATTENDEE');
+    if (uid) setProp(c, 'UID', uid);
+  }
+  return root ? serialize(root) : ics;
+}
+
 /** Everything in one file any calendar app can open. */
 export function joinIcs(resources: Resource[], name: string): string {
   const root: Comp = {

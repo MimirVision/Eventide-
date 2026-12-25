@@ -1,6 +1,6 @@
 /** What keys and the mouse can do, for whoever sits at a computer. */
 import { tr } from '../core/words.ts';
-import { settings } from '../state.ts';
+import { PREVIEW, settings } from '../state.ts';
 import { keyOf } from '../ui/Dock.tsx';
 import { Icon, type IconName } from '../ui/Icon.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
@@ -35,6 +35,7 @@ export function KeysSheet({ n, leaving }: { n: number; leaving?: boolean }) {
             {row(tr`Today`, 'T')}
             {row(tr`Search, or go to a date`, '/', [mod, 'K'])}
             {row(tr`Settings`, ',')}
+            {!PREVIEW && row(tr`Print what is on show`, [mod, 'P'])}
             {sets.length > 0 && row(tr`All calendars, or a set of them`, '0', sets.length > 1 ? `1 – ${Math.min(9, sets.length)}` : '1')}
           </ul>
           <h3>{tr`Something new`}</h3>
@@ -43,6 +44,7 @@ export function KeysSheet({ n, leaving }: { n: number; leaving?: boolean }) {
             {row(tr`Paste an event, or text`, [mod, 'V'])}
             {does(tr`At an hour`, tr`Click it, or drag as long as it lasts`)}
             {does(tr`On a day`, tr`Double-click it, or drag across several`)}
+            {does(tr`From a calendar file`, tr`Drop it on the window`)}
           </ul>
         </section>
         <section>

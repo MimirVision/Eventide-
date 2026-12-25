@@ -5,6 +5,7 @@ import type { Occ } from '../core/types.ts';
 import { AskSheet, ScopeSheet } from './Ask.tsx';
 import { Connect } from './Connect.tsx';
 import { CopySheet } from './Copy.tsx';
+import { FileSheet } from './Files.tsx';
 import { BasesSheet } from './Drive.tsx';
 import { Editor } from './Editor.tsx';
 import { EventSheet } from './EventSheet.tsx';
@@ -102,7 +103,7 @@ function One({ l }: { l: Placed }) {
     case 'keys': return <KeysSheet {...p} />;
     case 'themes': return <Themes {...p} part={l.part} />;
     case 'people': return <People {...p} />;
-    case 'connect': return <Connect {...p} />;
+    case 'connect': return <Connect {...p} link={l.link} />;
     case 'calendar': return <CalendarSheet {...p} id={l.id} />;
     case 'place': return <PlaceSheet {...p} />;
     case 'bases': return <BasesSheet {...p} />;
@@ -110,6 +111,7 @@ function One({ l }: { l: Placed }) {
     case 'notify': return <NotifySheet {...p} />;
     case 'bin': return <BinSheet {...p} />;
     case 'copy': return <CopySheet {...p} occ={l.occ} />;
+    case 'file': return <FileSheet {...p} found={l.found} />;
     case 'arrange': return <Arrange {...p} />;
     case 'free': return <FreeTimes {...p} from={l.from} />;
     case 'scope': return <ScopeSheet {...p} verb={l.verb} not={l.not} pick={l.pick} />;

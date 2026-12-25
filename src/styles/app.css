@@ -7,6 +7,7 @@
 @import './day.css';
 @import './sheet.css';
 @import './wide.css';
+@import './print.css';
 
 .pager { position: absolute; inset: 0; display: flex; overflow: auto hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: none; }
 .pager::-webkit-scrollbar { display: none; }

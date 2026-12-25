@@ -6,9 +6,11 @@ import { useFrame, useRest } from './ui/hooks.ts';
 import { busy, focus, goTo, show, view, type View } from './state.ts';
 import { Bar } from './views/Bar.tsx';
 import { covered, DayLayer } from './views/Day.tsx';
+import { DropZone } from './views/Files.tsx';
 import { listenToKeys } from './views/keys.ts';
 import { Layers } from './views/Layers.tsx';
 import { MonthView } from './views/Month.tsx';
+import { watchPrint } from './views/Print.tsx';
 import { Timeline } from './views/Timeline.tsx';
 import { WeekView } from './views/Week.tsx';
 import { Welcome, welcoming } from './views/Welcome.tsx';
@@ -121,10 +123,10 @@ function Broad() {
 
 export function App() {
   useEffect(() => {
-    const off = listenToKeys();
+    const off = [listenToKeys(), watchPrint()];
     addEventListener('pointerover', tips);
     return () => {
-      off();
+      for (const stop of off) stop();
       removeEventListener('pointerover', tips);
     };
   }, []);
@@ -137,6 +139,7 @@ export function App() {
       <Menu />
       <Ghost />
       <Toast />
+      <DropZone />
     </>
   );
 }

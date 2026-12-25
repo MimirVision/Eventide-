@@ -25,6 +25,23 @@ export function oneLine(text: string, px: number, size: number): string {
   return n ? `${text.slice(0, n).trimEnd()}…` : '';
 }
 
+/** How many lines a text takes in a column so wide. */
+export function linesIn(text: string, px: number, size: number): number {
+  if (!pen) return 1;
+  pen.font = `580 ${size}px Familjen`;
+  const wide = (s: string) => pen.measureText(s).width - s.length * size * 0.01;
+  let n = 1;
+  let line = '';
+  for (const w of text.split(/(?<=\s|[-–/])/)) {
+    if (line && wide((line + w).trimEnd()) > px) {
+      n++;
+      line = '';
+    }
+    line += w;
+  }
+  return n;
+}
+
 /**
  * The largest size at which every word fits. A word too long even for the smallest size does not
  * hold the others back: it is left to hyphenation, and `whole` is false.

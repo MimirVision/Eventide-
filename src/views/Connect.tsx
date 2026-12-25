@@ -5,14 +5,15 @@ import { heard, tr, trx } from '../core/words.ts';
 import { account, behind, house, remote, servers, sync } from '../data/account.ts';
 import { former, goBack, known, possible, together } from '../data/bag.ts';
 import { called, standalone } from '../data/device.ts';
-import { forgetAll, importFiles, lock } from '../data/library.ts';
+import { forgetAll, lock } from '../data/library.ts';
 import { report } from '../data/report.ts';
 import { Toggle } from '../ui/bits.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { run } from '../ui/motion.ts';
 import { Sheet } from '../ui/Sheet.tsx';
-import { goTo, local, mode, pop, popAll, PREVIEW, push, say, set, store, today } from '../state.ts';
+import { local, mode, pop, popAll, PREVIEW, push, say, set, store } from '../state.ts';
 import { copyText } from './actions.ts';
+import { openFiles } from './Files.tsx';
 import { ago, Stuck, SyncLine } from './MenuSheet.tsx';
 
 export const inPhoneBrowser = () => /iPhone|iPad|Android/i.test(navigator.userAgent) && !standalone();
@@ -42,11 +43,7 @@ function FileButton({ label = tr`Open a calendar file` }: { label?: string }) {
     if (!list?.length) return;
     setNote('');
     try {
-      const got = await importFiles([...list]);
-      const n = got.reduce((a, g) => a + g.count, 0);
-      popAll();
-      goTo(today.value, false);
-      say(tr`${got.map((g) => g.name).join(', ')}: ${many(n, 'entry', 'entries')} added`);
+      await openFiles([...list]);
     } catch (e) {
       setNote(said(e));
     }
@@ -136,13 +133,15 @@ function SignIn({ done }: { done: () => void }) {
   );
 }
 
-function Subscribe() {
-  const [url, setUrl] = useState('');
+function Subscribe({ link = '' }: { link?: string }) {
+  const [url, setUrl] = useState(link);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
   const [outlook, setOutlook] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => void (link && form.current?.scrollIntoView({ block: 'center' })), []);
   return (
-    <form class="signin" onSubmit={async (e) => {
+    <form ref={form} class="signin" onSubmit={async (e) => {
       e.preventDefault();
       if (!url.trim() || busy) return;
       setBusy(true);
@@ -223,7 +222,7 @@ const Report = () => (
   </>
 );
 
-export function Connect({ n, leaving }: { n: number; leaving?: boolean }) {
+export function Connect({ n, leaving, link }: { n: number; leaving?: boolean; link?: string }) {
   const [sure, setSure] = useState(false);
   const acc = account.value;
   // Closed by hand, it is not opened again by itself.
@@ -270,7 +269,7 @@ export function Connect({ n, leaving }: { n: number; leaving?: boolean }) {
         </>
       )}
       <h3>{tr`Other calendars`}</h3>
-      {(acc || mode.value === 'local') && remote.subscribe && <Subscribe />}
+      {(acc || link || mode.value === 'local') && remote.subscribe && <Subscribe link={link} />}
       <FileButton />
       <p class="fine">{tr`Files are copied in once. They do not follow later changes.`}</p>
       <Report />

@@ -1,6 +1,6 @@
 /** Calendars on this device: the sample, imported files, and the kept copy of what a server holds. */
 import { batch, effect, signal, untracked } from '@preact/signals';
-import { joinIcs, splitIcs } from '../core/bundle.ts';
+import { joinIcs, splitIcs, type Opened } from '../core/bundle.ts';
 import type { Change } from '../core/event.ts';
 import { decodeIcs } from '../core/ics.ts';
 import { resKey, type Calendar, type Resource } from '../core/types.ts';
@@ -198,18 +198,29 @@ export interface Imported {
   count: number;
   skipped: number;
 }
-export async function importFiles(files: File[]): Promise<Imported[]> {
-  // All are read before the first is kept, so that a wrong one among them does not leave half of the rest behind.
-  const read = await Promise.all(
+/** What is in a calendar file, before anything is done with it. */
+export interface Found extends Opened {
+  /** The calendar it becomes, if it becomes one. */
+  id: string;
+  file: string;
+}
+export const isCalendarFile = (f: File): boolean => /\.(ics|ical|ifb|icalendar)$/i.test(f.name) || /^text\/(x-v)?calendar/i.test(f.type);
+
+/** All are read before the first is kept, so that a wrong one among them does not leave half of the rest behind. */
+export const readFiles = (files: File[]): Promise<Found[]> =>
+  Promise.all(
     files.map(async (f) => {
       const source = decodeIcs(new Uint8Array(await f.arrayBuffer()));
       if (!/BEGIN:VCALENDAR/i.test(source)) throw new Error(tr`${f.name} is not a calendar file. Look for one that ends in .ics.`);
       const id = freshId('file');
       const o = splitIcs(source, id, f.name.replace(/\.(ics|ical|ifb|icalendar)$/i, ''));
       if (!o.resources.length) throw new Error(tr`${f.name} has no events in it.`);
-      return { ...o, id };
+      return { ...o, id, file: f.name };
     }),
   );
+
+/** Each becomes a calendar of its own. */
+export async function keepFiles(read: Found[]): Promise<Imported[]> {
   const out: Imported[] = [];
   for (const o of read) {
     const { id } = o;
@@ -225,6 +236,7 @@ export async function importFiles(files: File[]): Promise<Imported[]> {
   tell('anew');
   return out;
 }
+export const importFiles = async (files: File[]): Promise<Imported[]> => keepFiles(await readFiles(files));
 
 export async function newCalendar(name: string, color: string): Promise<string> {
   const id = freshId('own');
