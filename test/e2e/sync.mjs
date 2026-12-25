@@ -1885,6 +1885,17 @@ part('how long the drive is', async ({ w, ada, a, home, family, club, cloud, ics
   await open(two.page, 'Gala');
   check('another device knows where home is', await until(async () => /20 min from home/.test(await sheet(two.page, 'Gala').innerText())), await sheet(two.page, 'Gala').innerText());
   await clear(two.page);
+  // One that still had an older Eventide when the address was given has passed it by.
+  await until(async () => (await two.page.evaluate(() => JSON.parse(localStorage['eventide.bag']).has['set:work']?.v)) != null);
+  await two.page.evaluate(() => {
+    const [bag, settings] = ['eventide.bag', 'eventide.settings'].map((k) => JSON.parse(localStorage[k]));
+    for (const k of ['home', 'work']) (delete bag.has[`set:${k}`], delete settings[k]);
+    delete bag.of;
+    Object.assign(localStorage, { 'eventide.bag': JSON.stringify(bag), 'eventide.settings': JSON.stringify(settings) });
+  });
+  await two.page.reload();
+  check('one that has only now been updated hears of it, too', await until(async () => /Fjordgata 5/.test((await two.page.evaluate(() => localStorage['eventide.settings'])) ?? ''), 9000), await two.page.evaluate(() => localStorage['eventide.bag']));
+  await calmPage(two.page);
 
   // No road, and nobody to ask.
   Object.assign(road.secs, { 59.92: null, 59.911: null });

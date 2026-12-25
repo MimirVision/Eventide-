@@ -31,6 +31,8 @@ interface Known {
   met: boolean;
   /** So is every change up to this version. */
   since: number;
+  /** The settings that Eventide knew of here, as a mark. */
+  of?: string;
   /** Everything but the events, as it was there the last time. */
   has: Record<string, { v: unknown; rev: number }>;
   /** When a setting was last changed here, ms. */
@@ -44,6 +46,7 @@ interface Known {
   /** The devices that take part, as the server last said. */
   with?: Mate[];
 }
+const KNOWS = mark(SHARED.join());
 const NEW: Known = { home: '', id: '', on: true, met: false, since: 0, has: {}, late: {}, sent: {}, gone: [] };
 export const known = signal<Known>(local.get<Known>(KEY) ?? NEW);
 if (typeof window !== 'undefined') addEventListener('storage', (e) => void (e.key === KEY && (known.value = local.get<Known>(KEY) ?? NEW)));
@@ -99,7 +102,7 @@ export function removed(cal: Calendar): void {
   if (key && joined()) drop(key);
 }
 /** Everything is to be asked for once more. */
-export const anew = (): void => keep({ since: 0 });
+export const anew = (): void => keep({ since: 0, of: KNOWS });
 /** On signing out. What belongs to the account is there again with the next sign-in, and nobody else should find it here. */
 export function part(): void {
   const { id, on } = read();
@@ -335,7 +338,8 @@ export async function exchange(h: Hands, whole = false): Promise<Arrived | null>
   const home = account.peek()?.home;
   if (!home || house.peek()?.bag === false) return null;
   if (read().home !== home) keep({ ...NEW, home, late: read().home ? {} : read().late });
-  if (whole) anew();
+  // After an update there may be settings that were passed by until now, as nothing was known of them.
+  if (whole || read().of !== KNOWS) anew();
   const arrived: Arrived = { calendars: [], before: {} };
   for (let idle = 0, n = 0; idle < 3 && n < 300; n++) {
     const { id, on, met, since } = read();
