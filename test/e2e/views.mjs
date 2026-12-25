@@ -2643,6 +2643,7 @@ part('from the heading to a date', async ({ page, check }) => {
   await page.keyboard.press('t');
   await until(async () => (await head()) === '2026');
   await page.locator('.right .pane:not([inert])').getByRole('radio', { name: 'Dates' }).click();
+  await until(() => page.locator('.year .pages').evaluate((e) => getComputedStyle(e).scrollSnapType !== 'none'));
   const march = page.locator('.year .page:not([inert]) .mini').nth(2);
   await march.locator('.grid i', { hasText: /^17$/ }).click();
   check('a click on a date in the year opens that day', await until(async () => /17\s*Tuesday/.test(await page.locator('.dayroom .page:not([inert]) .hero').first().innerText())));
@@ -2650,6 +2651,60 @@ part('from the heading to a date', async ({ page, check }) => {
   await until(async () => !(await page.locator('.dayroom').count()));
   await march.locator('b').click();
   check('and one on the name of a month the month', await until(async () => /^March/.test(await head())), await head());
+}, COMPUTER);
+
+part('back with the browser', async ({ page, check }) => {
+  const head = async () => (await page.locator('.right .pane:not([inert]) .head-title').first().innerText()).replace(/\s+/g, ' ').trim();
+  const card = page.locator('.layer.event .sheet');
+  const room = page.locator('.dayroom');
+  const step = () => page.evaluate(() => history.state?.step ?? 0);
+  const back = async () => {
+    await page.goBack();
+    await sleep(500);
+  };
+  const dentist = page.locator('.month .page:not([inert]) .tt', { hasText: 'Dentist' }).first();
+  await sleep(500);
+  await dentist.click();
+  await card.waitFor();
+  await sleep(300);
+  await back();
+  check('it closes the card', !(await card.count()) && /^December/.test(await head()), await head());
+  await dentist.click();
+  await card.waitFor();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('n');
+  await sleep(900);
+  check('something opened right after another closed stays', (await page.locator('.quick').count()) === 1 && (await step()) === 1, `${await step()}`);
+  await page.keyboard.press('Escape');
+  check('what was closed otherwise leaves nothing behind', await until(async () => (await step()) === 0), `${await step()}`);
+  await page.keyboard.press('d');
+  await room.waitFor();
+  await sleep(700);
+  await room.locator('.page:not([inert]) [data-occ]').first().click();
+  await card.waitFor();
+  await sleep(300);
+  await back();
+  check('with a day open as well, the card first', !(await card.count()) && (await room.count()) === 1);
+  await back();
+  check('and then the day', await until(async () => !(await room.count())));
+  await page.keyboard.press('y');
+  await until(async () => /^20\d\d$/.test(await head()));
+  await page.keyboard.press('w');
+  await until(async () => /^Week/.test(await head()));
+  await sleep(300);
+  await back();
+  check('then through the views', await until(async () => (await head()) === '2026'), await head());
+  await back();
+  check('to the first one', await until(async () => /^December/.test(await head())), await head());
+  await page.keyboard.press('w');
+  await page.keyboard.press('d');
+  await room.waitFor();
+  await sleep(300);
+  await page.reload();
+  await sleep(1200);
+  check('loaded anew, it begins afresh', (await step()) === 0, `${await step()}`);
+  await page.goBack();
+  check('and with nothing left to close the page is left', page.url() === 'about:blank', page.url());
 }, COMPUTER);
 
 part('a week without its weekend', async ({ page, check }) => {

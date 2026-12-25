@@ -4,6 +4,9 @@ import { tr } from '../core/words.ts';
 
 export const standalone = () => matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
 
+/** An iPhone or an iPad. The latter says that it is a Mac, but no Mac can be touched. */
+export const apple = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+
 /** For the others that take part: "iphone", or "iphone web" where it is only a page in a browser. */
 export function kind(): string {
   const ua = navigator.userAgent;

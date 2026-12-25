@@ -170,6 +170,7 @@ Signing out removes from the device all that is at Apple or kept on your server,
 - **The bar at the top** has the views, *Today*, back and on, and the plus button. The button at its left end, or L, hides the list of days, and the month or the week gets the whole window.
 - **Go to a date:** click the heading (*December*, *Week 52*), or press G, and type the date or pick it. In the year shown as dates, a click on one opens that day.
 - **Click an event** and it opens as a card beside it. The next click goes on to another one, the arrows go through the day, a double click is for editing. Everything else is on the right button, also on empty days and hours.
+- **Back** in the browser, or the button on the side of a mouse, closes what is open, and then goes back to the view before.
 - **Something new:** click an hour, or drag for as long as it lasts. In the month, double-click a day, or drag across several.
 - **Dates and times** can be typed the way you say them ("fri", "3 Jan", "930"), or picked from the small month and the list below the field. Ctrl or ⌘ with Enter saves from anywhere.
 - **Copy and paste:** Ctrl or ⌘ with C on an event, and with V over another day or hour. Any other text that is pasted, or dropped on a day, becomes something new there.

@@ -9,6 +9,7 @@ import { utcToWall, wallDay, wallMinutes } from '../core/tz.ts';
 import type { Calendar } from '../core/types.ts';
 import { heard, tr } from '../core/words.ts';
 import { able, on, refresh, standing, test, turnOff, turnOn, type Able } from '../data/bell.ts';
+import { apple } from '../data/device.ts';
 import { Field, Toggle } from '../ui/bits.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
@@ -16,7 +17,6 @@ import { names, now, push, say, set, settings, store, today, zone } from '../sta
 import { alarmText } from './actions.ts';
 import { ago } from './MenuSheet.tsx';
 
-const apple = () => /iPhone|iPad/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 const WHY: Record<Exclude<Able, 'yes'>, () => string> = {
   preview: () => tr`Only the installed app can do this. Here you can see what there is to choose from.`,
   home: () => tr`The iPhone only allows this for apps on the Home Screen. Tap Share, then Add to Home Screen, and open Eventide from there.`,

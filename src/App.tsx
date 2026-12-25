@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { calm, clamp, desk, low, sideways, wide } from './ui/motion.ts';
 import { Add, Back, Dock, dockAt, VIEWS } from './ui/Dock.tsx';
+import { listenToBack } from './ui/back.ts';
 import { Ghost, Menu, Toast } from './ui/Float.tsx';
 import { useFrame, useRest } from './ui/hooks.ts';
 import { busy, focus, goTo, settings, show, view, type View } from './state.ts';
@@ -124,7 +125,7 @@ function Broad() {
 
 export function App() {
   useEffect(() => {
-    const off = [listenToKeys(), watchPrint()];
+    const off = [listenToKeys(), listenToBack(), watchPrint()];
     addEventListener('pointerover', tips);
     return () => {
       for (const stop of off) stop();
