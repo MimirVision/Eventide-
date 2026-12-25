@@ -38,6 +38,7 @@
 .blk.maybe { --fill: repeating-linear-gradient(-45deg, var(--blk) 0 5px, color-mix(in srgb, var(--blk) 35%, var(--bg)) 5px 10px); }
 .lifted { opacity: .35 !important; }
 .blk.hover { --fill: var(--paper); color: var(--paper-ink); box-shadow: 0 10px 26px rgb(0 0 0 / .3); z-index: 5; pointer-events: none; }
+.blk.planned { box-shadow: 0 0 0 2px var(--ink), 0 8px 22px rgb(0 0 0 / .26); }
 .blk.fresh { animation: plop .9s cubic-bezier(.3, 1.7, .4, 1); }
 @keyframes plop { from { transform: translateY(-34px) scale(1.05); opacity: 0; } }
 .small .blk { --spine: 3px; padding: 3px 0 0 5px; border-radius: 5px; }

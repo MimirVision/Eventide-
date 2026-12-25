@@ -144,7 +144,7 @@ export function Editor({ n: id, leaving, draft, todo: ticked, occ }: { n: number
         ))}
       </div>
 
-      <div class="group">
+      <div class="group when">
         <label class="line">
           <span>{tr`All day`}</span>
           <Toggle on={d.allDay} onChange={allDay} label={tr`All day`} />

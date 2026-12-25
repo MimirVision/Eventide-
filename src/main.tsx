@@ -7,6 +7,7 @@ import { boot } from './data/library.ts';
 import { readLink } from './core/notify.ts';
 import { tr } from './core/words.ts';
 import { layers, PREVIEW, push, say, settings } from './state.ts';
+import { watchHits } from './ui/beside.ts';
 import { watchSafeArea } from './ui/hooks.ts';
 import { keepPlace } from './ui/hot.ts';
 import { watchKeys, watchViewport } from './ui/keyboard.ts';
@@ -22,6 +23,7 @@ async function start() {
   watchSafeArea();
   watchViewport();
   watchKeys();
+  watchHits();
   if (!__PREVIEW__) resumeSpot();
   render(<App />, document.getElementById('app')!);
   shortcut();

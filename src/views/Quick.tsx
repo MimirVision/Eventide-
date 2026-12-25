@@ -15,6 +15,7 @@ import { tr } from '../core/words.ts';
 import { on as ringing } from '../data/bell.ts';
 import { Field } from '../ui/bits.tsx';
 import { Icon, type IconName } from '../ui/Icon.tsx';
+import { useBeside, type Anchor } from '../ui/beside.ts';
 import { draft } from '../ui/hot.ts';
 import { composing, entered, primeKeyboard, useBack } from '../ui/keyboard.ts';
 import { calm, EASE, leave, run, wide } from '../ui/motion.ts';
@@ -22,6 +23,7 @@ import { Tide } from '../ui/Tide.tsx';
 import { surface } from '../ui/tone.ts';
 import { addDraft, blankDraft, defaultCalendar, gone, holidayCountry, locale, names, now, nowMin, pop, PREVIEW, push, say, store, today, writable, zone } from '../state.ts';
 import { alarmText, ruleText } from './actions.ts';
+import { planned } from './drop.ts';
 import { tripText, useTrips } from './Drive.tsx';
 import { toneOf } from './EventSheet.tsx';
 import { Finds, PlaceField, useAddresses } from './PlaceField.tsx';
@@ -87,7 +89,7 @@ export function toDraft(p: Parse, base: { day?: Day; from?: number; to?: number 
   return { d, guess };
 }
 
-export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: asked, set }: { n: number; leaving?: boolean; text?: string; day?: Day; from?: number; to?: number; todo?: boolean; set?: ByHand }) {
+export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: asked, set, by }: { n: number; leaving?: boolean; text?: string; day?: Day; from?: number; to?: number; todo?: boolean; set?: ByHand; by?: Anchor }) {
   const [text, setText] = useState(first);
   draft.text = text;
   const [man, setMan] = useState<Manual>(set?.man ?? {});
@@ -128,9 +130,17 @@ export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: a
   const trip = trips.find((t) => t.from === man.from);
   if (trip) d.travel = trip.min;
 
+  const card = by && wide.value ? by : null;
+  useBeside(panel, card, () => pop(id), true);
+  useLayoutEffect(() => {
+    if (card && !leaving) planned.value = { day: on, last: Math.max(on, last), from: d.allDay ? null : start, to: end, text: p.title, color: cal?.color };
+  });
+  useEffect(() => () => void (card && (planned.value = null)), []);
+
   useLayoutEffect(() => {
     const fades = wide.value || calm.value;
-    void run(panel.current, [{ transform: fades ? 'translateY(-30px)' : 'translateY(-104%)', opacity: fades ? 0 : 1 }, { transform: 'none', opacity: 1 }], 560, EASE.float);
+    if (card) void run(panel.current, [{ transform: 'scale(.9)', opacity: 0 }, { transform: 'none', opacity: 1 }], 300);
+    else void run(panel.current, [{ transform: fades ? 'translateY(-30px)' : 'translateY(-104%)', opacity: fades ? 0 : 1 }, { transform: 'none', opacity: 1 }], 560, EASE.float);
     input.current?.focus({ preventScroll: true });
     input.current?.setSelectionRange(first.length, first.length);
   }, []);
@@ -139,7 +149,8 @@ export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: a
     input.current?.blur();
     const el = panel.current!;
     const up = `translateY(${-Math.ceil(el.offsetHeight * 1.08)}px)`;
-    void (wide.value || calm.value ? leave(el, { transform: 'translateY(-30px)', opacity: 0 }, 200, 'ease-in') : leave(el, { transform: up }, 260, 'cubic-bezier(.4,0,.9,.6)')).then(() => gone(id));
+    if (card) planned.value = null;
+    void (card ? leave(el, { transform: 'scale(.96)', opacity: 0 }, 130) : wide.value || calm.value ? leave(el, { transform: 'translateY(-30px)', opacity: 0 }, 200, 'ease-in') : leave(el, { transform: up }, 260, 'cubic-bezier(.4,0,.9,.6)')).then(() => gone(id));
   }, [leaving]);
   useBack(panel, leaving);
   useLayoutEffect(() => {
@@ -157,7 +168,7 @@ export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: a
     addDraft(d);
   };
   useEffect(() => {
-    if (leaving && !done.current && text.trim()) say(tr`Not added`, { label: tr`Keep writing`, run: () => push({ kind: 'quick', text, day, from, to, todo: ticked, set: { man, words, taken } }) });
+    if (leaving && !done.current && text.trim()) say(tr`Not added`, { label: tr`Keep writing`, run: () => push({ kind: 'quick', text, day, from, to, todo: ticked, set: { man, words, taken }, by }) });
   }, [leaving]);
   const drop = (x: Partial<Manual>) => {
     setMan({ ...man, ...x });
@@ -299,8 +310,8 @@ export function Quick({ n: id, leaving, text: first = '', day, from, to, todo: a
     </form>
   );
   return (
-    <div class="layer quicklayer">
-      <div class={`veil${leaving ? ' off' : ''}`} onClick={() => pop(id)} />
+    <div class={`layer quicklayer${card ? ' beside' : ''}`}>
+      {!card && <div class={`veil${leaving ? ' off' : ''}`} onClick={() => pop(id)} />}
       {shown.current}
     </div>
   );

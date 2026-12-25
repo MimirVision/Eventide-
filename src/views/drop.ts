@@ -31,6 +31,8 @@ export interface Hover {
   kind: 'new' | 'move' | 'end';
 }
 export const hover = signal<Hover | null>(null);
+/** What is being written on a card beside it: it already lies among the hours, or its day is marked. */
+export const planned = signal<{ day: Day; last: Day; from: number | null; to: number; text: string; color?: string } | null>(null);
 /** Every hour grid on the page, and how it reads a point. */
 export const grids = new Map<Element, (p: Point) => { day: Day; min: number }>();
 

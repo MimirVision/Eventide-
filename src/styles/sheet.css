@@ -416,7 +416,34 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bord
   .quick { left: 50%; right: auto; width: 540px; max-height: calc(100% - 92px); margin-left: -270px; top: 72px; padding: 20px 24px 16px; border-radius: 30px; box-shadow: 0 30px 90px rgb(0 0 0 / .4); }
   .quick .tide { overflow: clip; border-radius: inherit; }
   .layer.themes .sheet, .layer.themes.laying .sheet { left: auto; right: 24px; margin: 0; height: min(700px, calc(100% - 48px)); }
+
+  /* A card beside what it is about (ui/beside). Everything around it stays in reach. */
+  .layer.beside { pointer-events: none; }
+  .beside :is(.sheet, .quick) { pointer-events: auto; left: 0; top: 0; margin: 0; translate: none; width: 400px; max-height: min(660px, calc(100% - 24px)); border-radius: 24px; box-shadow: 0 0 0 1px rgb(0 0 0 / .1), 0 4px 14px rgb(0 0 0 / .16), 0 22px 64px rgb(0 0 0 / .4); }
+  .beside .quick { width: 430px; }
+  .beside .sheet-body { padding: 0 20px 18px; margin-top: 0; --soft: linear-gradient(#000 calc(100% - 14px), transparent); }
+  .beside .etitle { font-size: calc(27px * var(--head-size)); padding: 2px 0 8px; }
+  .beside .etitle .tick { margin-top: 3px; }
+  .beside .ewhen { font-size: 16.500px; }
+  .beside .erel { font-size: 15px; padding-bottom: 10px; }
+  .beside .fact { font-size: 15.500px; line-height: 21px; padding: 7px 0; }
+  .beside .fact em { font-size: 14px; line-height: 19px; }
 }
+/* With room for it, all fields of an event at once: when on the left, everything else on the right. */
+@media (min-width: 1000px) and (min-height: 560px) {
+  .layer.editor .sheet { width: 880px; margin-left: -440px; height: min(660px, calc(100% - 40px)); }
+  .editor .sheet-body { display: grid; grid-template: repeat(5, auto) 1fr / repeat(2, minmax(0, 1fr)); gap: 0 16px; padding-inline: 26px; }
+  .editor .sheet-body > * { grid-column: 1 / -1; }
+  .editor .sheet-body > .group { grid-column: 2; align-self: start; }
+  .editor .sheet-body > .group.when { grid-area: 3 / 1 / span 4; }
+  .editor .sheet-body > p { grid-column: 2; }
+  .editor .sheet-foot { padding-inline: 26px; }
+}
+.card-head { position: relative; z-index: 1; display: flex; align-items: flex-start; gap: 10px; padding: 12px 12px 6px 20px; }
+.card-head .ecal { flex: 1; min-width: 0; padding: 7px 0 0; font-size: 14.500px; line-height: 19px; }
+.cacts { flex: none; display: flex; }
+.cacts button { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 17px; opacity: .84; }
+@media (hover: hover) { .cacts button:hover { background: color-mix(in srgb, currentColor 13%, transparent); opacity: 1; } }
 
 /* Sets of calendars */
 .sets { padding-bottom: 6px; }

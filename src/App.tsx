@@ -4,7 +4,7 @@ import { Add, Back, Dock, dockAt, VIEWS } from './ui/Dock.tsx';
 import { Ghost, Menu, Toast } from './ui/Float.tsx';
 import { useFrame, useRest } from './ui/hooks.ts';
 import { composing, focused, handTo } from './ui/keyboard.ts';
-import { dayOnShow, focus, goTo, layers, menu, openedDay, pop, push, settings, show, today, undoLast, useSet, view, type View } from './state.ts';
+import { busy, dayOnShow, focus, goTo, layers, menu, openedDay, pop, push, settings, show, today, undoLast, useSet, view, type View } from './state.ts';
 import { Bar } from './views/Bar.tsx';
 import { covered, DayLayer } from './views/Day.tsx';
 import { Layers } from './views/Layers.tsx';
@@ -176,7 +176,7 @@ export function App() {
       removeEventListener('pointerover', tips);
     };
   }, []);
-  const asleep = welcoming() || layers.value.some((l) => !l.leaving);
+  const asleep = welcoming() || busy();
   return (
     <>
       <main class="stage" inert={asleep}>{sideways.value ? <Side /> : wide.value ? <Broad /> : low.value ? <div class="side"><Slim /></div> : <Slim />}</main>

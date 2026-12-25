@@ -1,7 +1,7 @@
 /** Things that float above everything: toast, press-and-hold menu, dragged event. */
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { ghost } from '../views/drop.ts';
-import { layers, menu, toast } from '../state.ts';
+import { isCard, layers, menu, toast } from '../state.ts';
 import { Icon, type IconName } from './Icon.tsx';
 import { safe } from './hooks.ts';
 import { focused } from './keyboard.ts';
@@ -16,7 +16,7 @@ export function Toast() {
     const el = ref.current!;
     // In a window a sheet stands in the middle. The message goes below it, or where there is no room for that, above its buttons.
     const top = open.findIndex((l, i) => !l.leaving && !open.some((x, j) => j > i && !x.leaving));
-    const sheet = big ? document.querySelectorAll('.layerwrap')[top]?.querySelector<HTMLElement>('.sheet') : null;
+    const sheet = big && open[top] && !isCard(open[top]) ? document.querySelectorAll('.layerwrap')[top]?.querySelector<HTMLElement>('.sheet') : null;
     const h = el.querySelector('div')?.offsetHeight ?? 0;
     const gap = sheet ? (innerHeight - sheet.offsetHeight) / 2 : 0;
     const foot = sheet?.querySelector<HTMLElement>('.sheet-foot')?.offsetHeight ?? 12;

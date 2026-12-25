@@ -12,10 +12,11 @@ import { tr } from '../core/words.ts';
 import { fitWords } from '../ui/fit.ts';
 import { clamp, mouse, wide as broad } from '../ui/motion.ts';
 import { onPinch } from '../ui/pinch.ts';
+import { besideThis } from '../ui/beside.ts';
 import { onHold, type Point } from '../ui/press.ts';
 import { canEdit, dayBg, dayBlock, dayInk, forecast, landing, locale, moveOcc, names, now, nowMin, place, push, set, settings, store, today, unsure, zone } from '../state.ts';
 import { eventMenu } from './actions.ts';
-import { carried, carry, dropDay, grids, hover, nudger, SNAP, snap, type Trip } from './drop.ts';
+import { carried, carry, dropDay, grids, hover, nudger, planned, SNAP, snap, type Trip } from './drop.ts';
 import { colorOf, tint, whereOf } from './rows.ts';
 
 export interface Spot {
@@ -87,6 +88,7 @@ export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, c
   const geo = useRef({ days, px, h0, h1, lead, end });
   geo.current = { days, px, h0, h1, lead, end };
   const y = (min: number) => ((min - h0 * 60) / 60) * px;
+  const fromClick = useRef<(p: Point) => void>(() => undefined);
 
   useEffect(() => {
     const root = el.current!;
@@ -115,9 +117,18 @@ export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, c
       hover.value = null;
     };
     const create = (h: { day: Day; from: number; to: number } | null) => {
+      if (!h) return done();
+      // On a large screen the block stays, and the card is beside it.
+      const g = geo.current;
+      const r = root.getBoundingClientRect();
+      const w = (r.width - g.lead - g.end) / g.days.length;
+      const at = new DOMRect(r.left + g.lead + g.days.indexOf(h.day) * w, r.top + ((h.from - g.h0 * 60) / 60) * g.px, w, ((h.to - h.from) / 60) * g.px);
+      const by = broad.peek() ? besideThis(root, (v) => v.querySelector('.page:not([inert]) .planned'), at) : undefined;
       done();
-      if (h) push({ kind: 'quick', day: h.day, from: h.from, to: h.to });
+      if (by) planned.value = { day: h.day, last: h.day, from: h.from, to: h.to, text: '' };
+      push({ kind: 'quick', day: h.day, from: h.from, to: h.to, by });
     };
+    fromClick.current = (p) => create(fresh(p));
     const fresh = (p: Point) => {
       const s = spot(p);
       const from = Math.floor(s.min / 30) * 30;
@@ -215,9 +226,10 @@ export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, c
     if (s) s.scrollTop += root.getBoundingClientRect().top + pinned.current!.hours * px - pinned.current!.y;
   }, [px]);
 
-  /** A quarter of an hour is hardly more than a line here: a finger that lands close to an event means it. */
+  /** A quarter of an hour is hardly more than a line here: a finger that lands close to an event means it. A mouse means the hour it is on. */
   const near = (e: MouseEvent) => {
-    if (mouse.peek() || (e.target as Element).closest('[data-occ]')) return;
+    if ((e.target as Element).closest('[data-occ]')) return;
+    if (mouse.peek()) return void (broad.peek() && fromClick.current({ x: e.clientX, y: e.clientY }));
     let best: HTMLElement | undefined;
     let least = Infinity;
     for (const b of el.current!.querySelectorAll<HTMLElement>('.blk[data-occ]')) {
@@ -231,6 +243,7 @@ export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, c
   };
 
   const hv = hover.value && hover.value.grid === el.current ? hover.value : null;
+  const plan = planned.value;
   const lately = landing();
   const H = (h1 - h0) * px;
   const least = ((small ? 13 : 21) / px) * 60;
@@ -296,6 +309,12 @@ export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, c
               <div class="blk hover" style={`top:${y(hv.from)}px;height:${Math.max(18, y(hv.to) - y(hv.from) - 2)}px;left:1px;width:calc(100% - 3px);--c:${hv.occ ? colorOf(hv.occ) : 'currentColor'}`}>
                 <em>{n.time(hv.from)}{hv.kind === 'move' ? '' : ` – ${n.time(hv.to)}`}</em>
                 <b>{hv.occ ? plainTitle(hv.occ.ev.title) : tr`New`}</b>
+              </div>
+            )}
+            {plan && plan.from !== null && plan.day === d && (
+              <div class="blk hover planned" style={`top:${y(plan.from)}px;height:${Math.max(18, y(Math.min(1440, plan.to)) - y(plan.from) - 2)}px;left:1px;width:calc(100% - 3px);--c:${plan.color ?? 'currentColor'}`}>
+                <b>{plan.text || tr`New`}</b>
+                {plan.to - plan.from >= 45 && <em>{n.range(plan.from, plan.to)}</em>}
               </div>
             )}
             {isToday && nowMin.value >= h0 * 60 && nowMin.value <= h1 * 60 && <i class="hnow" style={`top:${y(nowMin.value)}px`} />}

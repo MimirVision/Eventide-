@@ -14,7 +14,9 @@ import { showTemp, SKY_NAME } from '../core/weather.ts';
 import { tr } from '../core/words.ts';
 import { later, on } from '../data/bell.ts';
 import { Chip } from '../ui/bits.tsx';
+import type { Anchor } from '../ui/beside.ts';
 import { Icon, WxIcon, type IconName } from '../ui/Icon.tsx';
+import { wide } from '../ui/motion.ts';
 import { Sheet } from '../ui/Sheet.tsx';
 import { answered, canEdit, deleteOcc, depthOf, fahrenheit, forecast, names, now, openDay, openedDay, palette, pop, push, reply, saveDraft, say, store, tickTodo, today, zone } from '../state.ts';
 import { alarmText, copy, eventText, ruleText, shareText, usualAlert, whenText } from './actions.ts';
@@ -109,7 +111,7 @@ function Rsvp({ o }: { o: Occ }) {
   );
 }
 
-export function EventSheet({ n: id, leaving, occ: given, rung }: { n: number; leaving?: boolean; occ: Occ; rung?: boolean }) {
+export function EventSheet({ n: id, leaving, occ: given, rung, by }: { n: number; leaving?: boolean; occ: Occ; rung?: boolean; by?: Anchor }) {
   // As it is now, also when a newer version comes in while this is open; as it was, once it has been deleted.
   const cur = store.current(given);
   const o = cur ?? given;
@@ -140,29 +142,53 @@ export function EventSheet({ n: id, leaving, occ: given, rung }: { n: number; le
   const usual = (o.allDay ? o.day > t : o.start > now.value) && todo !== 'done' ? usualAlert(ev.calId, o.allDay, ev.travel) : null;
   // Until it begins, and as long as nobody has said how long it takes.
   const { trips } = useTrips(cur && !o.allDay && !ev.travel && !todo && o.start > now.value ? ev.geo : null, o.day, o.startMin, ev.key);
+  const card = !!by && wide.value;
+  const gone = () => void deleteOcc(o, () => pop(id));
+  const editing = () => {
+    if (card) pop(id);
+    push({ kind: 'edit', draft: draftOf(o), occ: o });
+  };
+  const copying = () => (pop(id), copy(o));
+  const share = () => void shareText(eventText(o));
+  const whose = (
+    <p class="ecal">
+      <Dot o={o} />
+      {cal?.name}
+      {cal?.shared && <em>{cal.owner ? tr`shared with ${cal.owner}` : tr`shared`}</em>}
+      {cal?.readOnly && <em>{cal.locked ? tr`only looked at from here` : tr`view only`}</em>}
+      {!cur && <em>{tr`deleted just now`}</em>}
+      {twins.map((x) => <button key={x.id} onClick={() => { pop(id); push({ kind: 'event', occ: x, by }); }}><s class="dot" style={`--c:${colorOf(x)}`} />{tr`also in ${store.calendar(x.ev.calId)?.name}`}</button>)}
+    </p>
+  );
   return (
     <Sheet
       n={id}
       leaving={leaving}
+      by={by}
       tone={toneOf(o.day)}
       label={plainTitle(ev.title)}
       class="event"
-      footer={
+      head={card && (
+        <>
+          {whose}
+          <div class="cacts">
+            {edit && <button onClick={editing} aria-label={tr`Edit`} aria-keyshortcuts="E"><Icon name="pencil-simple" size={18} /></button>}
+            <button onClick={copying} aria-label={tr`Copy`} aria-keyshortcuts="Control+D"><Icon name="copy" size={18} /></button>
+            <button onClick={share} aria-label={tr`Share as text`}><Icon name="export" size={18} /></button>
+            {edit && <button onClick={gone} aria-label={tr`Delete`} aria-keyshortcuts="Delete"><Icon name="trash" size={18} /></button>}
+            <button onClick={() => pop(id)} aria-label={tr`Close`} aria-keyshortcuts="Escape"><Icon name="x" size={17} /></button>
+          </div>
+        </>
+      )}
+      footer={!card && (
         <div class="acts">
-          {edit && <button onClick={() => push({ kind: 'edit', draft: draftOf(o), occ: o })}><Icon name="pencil-simple" />{tr`Edit`}</button>}
-          <button onClick={() => { pop(id); copy(o); }}><Icon name="copy" />{tr`Copy`}</button>
-          <button onClick={() => void shareText(eventText(o))}><Icon name="export" />{tr`Share`}</button>
+          {edit && <button onClick={editing}><Icon name="pencil-simple" />{tr`Edit`}</button>}
+          <button onClick={copying}><Icon name="copy" />{tr`Copy`}</button>
+          <button onClick={share}><Icon name="export" />{tr`Share`}</button>
         </div>
-      }
+      )}
     >
-      <p class="ecal">
-        <Dot o={o} />
-        {cal?.name}
-        {cal?.shared && <em>{cal.owner ? tr`shared with ${cal.owner}` : tr`shared`}</em>}
-        {cal?.readOnly && <em>{cal.locked ? tr`only looked at from here` : tr`view only`}</em>}
-        {!cur && <em>{tr`deleted just now`}</em>}
-        {twins.map((x) => <button key={x.id} onClick={() => { pop(id); push({ kind: 'event', occ: x }); }}><s class="dot" style={`--c:${colorOf(x)}`} />{tr`also in ${store.calendar(x.ev.calId)?.name}`}</button>)}
-      </p>
+      {!card && whose}
       <h2 class="etitle">
         {todo && (
           <button class="tick big" aria-pressed={todo === 'done'} aria-label={todo === 'done' ? tr`Mark as not done` : tr`Mark as done`} style={`--c:${cal?.color}`} onClick={() => { tickTodo(o); pop(id); }}>
@@ -221,8 +247,8 @@ export function EventSheet({ n: id, leaving, occ: given, rung }: { n: number; le
         {ev.notes.trim() && <Fact icon="note-blank"><p class="notes"><Linked text={ev.notes.trim()} /></p></Fact>}
         {again && <Fact icon="clock-counter-clockwise">{again}</Fact>}
       </ul>
-      {edit && (
-        <button class="drop" onClick={() => void deleteOcc(o, () => pop(id))}>
+      {edit && !card && (
+        <button class="drop" onClick={gone}>
           <Icon name="trash" size={18} />
           {tr`Delete`}
         </button>

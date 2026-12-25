@@ -16,6 +16,7 @@ import { resKey, type CalEvent, type Calendar, type Draft, type Occ, type Person
 import { fetchForecast, placeForZone, sampleForecast, type Forecast, type Place } from './core/weather.ts';
 import { lang, langOf, tr, type Lang } from './core/words.ts';
 import { account } from './data/account.ts';
+import { besideEvent, type Anchor } from './ui/beside.ts';
 import { tap } from './ui/feel.ts';
 import { motionPref, prefersDark, wide } from './ui/motion.ts';
 import type { ByHand } from './views/Quick.tsx';
@@ -461,10 +462,10 @@ export const dayOnShow = (): Day | undefined => openedDay.value?.day ?? (view.va
 // ---------------------------------------------------------------- layers
 
 export type Layer =
-  /** `rung`: a notification led to it. */
-  | { kind: 'event'; occ: Occ; rung?: boolean }
+  /** `rung`: a notification led to it. `by`: where on a large screen the card stands. */
+  | { kind: 'event'; occ: Occ; rung?: boolean; by?: Anchor }
   | { kind: 'edit'; draft: Draft; todo?: boolean; occ?: Occ }
-  | { kind: 'quick'; text?: string; day?: Day; from?: number; to?: number; todo?: boolean; set?: ByHand }
+  | { kind: 'quick'; text?: string; day?: Day; from?: number; to?: number; todo?: boolean; set?: ByHand; by?: Anchor }
   | { kind: 'search'; text?: string }
   | { kind: 'menu' }
   | { kind: 'settings' }
@@ -496,8 +497,13 @@ export const layers = signal<Placed[]>([]);
 let layerN = 0;
 export function push(l: Layer): void {
   if (layers.value.some((x) => x.kind === l.kind && !x.leaving)) return;
+  if (l.kind === 'event' && wide.peek()) l = { ...l, by: l.by ?? besideEvent(l.occ.id) };
   layers.value = [...layers.value, { ...l, n: ++layerN }];
 }
+/** A card beside what it is about, which leaves everything around it awake. */
+export const isCard = (l: Layer): boolean => (l.kind === 'event' || l.kind === 'quick') && !!l.by && wide.value;
+/** Something is open that wants an answer first. */
+export const busy = (): boolean => layers.value.some((l) => !l.leaving && !isCard(l));
 /** Starts the exit; the layer removes itself when it has finished leaving. */
 export function pop(n?: number): void {
   const open = layers.value.filter((l) => !l.leaving);
@@ -514,7 +520,7 @@ if (typeof document !== 'undefined')
   effect(() => {
     if (!atTop.value) return;
     // An open sheet darkens what is behind it (.veil), the status bar included.
-    const shaded = layers.value.some((l) => !l.leaving && l.kind !== 'themes');
+    const shaded = layers.value.some((l) => !l.leaving && l.kind !== 'themes' && !isCard(l));
     const hex = shaded ? shade(atTop.value) : atTop.value;
     document.querySelector('meta[name=theme-color]')?.setAttribute('content', hex);
     for (const el of [document.documentElement, document.body, document.querySelector<HTMLElement>('.status-strip')]) if (el) el.style.backgroundColor = hex;
