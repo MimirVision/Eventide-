@@ -140,6 +140,7 @@ input[type=date]::-webkit-calendar-picker-indicator, input[type=time]::-webkit-c
 .chip.live:has(> .typed:focus) { -webkit-text-fill-color: transparent; box-shadow: none; }
 .chip.live > input.typed:focus { opacity: 1; -webkit-text-fill-color: currentColor; cursor: text; }
 .chip.live:has(> .typed:focus) > svg { opacity: 0; }
+.chip.live:has(> .typed.ofday:focus) { min-width: 140px; }
 .typedrop { position: fixed; inset: auto; margin: 0; padding: 12px; border: 0; border-radius: 20px; overflow: hidden; font-size: 15px; font-weight: 500; line-height: 20px; color: var(--paper-ink); background: var(--paper); box-shadow: 0 0 0 1px light-dark(rgb(0 0 0 / .08), rgb(255 255 255 / .16)), 0 16px 50px rgb(0 0 0 / .34); -webkit-text-fill-color: currentColor; }
 .typedrop button:hover { background: color-mix(in srgb, currentColor 9%, transparent); }
 .typedrop button.on { color: var(--paper); background: var(--paper-ink); }

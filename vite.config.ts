@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 import { SECURITY } from './server/headers.ts';
+import { NB } from './src/core/nb.ts';
 
 /** What an iPhone shows until the app is there: a picture for each size of screen, light and dark. scripts/launch.mjs draws them. */
 const launch = () =>
@@ -10,6 +11,12 @@ const launch = () =>
     const [, w, h, dpr, dark] = /^(\d+)x(\d+)-(\d)x(-dark)?\.png$/.exec(f)!;
     return { media: `(prefers-color-scheme: ${dark ? 'dark' : 'light'}) and (device-width: ${w}px) and (device-height: ${h}px) and (-webkit-device-pixel-ratio: ${dpr}) and (orientation: portrait)`, href: `/launch/${f}` };
   });
+
+/** The manifest for whoever has the app in Norwegian: its words are in the menu of the icon on a computer. */
+const inNorwegian = (manifest: string) => {
+  const m = JSON.parse(manifest) as { shortcuts: { name: string }[] };
+  return JSON.stringify({ ...m, lang: 'nb', description: 'En kalender som beveger seg som vann.', shortcuts: m.shortcuts.map((x) => ({ ...x, name: NB[x.name] })) }, null, 2);
+};
 
 /**
  * Emits sw.js with the exact list of files in this build, and the headers Cloudflare should send.
@@ -33,11 +40,14 @@ function shell(): Plugin {
       // The names of the built files carry their contents; the page itself and the icons do not.
       const hash = createHash('sha256').update(files.join()).update(readFileSync('index.html'));
       for (const f of readdirSync('public').sort()) if (f !== 'launch') hash.update(f).update(readFileSync(`public/${f}`));
+      const norwegian = inNorwegian(readFileSync('public/manifest.webmanifest', 'utf8'));
+      hash.update(norwegian);
+      this.emitFile({ type: 'asset', fileName: 'manifest.nb.webmanifest', source: norwegian });
       const version = hash.digest('hex').slice(0, 12);
       this.emitFile({
         type: 'asset',
         fileName: 'sw.js',
-        source: `const V='eventide-${version}';const FILES=${JSON.stringify(['/', ...files.filter((f) => f !== 'index.html').map((f) => '/' + f), '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png', '/first.js'])};
+        source: `const V='eventide-${version}';const FILES=${JSON.stringify(['/', ...files.filter((f) => f !== 'index.html').map((f) => '/' + f), '/manifest.webmanifest', '/manifest.nb.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png', '/first.js'])};
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n.startsWith('eventide-')&&n!==V).map(n=>caches.delete(n)))).then(()=>self.clients.claim()))});
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==location.origin||u.pathname.startsWith('/api/'))return;

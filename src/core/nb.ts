@@ -118,7 +118,7 @@ export const NB: Record<string, string> = {
   // ---------------------------------------------------------------- at a computer
   'Keyboard and mouse': 'Tastatur og mus', 'everything they can do here': 'alt de kan gjøre her',
   'Around the calendar': 'Rundt i kalenderen', 'Year, month, week, day': 'År, måned, uke, dag', 'Back and on': 'Tilbake og fram',
-  'Search, or go to a date': 'Søk, eller gå til en dato',
+  'Go to a date': 'Gå til en dato',
   'Something new': 'Noe nytt', 'Write it': 'Skriv det', 'Paste an event, or text': 'Lim inn en hendelse, eller tekst',
   'At an hour': 'På et klokkeslett', 'Click it, or drag as long as it lasts': 'Klikk der, eller dra så lenge det varer',
   'On a day': 'På en dag', 'Double-click it, or drag across several': 'Dobbeltklikk, eller dra over flere',

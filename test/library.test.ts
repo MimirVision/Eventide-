@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { joinIcs, splitIcs } from '../src/core/bundle.ts';
+import { adopt, joinIcs, splitIcs } from '../src/core/bundle.ts';
 import { DAY_MS, toDay } from '../src/core/cal.ts';
-import { setHomeZone } from '../src/core/event.ts';
+import { parseResource, setHomeZone } from '../src/core/event.ts';
 import { find } from '../src/core/find.ts';
 import { decodeIcs } from '../src/core/ics.ts';
 import { Store } from '../src/core/store.ts';
@@ -133,5 +133,35 @@ describe('search', () => {
     const s = fresh();
     s.hidden.value = new Set(['personal']);
     expect(find(s, 'climbing', today, now).ahead).toEqual([]);
+  });
+});
+
+describe('an event from a file, for a calendar there is', () => {
+  const ics = [
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//x//EN', 'METHOD:REQUEST',
+    'BEGIN:VEVENT', 'UID:mail-1', 'DTSTAMP:20261201T000000Z', 'DTSTART;TZID=Europe/Oslo:20261224T100000', 'DTEND;TZID=Europe/Oslo:20261224T110000', 'RRULE:FREQ=WEEKLY;COUNT=4',
+    'SUMMARY:Tour of the harbour', 'LOCATION:Pier 4', 'ORGANIZER;CN=Kim:mailto:kim@example.com', 'ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:ada@example.com',
+    'BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:-PT30M', 'END:VALARM', 'END:VEVENT',
+    'BEGIN:VEVENT', 'UID:mail-1', 'RECURRENCE-ID;TZID=Europe/Oslo:20261231T100000', 'DTSTART;TZID=Europe/Oslo:20261231T120000', 'DTEND;TZID=Europe/Oslo:20261231T130000', 'SUMMARY:Tour, later',
+    'ORGANIZER;CN=Kim:mailto:kim@example.com', 'ATTENDEE:mailto:ada@example.com', 'END:VEVENT', 'END:VCALENDAR',
+  ].join('\r\n');
+  const [r] = splitIcs(ics, 'f', 'file').resources;
+
+  it('leaves the guests behind, or a server would write to them', () => {
+    const own = adopt(r.ics);
+    expect(own).not.toMatch(/ORGANIZER|ATTENDEE|METHOD/);
+    expect(own).toMatch(/LOCATION:Pier 4/);
+    expect(own).toMatch(/TRIGGER:-PT30M/);
+  });
+  it('stays the same event, with all that belongs to it', () => {
+    expect(adopt(r.ics).match(/UID:.*/g)).toEqual(['UID:mail-1', 'UID:mail-1']);
+    const { master, overrides } = parseResource('c', 'x.ics', adopt(r.ics));
+    expect([master!.title, overrides[0].title]).toEqual(['Tour of the harbour', 'Tour, later']);
+  });
+  it('can be told apart where the other one is there already', () => {
+    expect(adopt(r.ics, 'own-7').match(/UID:.*/g)).toEqual(['UID:own-7', 'UID:own-7']);
+  });
+  it('and leaves alone what it cannot read', () => {
+    expect(adopt('hello')).toBe('hello');
   });
 });

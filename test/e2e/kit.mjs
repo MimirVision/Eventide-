@@ -150,7 +150,7 @@ export async function front(port, to) {
     const up = request({ port: to, host: 'localhost', path: req.url, method: req.method, headers }, (r) => {
       // Its script has another address, as that of a new version has.
       const change = f.mode === 'next' && r.statusCode === 200 && {
-        '/': (t) => t.replace(/<title>.*?</, '<title>Eventide, next<').replace(/(\/assets\/index-[\w-]+\.js)"/, '$1?next"'),
+        '/': (t) => t.replace('<html', '<html data-next').replace(/(\/assets\/index-[\w-]+\.js)"/, '$1?next"'),
         '/sw.js': (t) => t.replace(/V='eventide-\w+'/, "V='eventide-next'"),
       }[req.url];
       if (!change) return void r.pipe(res.writeHead(r.statusCode, r.headers));

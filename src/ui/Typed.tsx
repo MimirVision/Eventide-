@@ -18,7 +18,10 @@ export function Typed({ type, value, min, max, label, set, clear, enter, from }:
   const el = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   /** What is being typed. Nothing else is touched until it is finished. */
-  const [text, setText] = useState<string | null>(null);
+  const [text, draw] = useState<string | null>(null);
+  /** The same without waiting for the next picture: the field may be left in the same moment. */
+  const last = useRef<string | null>(null);
+  const setText = (s: string | null) => draw((last.current = s));
   const had = useRef(value);
   const date = type === 'date';
   const say = (v: number | null) => (v === null ? '' : date ? cap(n.date(v, today.value)) : n.time(v));
@@ -32,12 +35,13 @@ export function Typed({ type, value, min, max, label, set, clear, enter, from }:
     setText(null);
     if (v !== null && v !== value) set(v);
   };
-  /** In quick entry the words are what everything returns to. */
-  const back = () => el.current!.closest('.quick')?.querySelector('textarea')?.focus();
+  /** In quick entry the words are what everything returns to. A heading is only a heading again. */
+  const back = () => (el.current!.closest('.jump') ? el.current!.blur() : el.current!.closest('.quick')?.querySelector('textarea')?.focus());
   const done = () => {
     setOpen(false);
-    if (text === null) return;
-    if (text.trim() || !clear) return give(at);
+    const s = last.current;
+    if (s === null) return;
+    if (s.trim() || !clear) return give(read(s));
     setText(null);
     clear();
   };
@@ -59,6 +63,7 @@ export function Typed({ type, value, min, max, label, set, clear, enter, from }:
       setOpen(false);
       setText(null);
       if (had.current !== null && had.current !== value) set(had.current);
+      if (el.current!.closest('.jump')) el.current!.blur();
       return;
     }
     if (e.key === 'Enter') return done(), back();
@@ -121,7 +126,7 @@ function Drop({ by, class: cls, children }: { by: { current: HTMLElement | null 
     const place = () => {
       const r = by.current!.getBoundingClientRect();
       const [w, h] = [p.offsetWidth, p.offsetHeight];
-      p.style.left = `${clamp(by.current!.closest('.chip') ? r.left : r.right - w, 8, Math.max(8, innerWidth - w - 8))}px`;
+      p.style.left = `${clamp(by.current!.closest('.chip, .jump') ? r.left : r.right - w, 8, Math.max(8, innerWidth - w - 8))}px`;
       p.style.top = `${r.bottom + 6 + h > innerHeight - 8 && r.top - 6 - h > 8 ? r.top - 6 - h : Math.min(r.bottom + 6, innerHeight - h - 8)}px`;
     };
     place();

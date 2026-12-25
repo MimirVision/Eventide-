@@ -8,11 +8,11 @@ import { crestPath, seeded, smooth } from '../core/waves.ts';
 import { tr } from '../core/words.ts';
 import { Seg } from '../ui/bits.tsx';
 import { away } from '../ui/Dock.tsx';
-import { HeadActions, Title, Turn } from '../ui/Head.tsx';
+import { HeadActions, Heading, Title, Turn } from '../ui/Head.tsx';
 import { pictured, safe, useSize } from '../ui/hooks.ts';
-import { clamp, desk, low, wide } from '../ui/motion.ts';
+import { clamp, desk, low, mouse, wide } from '../ui/motion.ts';
 import { Pager } from '../ui/Pager.tsx';
-import { focus, names, palette, set, settings, show, store, tintChrome, today, view, weekStart } from '../state.ts';
+import { focus, names, openDay, palette, set, settings, show, store, tintChrome, today, view, weekStart } from '../state.ts';
 import { CalendarChips, dayInMonth, only } from './Month.tsx';
 import { sky, skyVars, Stars } from './Sky.tsx';
 
@@ -41,9 +41,9 @@ export function YearView() {
     <div class="year" style={skyVars.value}>
       <Stars h={150} />
       <header class="head">
-        <div class="head-title">
+        <Heading>
           <Title text={String(y)} order={y} />
-        </div>
+        </Heading>
         <Turn what="year" by={(x) => go(y + x)} />
         <HeadActions />
       </header>
@@ -160,9 +160,14 @@ function Dates({ y }: { y: number }) {
         const cur = monthIndex(t) === monthIndex(first);
         const full = shade(palette.value.days[k], palette.value.dayInk[k]) * 100;
         return (
-          <button key={i} class="mini" style={`--bg:var(--d${k});--ink:var(--i${k})`} onClick={() => openMonth(y, i + 1)} aria-label={`${n.month(first)} ${y}`}>
-            <svg class="crest" width="260" height="9" viewBox="0 0 260 9" style="top:-7px" aria-hidden="true">
-              {/* In a narrow column it is drawn smaller, and has to reach down to the month all the same. */}
+          <button key={i} class="mini" style={`--bg:var(--d${k});--ink:var(--i${k})`} onClick={(e) => {
+              // A mouse can hit a single date.
+              const one = mouse.peek() && wide.peek() ? (e.target as Element).closest('.grid i') : null;
+              if (one) openDay(first + [...one.parentElement!.children].indexOf(one), one);
+              else openMonth(y, i + 1);
+            }} aria-label={`${n.month(first)} ${y}`}>
+            <svg class="crest" width="260" height="9" viewBox="0 0 260 9" preserveAspectRatio={wide.value ? 'none' : undefined} style="top:-7px" aria-hidden="true">
+              {/* In a narrow column it is drawn smaller, and has to reach down to the month all the same. In a wide one it is drawn out. */}
               <path d={`${crestPath(130, 7, i * 3 + 1 + Math.round(seeded(y, 3) * 90))}M0 8H260V20H0Z`} />
             </svg>
             <b>{n.month(first, 'short')}</b>

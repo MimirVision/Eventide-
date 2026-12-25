@@ -158,6 +158,11 @@ export function keys(e: KeyboardEvent): void {
   const act: Record<string, () => void> = {
     n: () => push({ kind: 'quick', day: dayOnShow() }),
     '/': () => push({ kind: 'search' }),
+    g: () => {
+      const to = !openedDay.peek() && document.querySelector<HTMLElement>('.pane:not([inert]) .jump input');
+      if (to) to.focus();
+      else push({ kind: 'search' }); // which takes dates as well
+    },
     '?': () => push({ kind: 'keys' }),
     ',': () => push({ kind: 'settings' }),
     t: () => {

@@ -709,6 +709,11 @@ part('links, files and hidden calendars', async ({ page, check }) => {
   await open(['old.ics', ics('Rot\u00f8r p\u00e5 \u00c5sen')]);
   check('an older file keeps its letters', await until(async () => /Rowing: 1 entry added/.test(await says(page))) && (await until(async () => (await page.locator('.timeline [data-occ]', { hasText: 'Rot\u00f8r p\u00e5 \u00c5sen' }).count()) === 1)), await says(page));
   await open(['good.ics', ics('Row')]);
+  const sheet = page.locator('.layer.filesheet');
+  await sheet.waitFor();
+  check('with calendars of one\u2019s own there it asks where to', /Row/.test(await sheet.innerText()) && (await sheet.getByRole('radio').count()) > 1, (await sheet.innerText()).replace(/\n/g, ' / '));
+  await sheet.getByRole('radio', { name: 'A calendar of its own' }).click();
+  await sheet.getByRole('button', { name: 'Add', exact: true }).click();
   check('two of the same name can be told apart', await until(async () => /Rowing 2: 1 entry added/.test(await says(page))), await says(page));
 
   // ---- calendars of one's own
@@ -1068,13 +1073,16 @@ part('the keyboard alone', async ({ page, check }) => {
   await key('ArrowDown', 3);
   await on('three days on', (a) => a.day === 3);
   await key('Enter');
-  await on('Enter opens the day, which has the focus', (a) => a.is === 'dscroll' && a.day === 3);
+  await on('Enter opens the day, which has the focus', (a) => /^dscroll/.test(a.is) && a.day === 3);
   check('and nothing behind it does', await until(async () => (await page.locator('.right .pane:not([inert])').count()) === 0));
   const down = () => page.locator('.dayroom .page:not([inert]) .dscroll').evaluate((e) => e.scrollTop);
+  await page.setViewportSize({ width: 1280, height: 580 });
+  await sleep(300);
   await key('ArrowDown', 3);
   check('the arrow down scrolls it', await until(async () => (await down()) > 40), await down());
   await key('ArrowRight');
-  await on('the next day has it too', (a) => a.is === 'dscroll' && a.day === 4 && !a.asleep);
+  await on('the next day has it too', (a) => /^dscroll/.test(a.is) && a.day === 4 && !a.asleep);
+  await page.setViewportSize({ width: 1280, height: 800 });
   await key('Escape');
   await on('Escape: back where it was opened', (a) => a.is === 'date' && a.day === 3);
   await key('t');
@@ -1098,6 +1106,9 @@ part('the keyboard alone', async ({ page, check }) => {
   await key('n');
   await page.keyboard.type('Dinner friday 19:30');
   await page.getByLabel('Date', { exact: true }).focus();
+  await key('ArrowDown');
+  await key('Escape');
+  check('Escape first closes the small month', !(await page.locator('.typedrop').count()) && (await page.locator('.quick').count()) === 1);
   await key('Escape');
   await on('also when a field goes away with it', (a) => /Dentist/.test(a.says));
   const row = () => page.evaluate(() => [...document.querySelectorAll('.found li > button:first-child')].indexOf(document.activeElement));
@@ -1569,11 +1580,11 @@ part('a full calendar on a computer', async ({ page, check }) => {
   }
   check('no time runs into its mark', !near.length, near.join(', '));
   const cell = (d) => page.locator(`.month .page:not([inert]) .cell[data-day="${d}"]`).innerText().then((t) => t.replace(/\s+/g, ' ').trim());
-  check('with room for one thing, the month tells what is special', /^22 4 more Quick call/.test(await cell(20809)), await cell(20809));
+  check('with little room, the month tells what is special', /^22 3 more Quick call Lunch/.test(await cell(20809)), await cell(20809));
   check('an ordinary day shows its ordinary thing', /^21 Stand-up$/.test(await cell(20808)), await cell(20808));
   await page.setViewportSize({ width: 1440, height: 900 });
   await sleep(600);
-  check('with more room, more of it, in order', /^22 1 more Quick call Lunch.*Parent.*Night train$/.test(await cell(20809)), await cell(20809));
+  check('with more room, all of it, in order', /^22 Stand-up Quick call Lunch.*Parent.*Night train$/.test(await cell(20809)), await cell(20809));
   await page.keyboard.press('w');
   await sleep(900);
   await page.getByRole('radio', { name: 'Cards' }).click();
@@ -2334,9 +2345,9 @@ part('what a mouse is told', async ({ page, check }) => {
     check(what, t === want, JSON.stringify(t));
   };
   await says('a button without words: its name and its key', page.locator('.left [aria-label="Search"]'), 'Search (/)');
-  await says('the way to the next month', page.locator('.turn [aria-label="Next month"]'), 'Next month (→)');
-  await says('one with words: only the key', page.locator('.dock button', { hasText: 'Week' }), 'Key W');
-  await says('a title that is cut short: all of it', page.locator('.month .page:not([inert]) .tt', { hasText: 'Swimming' }).last(), 'Swimming, Ella\nFri 25 Dec, 16:30 – 17:30\nEastbank Pool');
+  await says('the way to the next month', page.locator('.helm [aria-label="Next month"]'), 'Next month (→)');
+  await says('one with words: only the key', page.locator('.helm button', { hasText: 'Week' }), 'Key W');
+  await says('a title that is cut short: all of it', page.locator('.month .page:not([inert]) .cell[data-day="20812"] .tt', { hasText: 'Swimming' }), 'Swimming, Ella\nFri 25 Dec, 16:30 – 17:30\nEastbank Pool');
   await says('nothing over what the list says already', page.locator('.timeline [data-occ]'), '');
   await page.keyboard.press('w');
   await sleep(700);
@@ -2405,11 +2416,383 @@ part('carrying with a mouse', async ({ page, check }) => {
   check('its lower edge makes it longer', await until(async () => /now ends at 14:30/.test(await says(page))), await says(page));
   await undo();
   await page.mouse.click(col(5), (await hour(16)) + 4, { button: 'right' });
+  const menu = page.locator('[role=menu]');
+  await menu.waitFor();
+  check('a right click on an empty hour says which one', /Saturday 26 Dec/.test(await menu.innerText()) && /16:00/.test(await menu.innerText()), (await menu.innerText()).replace(/\n/g, ' / '));
+  await menu.getByRole('menuitem', { name: 'New event' }).click();
   await page.getByLabel('Describe it').waitFor();
-  check('a right click on an empty hour starts something there', /16:00/.test(await page.locator('.layer').last().innerText()), (await page.locator('.layer').last().innerText()).replace(/\n/g, ' / '));
+  check('and starts something there', /16:00/.test(await page.locator('.layer').last().innerText()), (await page.locator('.layer').last().innerText()).replace(/\n/g, ' / '));
   await page.keyboard.press('Escape');
   await sleep(600);
   check('and leaves nothing behind', !(await page.locator('.blk.hover').count()));
+}, COMPUTER);
+
+part('the bar and the list of days', async ({ page, check }) => {
+  const bar = page.locator('.helm');
+  const title = async () => (await page.locator('.right .page:not([inert]) .head-title, .right .head-title').first().innerText()).replace(/\n/g, ' ');
+  check('nothing floats over the calendar', (await bar.count()) === 1 && !(await page.locator('.dock').count()));
+  await bar.getByRole('button', { name: 'Year', exact: true }).click();
+  check('the bar changes the view', await until(async () => /^2026/.test(await title())), await title());
+  await bar.getByRole('button', { name: 'Next year' }).click();
+  check('and goes on in it', await until(async () => /^2027/.test(await title())), await title());
+  await bar.getByRole('button', { name: 'Today' }).click();
+  check('and back to today', await until(async () => /^2026/.test(await title())), await title());
+  await page.keyboard.press('m');
+  await sleep(700);
+  const wide = () => page.locator('.right').evaluate((e) => Math.round(e.getBoundingClientRect().width));
+  const before = await wide();
+  await page.keyboard.press('l');
+  check('L gives the view the whole window', await until(async () => (await wide()) === 1280 && !(await page.locator('.left').count())), `${before} -> ${await wide()}`);
+  await sleep(500);
+  check('with the times of the day, now that there is room', await until(async () => (await page.locator('.month .page:not([inert]) .tt time').count()) > 20));
+  await bar.getByRole('button', { name: 'Search' }).click();
+  check('the search has moved to the bar', await until(() => page.locator('.layer.search').count()));
+  await page.keyboard.press('Escape');
+  await sleep(400);
+  await bar.getByRole('button', { name: /^Calendars and settings/ }).click();
+  check('and the menu', await until(() => page.locator('.layer.menusheet').count()));
+  await page.keyboard.press('Escape');
+  await sleep(400);
+  await page.reload();
+  await page.locator('.month [data-occ]').first().waitFor();
+  check('it is remembered', (await wide()) === 1280);
+  // Things carried and chosen do without the list.
+  await page.locator('.month .page:not([inert]) .tt', { hasText: 'Lunch with' }).first().click();
+  check('an event opens there too', await until(() => page.locator('.layer.event.beside').count()));
+  await page.keyboard.press('Escape');
+  await bar.getByRole('button', { name: 'Show the list of days' }).click();
+  check('the button brings it back, at the day that was chosen', await until(async () => (await wide()) === before && (await page.locator('.left [data-day="20809"]').count()) > 0));
+}, COMPUTER);
+
+part('a card beside its event', async ({ page, check }) => {
+  const card = page.locator('.layer.event .sheet');
+  const name = async () => (await card.last().locator('.etitle').innerText().catch(() => '')).trim();
+  const tt = (d, text) => page.locator(`.month .page:not([inert]) .cell[data-day="${d}"] .tt`, { hasText: text }).first();
+  await sleep(500);
+  await tt(20810, 'Dentist').click();
+  await card.waitFor();
+  await sleep(500);
+  const a = await tt(20810, 'Dentist').boundingBox();
+  const c = await card.boundingBox();
+  check('it stands beside it and not on it', c.x >= a.x + a.width - 2 || c.x + c.width <= a.x + 2, JSON.stringify([a, c]));
+  check('inside the window', c.x >= 0 && c.y >= 0 && c.x + c.width <= 1280 && c.y + c.height <= 800, JSON.stringify(c));
+  check('nothing is dimmed', !(await page.locator('.layer.event .veil').evaluateAll((l) => l.filter((e) => e.checkVisibility() && getComputedStyle(e).backgroundColor !== 'rgba(0, 0, 0, 0)').length)));
+  await tt(20809, 'Lunch with').click();
+  check('one click goes on to the next event', await until(async () => (await name()) === 'Lunch with Maya' && (await card.count()) === 1), await name());
+  await page.keyboard.press('ArrowDown');
+  check('the arrows walk through the day', await until(async () => (await name()) === 'Design review'), await name());
+  await page.keyboard.press('ArrowUp');
+  await until(async () => (await name()) === 'Lunch with Maya');
+  await page.keyboard.press('Shift+ArrowDown');
+  check('with Shift they move the event', await until(async () => /moved to.* 12:30/.test(await says(page))), await says(page));
+  await sleep(500);
+  const [told, over] = [await page.locator('.toast > div').boundingBox(), await card.boundingBox()];
+  check('the message about it does not lie on the card', told.x + told.width <= over.x || told.y >= over.y + over.height, JSON.stringify([told, over]));
+  await page.keyboard.press('Control+z');
+  await sleep(500);
+  await page.keyboard.press('Control+c');
+  check('it can be copied', await until(async () => /Copied/.test(await says(page))), await says(page));
+  await page.mouse.click(420, 780);
+  check('a click on nothing closes it, and does nothing else', await until(async () => !(await card.count())) && !(await page.locator('.layer').count()));
+}, { ...COMPUTER, permissions: ['clipboard-read', 'clipboard-write'] });
+
+part('something new with a mouse', async ({ page, check }) => {
+  const cell = (d) => page.locator(`.month .page:not([inert]) .cell[data-day="${d}"]`);
+  const quick = page.locator('.layer.quicklayer .quick, .layer .quick').last();
+  const chips = async () => (await quick.locator('.qchips').innerText()).replace(/\n/g, ' ');
+  const low = async (d) => {
+    const b = await cell(d).boundingBox();
+    return [b.x + b.width / 2, b.y + b.height - 36]; // below that lies the wave of the next week
+  };
+  await sleep(500);
+  await page.mouse.dblclick(...(await low(20804)));
+  await quick.waitFor();
+  check('a double click on a day starts something there', /17 Dec/.test(await chips()), await chips());
+  await page.keyboard.press('Escape');
+  await sleep(500);
+  const [a, b] = [await low(20804), await low(20806)];
+  await page.mouse.move(...a);
+  await page.mouse.down();
+  await page.mouse.move(...b, { steps: 12 });
+  await page.mouse.up();
+  await quick.waitFor();
+  check('drawn over three days it lasts three days', /17 Dec\s*–\s*19 Dec/.test(await chips()), await chips());
+  await page.keyboard.type('Trip north');
+  await page.keyboard.press('Enter');
+  check('and is there', await until(async () => (await page.locator('.month .page:not([inert]) .ribbon, .month .page:not([inert]) .tt.bar').filter({ hasText: 'Trip north' }).count()) > 0 || (await page.locator('.left .name', { hasText: 'Trip north' }).count()) > 0), await says(page));
+  await page.keyboard.press('Control+z');
+  await sleep(600);
+  await page.mouse.click(...(await low(20804)), { button: 'right' });
+  const menu = page.locator('[role=menu]');
+  await menu.waitFor();
+  check('a right click has a menu for the day', /Thursday/.test(await menu.innerText()) && (await menu.getByRole('menuitem', { name: 'New event' }).count()) === 1, (await menu.innerText()).replace(/\n/g, ' / '));
+  await menu.getByRole('menuitem', { name: 'New to-do' }).click();
+  await quick.waitFor();
+  await page.keyboard.type('Water the plants');
+  await page.keyboard.press('Enter');
+  check('a to-do from there is on that day', await until(async () => (await cell(20804).locator('.tt', { hasText: 'Water the plants' }).count()) === 1));
+}, COMPUTER);
+
+part('copied and pasted', async ({ page, check }) => {
+  const cell = (d) => page.locator(`.month .page:not([inert]) .cell[data-day="${d}"]`);
+  const paste = (text) => page.evaluate((text) => {
+    const d = new DataTransfer();
+    d.setData('text/plain', text);
+    window.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true }));
+  }, text);
+  await sleep(500);
+  await cell(20809).locator('.tt', { hasText: 'Lunch with' }).click();
+  await page.locator('.layer.event').waitFor();
+  await sleep(400);
+  const text = await page.evaluate(() => {
+    const d = new DataTransfer();
+    window.dispatchEvent(new ClipboardEvent('copy', { clipboardData: d, bubbles: true, cancelable: true }));
+    return d.getData('text/plain');
+  });
+  check('a copy is text for other programs as well', /Lunch with Maya/.test(text) && /12:15/.test(text), text);
+  await page.keyboard.press('Escape');
+  await sleep(500);
+  await page.mouse.move(...(await middle(cell(20804))));
+  await paste(text);
+  check('pasted, it is on the day the mouse is on', await until(async () => (await cell(20804).locator('.tt', { hasText: 'Lunch with' }).count()) === 1), await says(page));
+  await page.mouse.move(...(await middle(cell(20816))));
+  await paste('Haircut at 15');
+  await page.locator('.quick').waitFor();
+  const chips = (await page.locator('.quick .qchips').innerText()).replace(/\n/g, ' ');
+  check('any other text becomes something new there', (await page.locator('.quick textarea').inputValue()) === 'Haircut at 15' && /29 Dec/.test(chips) && /15:00/.test(chips), chips);
+}, COMPUTER);
+
+part('dates and times that are typed', async ({ page, check }) => {
+  const field = (l) => page.getByLabel(l, { exact: true });
+  const reads = async () => (await Promise.all(['Start date', 'Start time', 'End date', 'End time'].map((l) => field(l).inputValue()))).join(' ');
+  const drop = page.locator('.typedrop');
+  await page.locator('.left .name', { hasText: 'Concert in' }).first().dblclick();
+  await field('Start date').waitFor();
+  check('they are written as everywhere else', (await reads()) === 'Tue 22 Dec 19:00 Tue 22 Dec 21:30', await reads());
+  await field('Start date').click();
+  check('a small month opens', await until(async () => (await drop.locator('.days button').count()) === 42) && /December 2026/.test(await drop.innerText()));
+  await page.keyboard.type('fri');
+  check('what is typed shows in it at once', await until(async () => (await drop.locator('button.on').innerText()).trim() === '25'));
+  check('and nothing has moved yet', /^fri 19:00 Tue 22 Dec/.test(await reads()), await reads());
+  await page.keyboard.press('Tab');
+  check('Tab takes it over and goes on to the time', (await until(async () => (await reads()) === 'Fri 25 Dec 19:00 Fri 25 Dec 21:30')) && (await page.evaluate(() => document.activeElement.ariaLabel)) === 'Start time', await reads());
+  const on = await drop.locator('.times').evaluate((e) => { const a = e.getBoundingClientRect(); const b = e.querySelector('.on').getBoundingClientRect(); return b.top >= a.top && b.bottom <= a.bottom; });
+  check('the list opens where the time is', on);
+  await page.keyboard.type('930');
+  await page.keyboard.press('Enter');
+  check('"930" is half past nine, and the end comes along', (await reads()) === 'Fri 25 Dec 09:30 Fri 25 Dec 12:00', await reads());
+  await page.keyboard.press('ArrowDown');
+  check('the arrows go by quarters', (await reads()) === 'Fri 25 Dec 09:45 Fri 25 Dec 12:15', await reads());
+  await page.keyboard.press('Tab');
+  await field('End time').click();
+  check('the end says how long it would last', /10:00\s*15 min/.test(await drop.innerText()), (await drop.innerText()).slice(0, 60));
+  await drop.locator('.times button', { hasText: /^11:15/ }).click();
+  check('one from the list', (await reads()) === 'Fri 25 Dec 09:45 Fri 25 Dec 11:15' && !(await drop.count()), await reads());
+  await field('End time').fill('0:30');
+  await page.keyboard.press('Tab');
+  check('an end after midnight is on the next day', (await reads()) === 'Fri 25 Dec 09:45 Sat 26 Dec 00:30', await reads());
+  await field('Start time').fill('nonsense');
+  await field('End date').click();
+  check('what cannot be read leaves things as they were', (await reads()) === 'Fri 25 Dec 09:45 Sat 26 Dec 00:30', await reads());
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Escape');
+  check('Escape closes the month and takes its steps back', (await reads()) === 'Fri 25 Dec 09:45 Sat 26 Dec 00:30' && !(await drop.count()) && (await page.locator('.layer.editor').count()) === 1, await reads());
+  await field('End date').fill('24.12');
+  await page.keyboard.press('Tab');
+  check('it cannot end before it starts', (await reads()) === 'Fri 25 Dec 09:45 Sat 26 Dec 00:30', await reads());
+  await field('End time').fill('10:30');
+  await page.keyboard.press('Control+Enter');
+  check('Ctrl+Enter saves, with what was still being typed', await until(async () => !(await page.locator('.layer.editor').count()) && (await page.locator('.left [data-day="20812"] [data-occ]', { hasText: 'Concert in' }).count()) === 1), await says(page));
+  await page.keyboard.press('n');
+  await page.locator('.quick').waitFor();
+  await page.keyboard.type('Call the bank');
+  await page.locator('.quick .chip.live').nth(1).click();
+  await page.keyboard.type('1415');
+  await page.keyboard.press('Enter');
+  check('the same in quick entry, and then the words again', /14:15/.test(await page.locator('.quick .qchips').innerText()) && (await page.evaluate(() => document.activeElement.tagName)) === 'TEXTAREA');
+}, COMPUTER);
+
+part('from the heading to a date', async ({ page, check }) => {
+  const head = async () => (await page.locator('.right .pane:not([inert]) .head-title').first().innerText()).replace(/\s+/g, ' ').trim();
+  const drop = page.locator('.typedrop');
+  const jump = page.locator('.right .pane:not([inert]) .jump');
+  await jump.click();
+  check('a click on the month opens a small one', await until(async () => (await drop.locator('.days button').count()) === 42));
+  await page.keyboard.type('14 feb');
+  await page.keyboard.press('Enter');
+  check('a date can be typed', await until(async () => /^February/.test(await head())), await head());
+  check('and then the keys are for the calendar again', !(await drop.count()) && (await page.evaluate(() => document.activeElement.tagName)) !== 'INPUT');
+  await page.keyboard.press('w');
+  await until(async () => /^Week 6/.test(await head()));
+  check('the same day in the week', /^Week 6/.test(await head()), await head());
+  await page.keyboard.press('g');
+  await page.keyboard.press('PageDown');
+  check('G does it with the keyboard, a month at a time', await until(async () => /Mar/.test(await head())), await head());
+  await page.keyboard.press('Escape');
+  check('Escape goes back', await until(async () => /^Week 6/.test(await head())), await head());
+  await page.keyboard.press('g');
+  await page.keyboard.type('fri');
+  await drop.locator('.days button').nth(20).click();
+  check('a day that is clicked wins over what was typed', await until(async () => /^Week 51/.test(await head())), await head());
+  await page.keyboard.press('y');
+  await until(async () => /^20\d\d$/.test(await head()));
+  await page.keyboard.press('g');
+  await page.keyboard.type('1.6.2028');
+  await page.keyboard.press('Enter');
+  check('also to another year', await until(async () => (await head()) === '2028'), await head());
+  await page.keyboard.press('t');
+  await until(async () => (await head()) === '2026');
+  await page.locator('.right .pane:not([inert])').getByRole('radio', { name: 'Dates' }).click();
+  const march = page.locator('.year .page:not([inert]) .mini').nth(2);
+  await march.locator('.grid i', { hasText: /^17$/ }).click();
+  check('a click on a date in the year opens that day', await until(async () => /17\s*Tuesday/.test(await page.locator('.dayroom .page:not([inert]) .hero').first().innerText())));
+  await page.keyboard.press('Escape');
+  await until(async () => !(await page.locator('.dayroom').count()));
+  await march.locator('b').click();
+  check('and one on the name of a month the month', await until(async () => /^March/.test(await head())), await head());
+}, COMPUTER);
+
+part('a week without its weekend', async ({ page, check }) => {
+  const days = () => page.locator('.week .page:not([inert]) .wday').count();
+  await page.keyboard.press('w');
+  await sleep(900);
+  check('seven days', (await days()) === 7, `${await days()}`);
+  await page.locator('.week').getByRole('button', { name: 'Weekdays' }).click();
+  check('or five', await until(async () => (await days()) === 5), `${await days()}`);
+  await page.keyboard.press('ArrowRight');
+  await sleep(900);
+  check('the next week has five as well', (await days()) === 5, `${await days()}`);
+  await page.locator('.week').getByRole('button', { name: 'Weekdays' }).click();
+  check('and back', await until(async () => (await days()) === 7), `${await days()}`);
+  await page.keyboard.press('t');
+  await sleep(900);
+  await page.locator('.week .page:not([inert])').getByRole('radio', { name: '3 days' }).click().catch(() => page.locator('.right').getByRole('radio', { name: '3 days' }).click());
+  await until(async () => (await days()) === 3);
+  const said = await page.locator('.week .page:not([inert]) .blk', { hasText: 'Dentist' }).first().innerText();
+  check('three days say when and where', /08:30 – 09:15 · Dr Lindsay/.test(said.replace(/\s+/g, ' ')), said);
+}, COMPUTER);
+
+part('a month in a large window', async ({ page, check }) => {
+  const cells = page.locator('.month .page:not([inert]) .cell');
+  check('whole weeks, with the days beside the month', (await cells.count()) === 35 && (await cells.first().getAttribute('data-day')) === '20787', `${await cells.count()}`);
+  const long = page.locator('.month .page:not([inert]) .tt.long');
+  check('a long title takes a second line where there is one', (await long.count()) > 0);
+  // Measured with the letters it is written in, which arrive a moment after the first drawing.
+  const names = async () => (await long.allInnerTexts()).join('|');
+  const atFirst = await names();
+  await page.keyboard.press('w');
+  await sleep(700);
+  await page.keyboard.press('m');
+  await sleep(700);
+  check('from the first moment', atFirst === (await names()), `${atFirst} / ${await names()}`);
+  const cut = await long.evaluateAll((l) => l.filter((e) => e.offsetHeight > 44 || e.nextElementSibling?.getBoundingClientRect().top < e.getBoundingClientRect().bottom - 1).map((e) => e.innerText));
+  check('and nothing else gets under it', !cut.length, cut.join());
+  await cells.nth(33).click();
+  await sleep(700);
+  check('a day of the next month leads there', /January/.test(await page.locator('.right .head-title').first().innerText()), await page.locator('.right .head-title').first().innerText());
+}, { ...COMPUTER, viewport: { width: 1440, height: 900 } });
+
+part('on paper', async ({ page, check }) => {
+  /** Pages and size in points of what the printer gets, and what it says. */
+  const print = async (options) => {
+    const pdf = (await page.pdf(options)).toString('latin1');
+    const pages = Math.max(...[...pdf.matchAll(/\/Type\s*\/Pages[^>]*?\/Count\s+(\d+)|\/Count\s+(\d+)[^>]*?\/Type\s*\/Pages/g)].map((m) => Number(m[1] ?? m[2])));
+    const [, , , w, h] = pdf.match(/\/MediaBox\s*\[\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)/) ? [0, 0, 0, ...pdf.match(/\/MediaBox\s*\[\s*[\d.]+\s+[\d.]+\s+([\d.]+)\s+([\d.]+)/).slice(1).map(Number)] : [];
+    return { pages, wide: w > h };
+  };
+  /** What stands on it, laid out and left there. */
+  const paper = async () => {
+    await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
+    const text = await page.locator('#paper').evaluate((e) => [...e.children].filter((x) => x.localName !== 'style').map((x) => x.textContent).join(' ').trim());
+    await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+    return text;
+  };
+  const a4 = { format: 'A4', landscape: true };
+  await sleep(400);
+  const month = await paper();
+  check('a month: its name, its days and what is on them', /December 2026/.test(month) && /Lunch with Maya/.test(month) && /Cabin/.test(month), month.slice(0, 80));
+  check('and afterwards nothing is left of it', !(await page.locator('#paper').count()) || !(await page.locator('#paper').innerHTML()));
+  const got = {};
+  got.month = await print(a4);
+  await page.keyboard.press('w');
+  await sleep(900);
+  check('a week', /Week 52/.test(await paper()));
+  got.week = await print(a4);
+  await page.keyboard.press('y');
+  await sleep(900);
+  check('a year', /^\s*2026/.test(await paper()));
+  got.year = await print(a4);
+  await page.keyboard.press('d');
+  await sleep(900);
+  const day = await paper();
+  check('a day, with where it is', /^22\s*Tuesday\s*December 2026/.test(day) && /Corner Café/.test(day), day.slice(0, 80));
+  got.day = await print({ format: 'A4' });
+  check('each on one sheet', Object.values(got).every((x) => x.pages === 1), JSON.stringify(got));
+  check('lying, but for the day', got.month.wide && got.week.wide && got.year.wide && !got.day.wide, JSON.stringify(got));
+}, COMPUTER);
+
+part('a calendar file', async ({ page, check }) => {
+  const file = (events) => `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//x//EN\r\nMETHOD:REQUEST\r\n${events.map(([uid, title, day, more = '']) => `BEGIN:VEVENT\r\nUID:${uid}\r\nDTSTAMP:20261201T000000Z\r\nDTSTART;TZID=Europe/Oslo:${day}T090000\r\nDTEND;TZID=Europe/Oslo:${day}T100000\r\nSUMMARY:${title}\r\n${more}END:VEVENT\r\n`).join('')}END:VCALENDAR\r\n`;
+  const drag = (types, name, text, at = [900, 400]) => page.evaluate(({ types, name, text, at }) => {
+    const d = new DataTransfer();
+    if (name) d.items.add(new File([text], name, { type: name.endsWith('.ics') ? 'text/calendar' : 'image/png' }));
+    else d.setData('text/plain', text);
+    const under = document.elementFromPoint(...at) ?? document.body;
+    for (const t of types) under.dispatchEvent(new DragEvent(t, { dataTransfer: d, bubbles: true, cancelable: true, clientX: at[0], clientY: at[1] }));
+  }, { types, name, text, at });
+  const names = () => page.locator('.month .chips .chip').allInnerTexts();
+  await sleep(400);
+  await drag(['dragenter'], 'home.ics', '');
+  check('over the window it says that it can be let go', await until(() => page.locator('.dropzone').count()));
+  await drag(['dragenter', 'drop'], 'photo.png', 'x');
+  check('something else is turned away', await until(async () => /Only calendar files/.test(await says(page))) && !(await page.locator('.dropzone').count()), await says(page));
+  await drag(['dragenter', 'drop'], 'home.ics', file([['h1', 'Dentist for two', '20261223']]));
+  check('instead of the sample it is simply opened', await until(async () => (await names()).includes('home')), (await names()).join());
+  await sleep(600);
+  await drag(['dragenter', 'drop'], 'team.ics', file([['t1', 'Planning day', '20261229', 'ORGANIZER:mailto:priya@example.com\r\nATTENDEE:mailto:me@example.com\r\n'], ['t2', 'Called off', '20261230', 'STATUS:CANCELLED\r\n'], ['t3', 'Weekly check', '20261230', 'RRULE:FREQ=WEEKLY\r\n']]));
+  const sheet = page.locator('.layer.filesheet');
+  await sheet.waitFor();
+  const text = await sheet.innerText();
+  check('with calendars of one\u2019s own it shows first what is in it', /Planning day/.test(text) && /Weekly check/.test(text) && !/Called off/.test(text), text.replace(/\n/g, ' / '));
+  check('and says that guests do not come along', /guests stays behind/.test(text));
+  await sheet.getByRole('button', { name: 'Add 2 events' }).click();
+  const there = (t) => page.locator('.month .page:not([inert]) .tt', { hasText: t }).count();
+  check('they are in the calendar that was chosen', await until(async () => (await there('Planning day')) === 1 && (await names()).length === 1 + 1), `${await says(page)} ${(await names()).join()}`);
+  await page.locator('.toast button').click();
+  check('one step back takes both out again', await until(async () => !(await there('Planning day')) && !(await there('Weekly check'))), await says(page));
+  // As text, from a mail for instance, and into a calendar of its own.
+  await page.evaluate((text) => {
+    const d = new DataTransfer();
+    d.setData('text/plain', text);
+    window.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true }));
+  }, file([['p1', 'Pasted one', '20261228']]));
+  await sheet.waitFor();
+  await sheet.getByRole('radio', { name: 'A calendar of its own' }).click();
+  await sheet.getByRole('button', { name: 'Add', exact: true }).click();
+  check('or a calendar of its own', await until(async () => (await there('Pasted one')) === 1 && (await names()).includes('calendar')), (await names()).join());
+  await sleep(600);
+  // A line dragged over from another window.
+  const to = await middle(page.locator('.month .page:not([inert]) .cell[data-day="20804"]'));
+  await drag(['dragenter', 'dragover', 'drop'], null, 'Haircut at 15', to);
+  await page.locator('.quick').waitFor();
+  const chips = (await page.locator('.quick .qchips').innerText()).replace(/\n/g, ' ');
+  check('text that is dropped becomes something new on that day', /17 Dec/.test(chips) && /15:00/.test(chips), chips);
+}, COMPUTER);
+
+part('a day on a large screen', async ({ page, check }) => {
+  await page.keyboard.press('d');
+  await page.locator('.dayroom').waitFor();
+  await sleep(900);
+  const box = async (s) => page.locator(`.dayroom .page:not([inert]) ${s}`).first().boundingBox();
+  const [plan, side] = [await box('.dscroll.two .hero'), await box('.aside')];
+  check('what is planned on the left, everything else beside it', plan && side && side.x > plan.x + plan.width - 4, JSON.stringify([plan, side]));
+  await page.locator('.dayroom .page:not([inert])').getByRole('radio', { name: 'Hours' }).click();
+  const short = page.locator('.dayroom .page:not([inert]) .blk', { hasText: 'Stand-up' }).first();
+  await short.waitFor();
+  const line = await short.evaluate((e) => ({ high: e.offsetHeight, parts: [...e.querySelectorAll('b, span')].map((x) => Math.round(x.getBoundingClientRect().top + x.offsetHeight / 2)) }));
+  check('a quarter of an hour has its time beside the title', /09:15 – 09:30/.test(await short.innerText()) && line.high < 26 && Math.abs(line.parts[0] - line.parts[1]) <= 2, JSON.stringify(line));
+  await page.keyboard.press('ArrowRight');
+  check('the arrows turn the day', await until(async () => /23/.test(await page.locator('.dayroom .page:not([inert]) .hero').first().innerText())));
 }, COMPUTER);
 
 // ---------------------------------------------------------------- run

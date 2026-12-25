@@ -25,6 +25,16 @@ function fill(cloud) {
   const file = (cal, text) => [...cal.files].find(([, f]) => f.ics.includes(text));
   return { home, family, club, bens, file, ics: (cal, text) => file(cal, text)?.[1].ics ?? '', has: (cal, text) => !!file(cal, text), count: (cal, text) => [...cal.files.values()].filter((f) => f.ics.includes(text)).length };
 }
+/** Takes in a file as a calendar of its own, from the sheet that is open. `ready` is called when only the last button is left. */
+const keep = async (p, file, ready) => {
+  await p.locator('input[type=file]').setInputFiles(file);
+  const sheet = p.locator('.layer.filesheet');
+  await sheet.waitFor({ timeout: 20_000 });
+  await atRest(p);
+  await sheet.getByRole('radio', { name: 'A calendar of its own' }).click();
+  await ready?.();
+  await sheet.getByRole('button', { name: /^Add/ }).click();
+};
 const signIn = async (w, name, [user, pass], n) => {
   const p = await w.phone(name);
   await connect(p.page, user, pass);
@@ -453,11 +463,11 @@ part('opening without a connection', async ({ ada, a, check, family, has, count 
   await until(() => a.evaluate(async () => (await caches.keys()).length > 0 && !!(await caches.match('/'))));
   await ada.ctx.setOffline(true);
   await a.reload();
-  await a.locator('.dock').waitFor();
+  await a.locator('.dock, .helm').waitFor();
   check('the app opens with everything in it', (await found(a, 'cabin')).length === 1);
   await quick(a, 'Written offline in 9 days at 9 in Family');
   await a.reload();
-  await a.locator('.dock').waitFor();
+  await a.locator('.dock, .helm').waitFor();
   check('an unsent event survives closing the app', (await found(a, 'written offline')).length === 1);
   await ada.ctx.setOffline(false);
   await until(() => has(family, 'Written offline'), 20_000);
@@ -477,7 +487,7 @@ part('a line that never answers', async ({ w, check, family, has }) => {
     f.mode = 'hang';
     const t = Date.now();
     await a.goto(f.url, { waitUntil: 'commit' });
-    await a.locator('.dock').waitFor();
+    await a.locator('.dock, .helm').waitFor();
     const ms = Date.now() - t;
     check('does not keep the app from opening', ms < 4000, `${ms} ms`);
     check('with everything in it', (await found(a, 'cabin')).length === 1);
@@ -630,7 +640,8 @@ part('a new version', async ({ w, check }) => {
     await a.getByRole('button', { name: 'Connect my calendar' }).waitFor();
     await cached(a);
     check('the first visit says nothing about versions', !/new version/.test(await toast(a)));
-    const next = (p, ms = 9000) => until(async () => (await p.title().catch(() => '')) === 'Eventide, next', ms);
+    const isNext = (p) => p.evaluate(() => !!document.querySelector('.timeline') && 'next' in document.documentElement.dataset).catch(() => null);
+    const next = (p, ms = 9000) => until(async () => (await isNext(p)) === true, ms);
     // Two more devices, which have the old one open, like the first.
     const [{ page: b }, { page: c }] = await Promise.all(['b', 'c'].map((n) => w.phone(`ada ${n}`, { at: f.url })));
     for (const p of [b, c]) {
@@ -647,7 +658,7 @@ part('a new version', async ({ w, check }) => {
     await b.addInitScript(() => addEventListener('readystatechange', () => { const x = document.getElementById('first'); if (x) window.drawn ??= x.querySelector('.month .head-title')?.textContent ?? ''; }, { capture: true }));
     f.mode = 'next';
     await a.goto(f.url, { waitUntil: 'commit' });
-    check('the app still opens at once, from its own copy', await until(async () => (await a.title().catch(() => '')) === 'Eventide', 2000));
+    check('the app still opens at once, from its own copy', await until(() => a.evaluate(() => !!document.querySelector('.timeline [data-occ]') && !('next' in document.documentElement.dataset)).catch(() => false), 2000));
     check('then the new one takes over by itself', await next(a));
     check('and says so', await says(a, /Eventide is up to date/));
     await a.locator('.toast span').click();
@@ -683,7 +694,7 @@ part('a new version', async ({ w, check }) => {
     await c.locator('.quick textarea').first().fill('Tea with Kari on Fri');
     await leave(c, 3);
     check('somebody who is writing is only told', await says(c, /There is a new version of Eventide/, 9000));
-    check('and what they write stays', (await c.title()) === 'Eventide' && (await c.locator('.quick textarea').first().inputValue()) === 'Tea with Kari on Fri');
+    check('and what they write stays', (await isNext(c)) === false && (await c.locator('.quick textarea').first().inputValue()) === 'Tea with Kari on Fri');
     await c.locator('.toast button').first().click();
     check('also when they ask for it', (await next(c)) && (await until(async () => (await c.locator('.quick textarea').first().inputValue().catch(() => '')) === 'Tea with Kari on Fri')));
   } finally {
@@ -846,7 +857,7 @@ part('files next to iCloud', async ({ a, check }) => {
   const own = { name: 'Bins.ics', mimeType: 'text/calendar', buffer: Buffer.from(event({ uid: 'BIN', title: 'Bins out', start: ymd(1), end: ymd(2) })) };
   await menu(a);
   await a.getByRole('button', { name: 'Connect or import' }).click();
-  await a.locator('input[type=file]').setInputFiles(own);
+  await keep(a, own);
   await until(async () => (await stored(a, 'calendars')).length === 4);
   await calmPage(a);
   await syncNow(a);
@@ -858,6 +869,80 @@ part('files next to iCloud', async ({ a, check }) => {
   await calmPage(a);
   check('and stays after signing out, when each device has its own', (await found(a, 'bins')).length === 1 && (await found(a, 'cabin')).length === 0);
 }, 'ada');
+
+part('a file into a shared calendar', async ({ a, b, check, family, home, ics, has, count }) => {
+  const one = (uid, title, day, more = '') => event({ uid, title, start: `${ymd(day)}T100000`, end: `${ymd(day)}T110000`, more });
+  const file = (...events) => ({ name: 'invite.ics', mimeType: 'text/calendar', buffer: Buffer.from(events.join('')) });
+  const sheet = a.locator('.layer.filesheet');
+  const offer = async (...events) => {
+    await menu(a);
+    await a.getByRole('button', { name: 'Connect or import' }).click();
+    await a.locator('input[type=file]').setInputFiles(file(...events));
+    await sheet.waitFor();
+    await atRest(a);
+  };
+  const into = async (cal) => {
+    await sheet.getByRole('radio', { name: cal }).click();
+    await sheet.getByRole('button', { name: /^Add/ }).click();
+  };
+  const guests = 'ORGANIZER;CN=Kim:mailto:kim@example.com\r\nATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:ada@example.com\r\n';
+  await offer(one('MAIL-1', 'Tour of the harbour', 4, guests).replace('VERSION:2.0', 'VERSION:2.0\r\nMETHOD:REQUEST'));
+  check('a calendar that is only for looking at is not among those to choose', (await sheet.getByRole('radio').allInnerTexts()).join() === 'Home & away,Family,A calendar of its own', (await sheet.getByRole('radio').allInnerTexts()).join());
+  await into('Family');
+  check('it says where it went', await says(a, /Added Tour of the harbour/), await toast(a));
+  check('and reaches the server', await until(() => has(family, 'Tour of the harbour')));
+  check('without its guests, so that nobody gets a letter', !/ORGANIZER|ATTENDEE|METHOD/.test(ics(family, 'Tour of the harbour')), ics(family, 'Tour of the harbour'));
+  await syncNow(b);
+  check('the other one has it too', (await found(b, 'tour')).length === 1);
+
+  await offer(one('MAIL-1', 'Tour of the harbour, later', 5, guests));
+  await into('Family');
+  check('the same one again takes the place of the first', await until(() => has(family, 'Tour of the harbour, later')) && count(family, 'Tour of the harbour') === 1);
+  await offer(one('MAIL-1', 'Tour of the harbour, later', 5));
+  await into('Home & away');
+  check('in another calendar it is one of its own', await until(() => has(home, 'Tour of the harbour')) && !/UID:MAIL-1\b/.test(ics(home, 'Tour of the harbour')) && count(family, 'Tour of the harbour') === 1, ics(home, 'Tour of the harbour'));
+  await calmPage(a);
+
+  await offer(one('MAIL-2', 'First match', 6), one('MAIL-3', 'Second match', 13));
+  await into('Family');
+  await until(() => has(family, 'Second match'));
+  await a.locator('.toast').getByRole('button', { name: 'Undo' }).click();
+  check('several at once are taken back at once', await until(() => !has(family, 'First match') && !has(family, 'Second match')));
+}, 'both');
+
+part('at home on a computer', async ({ w, check }) => {
+  const d = await w.phone('ada on a computer', PC);
+  // What Windows and macOS do when the app is asked for once more. The browser here has nobody to do so.
+  await d.ctx.addInitScript(() => Object.defineProperty(window, 'launchQueue', { value: { setConsumer: (f) => void (window.launched = f) } }));
+  const p = d.page;
+  await connect(p, ...ADA);
+  await calmPage(p);
+  await p.reload();
+  await p.locator('.helm').waitFor();
+  const title = (re) => until(async () => re.test(await p.title()));
+  await p.keyboard.press('m');
+  check('the tab says which month is on show', await title(/^[A-Z][a-z]+ 20\d\d · Eventide$/), await p.title());
+  await p.keyboard.press('w');
+  check('and which week', await title(/^Week \d+, .+ · Eventide$/), await p.title());
+  check('its icon has the number of today', await until(() => p.evaluate(() => /^data:image\/png/.test(document.querySelector('link[rel=icon]').href))));
+
+  const launch = (address) => p.evaluate((u) => window.launched({ targetURL: u, files: [] }), `${w.url}${address}`);
+  await launch('/?new=Lunch%20with%20Kim');
+  check('from the menu of its icon it goes on in the same window', await until(async () => (await p.getByLabel('Describe it').inputValue().catch(() => '')) === 'Lunch with Kim'));
+  await launch('/');
+  await sleep(500);
+  check('called up once more it leaves what is being written alone', (await p.getByLabel('Describe it').inputValue().catch(() => '')) === 'Lunch with Kim');
+  await clear(p);
+  await p.evaluate((text) => window.launched({ files: [{ getFile: async () => new File([text], 'match.ics', { type: 'text/calendar' }) }] }), event({ uid: 'OPENED', title: 'Away match', start: `${ymd(2)}T120000`, end: `${ymd(2)}T130000` }));
+  const sheet = p.locator('.layer.filesheet');
+  check('a file that is opened with it shows what is in it', await sheet.waitFor().then(async () => /match\.ics/.test(await sheet.innerText()) && /Away match/.test(await sheet.innerText())));
+  await clear(p);
+  await p.goto(`${w.url}/?subscribe=${encodeURIComponent('webcal://club.example/matches.ics')}`);
+  const link = p.getByLabel('Link to a public calendar');
+  check('a webcal link is filled in, and nothing is asked for yet', await link.waitFor().then(async () => (await link.inputValue()) === 'webcal://club.example/matches.ics'), await link.inputValue().catch(() => 'nowhere'));
+  check('and is in sight', await until(() => link.evaluate((e) => { const r = e.getBoundingClientRect(); return r.top > 0 && r.bottom < innerHeight; })));
+  check('the address is clean again', new URL(p.url()).search === '');
+});
 
 part('links to subscribe to', async ({ ada, a, check }) => {
   const field = a.getByLabel('Link to a public calendar');
@@ -911,7 +996,7 @@ part('links to subscribe to', async ({ ada, a, check }) => {
   await clear(a);
   check('changes on the other side arrive', after.length === 2 && after.some((x) => /moved/.test(x)) && after.some((x) => /Cup/.test(x)) && !after.some((x) => /Away/.test(x)), JSON.stringify(after));
   await a.reload();
-  await a.locator('.dock').waitFor();
+  await a.locator('.dock, .helm').waitFor();
   check('it survives a restart', (await found(a, 'match')).length === 2);
   await menu(a);
   await a.getByRole('button', { name: /Harbour FC/ }).last().click();
@@ -964,7 +1049,7 @@ part('a work calendar from Outlook', async ({ ada, a, check }) => {
     }
   });
   await a.reload();
-  await a.locator('.dock').waitFor();
+  await a.locator('.dock, .helm').waitFor();
   await menu(a);
   check('hours of silence are told', await until(async () => /does not answer, last read 3 h ago/.test(await row())), await row());
   await clear(a);
@@ -1175,7 +1260,7 @@ part('the same on every device', async ({ w, check }) => {
   await over(p, m);
   check('and it is', (await names(m)) === 'Allotment,Club,Family,Home & away' && (await found(m, 'budget')).length === 0, await names(m));
   await m.reload();
-  await m.locator('.dock').waitFor();
+  await m.locator('.dock, .helm').waitFor();
   await over(m, p);
   check('and stays away', (await names(m)) === (await names(p)) && (await names(p)) === 'Allotment,Club,Family,Home & away' && (await alike(p, m)), await names(p));
 
@@ -1226,7 +1311,7 @@ part('a calendar of one\'s own on two devices', async ({ w, check }) => {
   // Opened from a file on one of them.
   await menu(p);
   await p.getByRole('button', { name: 'Connect or import' }).click();
-  await p.locator('input[type=file]').setInputFiles(bins());
+  await keep(p, bins());
   await until(async () => (await cals(p)).length === 2);
   await clear(p);
   await over(p, m);
@@ -1293,7 +1378,7 @@ part('two devices that were set up apart', async ({ w, check }) => {
     await calmPage(d.page);
     await menu(d.page);
     await d.page.getByRole('button', { name: 'Connect or import' }).click();
-    await d.page.locator('input[type=file]').setInputFiles(bins());
+    await keep(d.page, bins());
     await until(async () => (await cals(d.page)).length === 1);
     await clear(d.page);
   }
@@ -1318,7 +1403,7 @@ part('two devices that were set up apart', async ({ w, check }) => {
   old = false;
   for (const d of [p, m]) await d.evaluate(() => localStorage.removeItem('eventide.bag')); // the version before this one had no such thing
   await p.reload();
-  await p.locator('.dock').waitFor();
+  await p.locator('.dock, .helm').waitFor();
   check('the first one brings what it has, and says nothing', (await along(p)) && (await toast(p)) === '' && (await chosen(p)).theme === 'boathouse', await toast(p));
   await m.reload();
   const told = await says(m, /and the settings came along from your other devices/, 9000);
@@ -1392,7 +1477,7 @@ part('two windows and another device', async ({ w, check }) => {
   const two = await pc.ctx.newPage();
   w.watch(two, 'second window');
   await two.goto(w.url);
-  await two.locator('.dock').waitFor();
+  await two.locator('.dock, .helm').waitFor();
   await make(m, 'Allotment');
   await quick(m, 'Dig the beds tomorrow at 10 in Allotment');
   await theme(m, 'Boathouse');
@@ -1424,8 +1509,7 @@ part('trouble with what goes along', async ({ w, cloud, family, check }) => {
   });
   await menu(m);
   await m.getByRole('button', { name: 'Connect or import' }).click();
-  await m.evaluate(() => window.hold(2500));
-  await m.locator('input[type=file]').setInputFiles({ name: 'Diary.ics', mimeType: 'text/calendar', buffer: Buffer.from(event({ uid: 'LONG', title: 'Long read', start: ymd(1), end: ymd(2), more: `DESCRIPTION:${'Blåbærsyltetøy '.repeat(3750)}\r\n` })) });
+  await keep(m, { name: 'Diary.ics', mimeType: 'text/calendar', buffer: Buffer.from(event({ uid: 'LONG', title: 'Long read', start: ymd(1), end: ymd(2), more: `DESCRIPTION:${'Blåbærsyltetøy '.repeat(3750)}\r\n` })) }, () => m.evaluate(() => window.hold(2500)));
   await until(async () => (await cals(m)).length === 1);
   await clear(m);
   await over(m, p);
@@ -1478,7 +1562,7 @@ part('a calendar that is too large to have everywhere', async ({ w, check }) => 
   const all = Array.from({ length: 900 }, (_, i) => `BEGIN:VEVENT\r\nUID:big-${i}\r\nDTSTART:${ymd(1 + (i % 300))}T100000\r\nDTEND:${ymd(1 + (i % 300))}T110000\r\nSUMMARY:Entry ${i}\r\nDESCRIPTION:${noise()}\r\nEND:VEVENT\r\n`).join('');
   await menu(p);
   await p.getByRole('button', { name: 'Connect or import' }).click();
-  await p.locator('input[type=file]').setInputFiles({ name: 'Archive.ics', mimeType: 'text/calendar', buffer: Buffer.from(`BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//x//EN\r\n${all}END:VCALENDAR\r\n`) });
+  await keep(p, { name: 'Archive.ics', mimeType: 'text/calendar', buffer: Buffer.from(`BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//x//EN\r\n${all}END:VCALENDAR\r\n`) });
   await until(async () => (await cals(p)).length === 1, 20_000);
   await clear(p);
   check('it stays on this device, and is marked so', await until(async () => (await cals(p))[0]?.alone, 30_000), JSON.stringify((await cals(p)).map(({ name, alone, token }) => [name, alone, token])));
@@ -1547,7 +1631,7 @@ part('what is new', async ({ a, b, check, family, home, ics, has }) => {
   await clear(a);
   check('seen, the dot goes', await until(async () => !/new/.test(await dot())), await dot());
   await a.reload();
-  await a.locator('.dock').waitFor();
+  await a.locator('.dock, .helm').waitFor();
   check('and stays away', !/new/.test(await dot()));
   check('the list is still there', (await list(/^What’s new/)).length === 4);
   await a.getByRole('button', { name: 'Put Cabin weekend back' }).click();
@@ -1991,7 +2075,7 @@ part('two windows at once', async ({ w, cloud, ada, a, check, family, has, count
   const two = await ada.ctx.newPage();
   w.watch(two, 'second window');
   await two.goto(w.url);
-  await two.locator('.dock').waitFor();
+  await two.locator('.dock, .helm').waitFor();
   await Promise.all([quick(a, 'From the first window in 3 days at 9 in Family'), quick(two, 'From the second window in 3 days at 11 in Family')]);
   await until(() => has(family, 'first window') && has(family, 'second window'));
   await syncNow(a);
@@ -2021,7 +2105,7 @@ part('two windows at once', async ({ w, cloud, ada, a, check, family, has, count
   await a.keyboard.press('Enter');
   await until(async () => (await stored(a, 'calendars')).some((c) => c.name === 'Allotment'));
   await sleep(1500);
-  await two.locator('.dock').waitFor();
+  await two.locator('.dock, .helm').waitFor();
   await menu(two);
   check('a new calendar turns up in the other', /Allotment/.test(await two.locator('.cals').innerText()));
   await clear(two);
@@ -2038,7 +2122,7 @@ part('two windows and somebody else', async ({ w, ada, a, b, check, family, ics,
   const two = await ada.ctx.newPage();
   w.watch(two, 'second window');
   await two.goto(w.url);
-  await two.locator('.dock').waitFor();
+  await two.locator('.dock, .helm').waitFor();
   await ada.ctx.setOffline(true);
   await edit(a, 'Pizza night', { Place: 'Harbour hall' });
   await edit(two, 'Pizza night', { Notes: 'Bring a cake' });

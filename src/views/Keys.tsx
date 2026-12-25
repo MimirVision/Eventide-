@@ -35,7 +35,8 @@ export function KeysSheet({ n, leaving }: { n: number; leaving?: boolean }) {
             {row(tr`Back and on`, 'arrow-left', 'arrow-right')}
             {row(tr`Today`, 'T')}
             {desk.value && row(tr`The list of days, shown or not`, 'L')}
-            {row(tr`Search, or go to a date`, '/', [mod, 'K'])}
+            {row(tr`Go to a date`, 'G')}
+            {row(tr`Search`, '/', [mod, 'K'])}
             {row(tr`Settings`, ',')}
             {!PREVIEW && row(tr`Print what is on show`, [mod, 'P'])}
             {sets.length > 0 && row(tr`All calendars, or a set of them`, '0', sets.length > 1 ? `1 – ${Math.min(9, sets.length)}` : '1')}

@@ -2,10 +2,12 @@
 import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { unread } from '../data/journal.ts';
-import { inUse, push } from '../state.ts';
+import { focus, goTo, inUse, push } from '../state.ts';
+import { Field } from './bits.tsx';
 import { Icon } from './Icon.tsx';
 import { primeKeyboard } from './keyboard.ts';
 import { desk, wide } from './motion.ts';
+import { canType } from './Typed.tsx';
 import { tr } from '../core/words.ts';
 
 /** Text that rolls like an odometer when it changes. `order` decides the direction. */
@@ -75,6 +77,19 @@ export function HeadActions() {
       </button>
     </div>
   );
+}
+
+/** What a view is headed by. With a mouse it is also the way to a date: a click opens a small month, and one can write where to go. */
+export function Heading({ children, open, label }: { children: ComponentChildren; open?: () => void; label?: string }) {
+  if (wide.value && canType())
+    return (
+      <label class="head-title jump" title={`${tr`Go to a date`} (G)`}>
+        {children}
+        <Icon name="caret-down" size={19} />
+        <Field type="date" value={focus.value} label={tr`Go to a date`} set={(d) => goTo(d)} />
+      </label>
+    );
+  return open ? <button class="head-title" onClick={open} aria-label={label}>{children}</button> : <div class="head-title">{children}</div>;
 }
 
 export function Head({ children, actions = true }: { children: ComponentChildren; actions?: boolean }) {

@@ -320,13 +320,15 @@ export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, c
               // On a large screen also when and where, once the title has its line.
               const room = covered < x.b ? Math.min(height, free + 4) : height;
               const span = col! * wide;
+              /** Too low for two lines, and wide enough for all of it on one. */
+              const beside = !small && !narrow && !upright && height < 42 && (col ? span >= 200 : wide > (broad.value ? 0.3 : 0.9));
               const under = small && broad.value && fit && !upright && span >= 84 ? clamp(Math.floor((room - 5) / 16) - linesIn(title, span - type.pad, fit.size), 0, 2) : 0;
               const limit = under ? `max-height:max(1lh,round(down,${room - 5 - under * 16}px,1lh));` : covered < x.b ? `max-height:${upright ? `${free}px` : `max(1lh,round(down,${free}px,1lh))`};` : '';
               const name = <b lang={locale.value.tag} style={`${fit && !upright ? `font-size:${narrow && !fit.whole ? 12 : fit.size}px;` : ''}${limit}`}>{title}</b>;
               return (
                 <button
                   key={o.id}
-                  class={`blk${past ? ' past' : ''}${o.ev.free ? ' free' : ''}${unsure(o.ev) ? ' maybe' : ''}${carried.value === o.id || hv?.occ?.id === o.id ? ' lifted' : ''}${drop}${height < (small ? 24 : 34) ? ' tiny' : ''}${upright ? ' upright' : ''}`}
+                  class={`blk${past ? ' past' : ''}${o.ev.free ? ' free' : ''}${unsure(o.ev) ? ' maybe' : ''}${carried.value === o.id || hv?.occ?.id === o.id ? ' lifted' : ''}${drop}${height < (small ? 24 : 34) ? ' tiny' : ''}${upright ? ' upright' : ''}${beside ? ' abreast' : ''}`}
                   data-occ={o.id}
                   style={`top:${top}px;height:${height}px;left:calc(${left * 100}% + 1px);width:calc(${wide * 100}% - 3px);z-index:${1 + x.col};${tint(o)}`}
                   aria-label={`${title}, ${n.range(o.startMin, o.endMin)}`}
@@ -339,7 +341,7 @@ export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, c
                       {under > 1 && o.ev.place && <span>{whereOf(o, true)}</span>}
                     </div>
                   ) : name}
-                  {!small && height >= (narrow ? 60 : 42) && !(narrow && col! * wide < 90) && <span>{n.range(o.startMin, o.endMin)}{o.ev.place && height > 52 && !narrow ? ` · ${whereOf(o, true)}` : ''}</span>}
+                  {!small && (beside || height >= (narrow ? 60 : 42)) && !(narrow && col! * wide < 90) && <span>{n.range(o.startMin, o.endMin)}{o.ev.place && (beside || height > 52) && !narrow ? ` · ${whereOf(o, true)}` : ''}</span>}
                   {(!small || (mouse.value && height > 16)) && canEdit(o) && o.day === o.endDay && <i class="grip" />}
                 </button>
               );

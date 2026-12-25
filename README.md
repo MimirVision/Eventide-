@@ -51,7 +51,7 @@ If you want to look around in your own calendars first, turn on **Only look, to 
 
 ### The same on every device
 
-Connect with the same Apple Account on each of your devices. On a computer, open the same address in a browser and connect there. That account is your user, there is no other one to make. These are then the same everywhere:
+Connect with the same Apple Account on each of your devices. On a computer, open the same address in a browser and connect there (more [below](#on-a-computer)). That account is your user, there is no other one to make. These are then the same everywhere:
 
 - how the app looks, your place, the addresses of home and work, the names and colours you give to calendars, and most other settings;
 - links you subscribe to, one for a work calendar included, and birthdays from your contacts;
@@ -155,7 +155,6 @@ Signing out removes from the device all that is at Apple or kept on your server,
 - **Search for a date** ("12 March", "next friday", "June 2028") to go there.
 - **Hold an event** for its menu, or hold and drag it to another day or hour: in the list, the month and the week, and from the page of a day to the week at its top. With a mouse, drag right away, also between the list and the month or week beside it; the menu is on the right button, and Escape cancels. Held at the side of a week, a month or a day, the page turns.
 - **Two fingers** stretch the hours, and switch the month between waves and titles. **Turn the phone sideways** for the week across the whole screen.
-- **On a keyboard:** N for something new, / to search, T for today, D, W, M and Y for the views, the arrows to move on, and Ctrl or ⌘ with Z to take back the last change. Once Tab has come to a day of the list or of the month, the arrows go from day to day. In the search, Enter opens what is found first and the arrows go through the rest. The list of all keys is in *Settings*.
 - **Subscribed calendars** (school, sports, bin days) can be added by link under *Calendars*, *Connect or import*.
 - **Alerts** are saved in the event, so the iPhone's own Calendar app knows them as well. Eventide rings for them once its notifications are on (step 4).
 - **When you open it,** the app shows what it looked like last until it is ready, which takes a moment on a phone. What it shows then is kept on the phone only.
@@ -164,6 +163,20 @@ Signing out removes from the device all that is at Apple or kept on your server,
 - **Larger text:** the app follows the text size chosen for the whole iPhone, under *Settings*, *Display & Brightness*, *Text Size*. The days can be written larger still, under *Layout*.
 - New events go into your first calendar that is *not* shared, until you choose another in **Calendars**.
 - Changes made elsewhere arrive when you open the app, and about every 90 seconds while it is open. Subscribed calendars are read again every 15 minutes.
+
+## On a computer
+
+- **Install it,** and it has a window and an icon of its own: in Chrome or Edge with the button at the right end of the address bar, in Safari on a Mac with *File*, *Add to Dock*. In Chrome and Edge, a right click on the icon then offers something new and the search, and calendar files (`.ics`) and `webcal:` links can open in Eventide. This last part has been tested with a stand-in for Windows, not yet on a real one.
+- **The bar at the top** has the views, *Today*, back and on, and the plus button. The button at its left end, or L, hides the list of days, and the month or the week gets the whole window.
+- **Go to a date:** click the heading (*December*, *Week 52*), or press G, and type the date or pick it. In the year shown as dates, a click on one opens that day.
+- **Click an event** and it opens as a card beside it. The next click goes on to another one, the arrows go through the day, a double click is for editing. Everything else is on the right button, also on empty days and hours.
+- **Something new:** click an hour, or drag for as long as it lasts. In the month, double-click a day, or drag across several.
+- **Dates and times** can be typed the way you say them ("fri", "3 Jan", "930"), or picked from the small month and the list below the field. Ctrl or ⌘ with Enter saves from anywhere.
+- **Copy and paste:** Ctrl or ⌘ with C on an event, and with V over another day or hour. Any other text that is pasted, or dropped on a day, becomes something new there.
+- **Calendar files** can be dropped on the window. You see what is in them and choose the calendar they go into. The list of guests stays behind, or iCloud would write to all of them.
+- **On paper:** Ctrl or ⌘ with P prints the month, the week, the year or the day that is on show, laid out for the sheet. A full month takes several.
+- **Weekdays,** above the week, leaves out Saturday and Sunday on this computer.
+- **Keys:** N for something new, / to search, T for today, D, W, M and Y for the views, the arrows to move on, and Ctrl or ⌘ with Z to take back the last change. ? shows all of them. Once Tab has come to a day of the list or of the month, the arrows go from day to day.
 
 ## Settings for the server
 

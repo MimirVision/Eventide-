@@ -216,7 +216,10 @@ export const locale = computed(() => detectLocale(undefined, settings.value.tz ?
 export const weekStart = computed(() => settings.value.weekStart ?? locale.value.weekStart);
 effect(() => {
   lang.value = settings.value.lang ?? langOf(locale.value.tag);
-  if (typeof document !== 'undefined') document.documentElement.lang = lang.value;
+  if (typeof document === 'undefined') return;
+  document.documentElement.lang = lang.value;
+  // It holds the words in the menu of the app's icon on a computer.
+  document.querySelector('link[rel=manifest]')?.setAttribute('href', `/manifest.${lang.value === 'nb' ? 'nb.' : ''}webmanifest`);
 });
 export const names = computed(() => {
   const { tag, h12, dayFirst } = locale.value;

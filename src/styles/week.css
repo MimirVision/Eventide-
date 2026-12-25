@@ -33,6 +33,11 @@
 .blk em { font-size: 12px; font-weight: 540; font-variant-numeric: tabular-nums; }
 .blk.tiny { padding-block: 0; justify-content: center; }
 .blk.tiny b { position: static; max-height: none; white-space: nowrap; text-overflow: ellipsis; font-size: 14px; }
+/* A short one has the time beside its title. */
+.blk.abreast { flex-direction: row; align-items: baseline; gap: 9px; }
+.blk.abreast.tiny { justify-content: flex-start; align-items: center; }
+.blk.abreast b { position: static; max-width: 64%; max-height: none; white-space: nowrap; text-overflow: ellipsis; }
+.blk.abreast span { position: static; flex: 1; min-width: 0; }
 .blk.past { opacity: .8; }
 .blk.free { --fill: color-mix(in srgb, var(--blk) 40%, var(--bg)); }
 .blk.maybe { --fill: repeating-linear-gradient(-45deg, var(--blk) 0 5px, color-mix(in srgb, var(--blk) 35%, var(--bg)) 5px 10px); }
@@ -55,6 +60,10 @@
 .small .grip { height: 8px; }
 .small .grip::after { bottom: 2px; opacity: 0; transition: opacity .2s; }
 .small .blk:hover .grip::after { opacity: .5; }
+@media (hover: hover) and (pointer: fine) {
+  .grip::after { opacity: 0; transition: opacity .2s; }
+  .blk:hover .grip::after { opacity: .5; }
+}
 .hnow { position: absolute; left: 0; right: 0; height: 2px; margin-top: -1px; background: var(--ink); z-index: 4; pointer-events: none; }
 .hnow::before { content: ''; position: absolute; left: -4px; top: -3.500px; width: 9px; height: 9px; border-radius: 50%; background: var(--ink); }
 

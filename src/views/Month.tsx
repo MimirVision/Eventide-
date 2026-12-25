@@ -9,7 +9,7 @@ import { showTemp } from '../core/weather.ts';
 import { tr } from '../core/words.ts';
 import { At, Chip, Seg } from '../ui/bits.tsx';
 import { away } from '../ui/Dock.tsx';
-import { HeadActions, Title, Turn } from '../ui/Head.tsx';
+import { HeadActions, Heading, Title, Turn } from '../ui/Head.tsx';
 import { linesIn, oneLine } from '../ui/fit.ts';
 import { useSize } from '../ui/hooks.ts';
 import { Icon, WxIcon } from '../ui/Icon.tsx';
@@ -190,9 +190,9 @@ export function MonthView({ bare = false }: { bare?: boolean }) {
     <div class={`month${detail ? ' detail' : ''}${bare ? ' bare' : ''}`} style={`${skyVars.value};--gut:${gut}px`}>
       <Stars h={150} />
       <header class="head">
-        <button class="head-title" onClick={() => show('year')} aria-label={tr`${n.month(picked)} ${y}, open year view`}>
+        <Heading open={() => show('year')} label={tr`${n.month(picked)} ${y}, open year view`}>
           <Title text={n.month(picked)} order={index} small={y !== fromDay(t).y && String(y)} />
-        </button>
+        </Heading>
         <Turn what="month" by={(x) => pick(dayInMonth(index + x, focus.peek()))} />
         <HeadActions />
       </header>
@@ -461,7 +461,7 @@ function Sea({ index, rel, w, h, gut, picked, detail, bare }: { index: number; r
             <b data-num style={`font-weight:${Math.round(420 + load * 280)}`}>{out ? fromDay(d).d : i - lead + 1}</b>
             {bare && <i class="new"><Icon name="plus" size={13} /></i>}
             {detail && bare && cells[i].more > 0 && <em class="over">{roomy ? tr`${cells[i].more} more` : `+${cells[i].more}`}</em>}
-            {detail ? <Titles rows={cells[i].show} more={bare ? 0 : cells[i].more} times={bare && col >= 170} room={roomy && !squat ? { px: col - 32, size: size.text, spare: lines - cells[i].show.length } : undefined} /> : rowH > 36 && <Dots colors={list.map(colorOf).slice(0, clamp(Math.floor((col - 4) / 10), 2, 4))} />}
+            {detail ? <Titles rows={cells[i].show} more={bare ? 0 : cells[i].more} times={bare && col >= 170} room={roomy && !squat ? { px: col - (huge ? 31.5 : 30.5), size: size.text, spare: lines - cells[i].show.length } : undefined} /> : rowH > 36 && <Dots colors={list.map(colorOf).slice(0, clamp(Math.floor((col - 4) / 10), 2, 4))} />}
           </button>
         );
       })}
@@ -484,8 +484,8 @@ function longOnes(rows: (Row | null)[], times: boolean, { px, size, spare }: Roo
   const out = new Set<Row>();
   for (const r of rows.slice(rows.findLastIndex((x) => !x || isBar(x)) + 1) as Row[]) {
     if (out.size >= spare) break;
-    const text = times && r.kind === 'event' ? `${r.time}  ${r.text}` : r.text;
-    if (text.length * size * 0.65 > px && linesIn(text, px, size) > 1) out.add(r);
+    const time = times && r.kind === 'event' && r.occ!.day === r.occ!.endDay ? r.time : '';
+    if ((time.length + r.text.length) * size * 0.65 > px && linesIn(r.text, px, size, 540, time ? [time, 6] : undefined) > 1) out.add(r);
   }
   return out;
 }

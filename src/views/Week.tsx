@@ -11,7 +11,7 @@ import { tr, trx } from '../core/words.ts';
 import { Chip, Seg } from '../ui/bits.tsx';
 import { Crest } from '../ui/Crest.tsx';
 import { away } from '../ui/Dock.tsx';
-import { HeadActions, Title, Turn } from '../ui/Head.tsx';
+import { HeadActions, Heading, Title, Turn } from '../ui/Head.tsx';
 import { outOfView, pictured, safe, useSize } from '../ui/hooks.ts';
 import { calm, desk, low as lowly, nodeOf, plunge, sideways, wide } from '../ui/motion.ts';
 import { wave } from '../ui/sizes.ts';
@@ -78,9 +78,9 @@ export function WeekView() {
     <div class={`week${cards ? ' oncards' : ''}`} style={skyVars.value}>
       <Stars h={150} />
       <header class="head">
-        <div class="head-title">
+        <Heading>
           {len === 3 ? <Title text={n.days(first, first + 2)} order={index} small={wide.value || fromDay(first).m === fromDay(first + 2).m ? tr`Week ${weekNumber(first, weekStart.value)}` : undefined} /> : <Title text={tr`Week ${weekNumber(first, weekStart.value)}`} order={index} small={n.days(begin(index), begin(index) + shown - 1)} />}
-        </div>
+        </Heading>
         <Turn what={len === 3 ? 'three days' : 'week'} by={(x) => goTo(focus.peek() + x * len)} />
         <HeadActions />
       </header>
@@ -207,7 +207,7 @@ function Hours({ first, len, w, h }: { first: Day; len: number; w: number; h: nu
         ))}
       </div>
       <div class="vscroll" ref={scroll} data-from={range[0]} onScroll={onScroll} tabIndex={-1} style={`top:${TOP + strip}px`}>
-        <HourGrid days={days} px={px} range={range} gutter={gutter} inset={inset} end={end} small={len > 3} col={col} />
+        <HourGrid days={days} px={px} range={range} gutter={gutter} inset={inset} end={end} small={len > 3 || wide.value} col={col} />
         <div class="vfoot" />
       </div>
     </div>

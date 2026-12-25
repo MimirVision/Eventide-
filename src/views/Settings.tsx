@@ -135,7 +135,7 @@ export function SettingsSheet({ n, leaving }: { n: number; leaving?: boolean }) 
           <button class="line" onClick={() => push({ kind: 'keys' })}><span>{tr`Keyboard and mouse`}<em>{tr`everything they can do here`}</em></span><kbd>?</kbd></button>
         </div>
       )}
-      <p class="fine about">Eventide 1.6. {tr`Forecasts by Open-Meteo, addresses and driving times by OpenStreetMap, icons by Phosphor. Sun, moon and holidays are worked out on the device.`}</p>
+      <p class="fine about">Eventide 1.7. {tr`Forecasts by Open-Meteo, addresses and driving times by OpenStreetMap, icons by Phosphor. Sun, moon and holidays are worked out on the device.`}</p>
     </Sheet>
   );
 }

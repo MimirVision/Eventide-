@@ -2,17 +2,24 @@
 :root { --side: clamp(316px, 34vw, 440px); }
 @media (min-width: 1100px) { :root { --side: clamp(360px, 27vw, 440px); } }
 .broad { position: absolute; inset: 0; display: grid; grid-template-columns: var(--side) minmax(0, 1fr); }
-/* A message sits above the dock, or in the middle while a sheet is open. */
-.stage:not([inert]):has(.broad) ~ .toast { left: var(--side); }
-.stage:not([inert]):has(.alone) ~ .toast { left: 0; }
+/* A message lies over the list, where no card ever stands, or in the middle while a sheet is open. */
+.stage:has(.broad) ~ .toast { bottom: max(22px, var(--sb)); transition: left .4s var(--glide), right .4s var(--glide), bottom .4s var(--glide); }
+.stage:not([inert]):has(.broad) ~ .toast { right: calc(100% - var(--side)); }
 .broad.alone { grid-template-columns: minmax(0, 1fr); }
-.stage:has(.broad) ~ .toast { transition: left .4s var(--glide), bottom .4s var(--glide); }
 .broad .left, .broad .right { position: relative; overflow: clip; }
 .broad .right .pane { position: absolute; inset: 0; width: auto; height: auto; animation: fade .35s; }
 .broad .left { z-index: 2; box-shadow: 1px 0 0 rgb(0 0 0 / .08), 10px 0 34px rgb(0 0 0 / .1); }
 
 @media (min-width: 780px) and (min-height: 560px) {
   .month .head, .year .head, .week .head { padding-left: 30px; padding-right: 22px; }
+  /* The heading, which leads to a date with a mouse (ui/Head). While one is written, it stands in the place of the name. */
+  .jump { cursor: pointer; }
+  .jump > svg { flex: none; align-self: center; margin: 10px 0 0 5px; opacity: .45; transition: opacity .16s; }
+  .jump:hover > svg { opacity: 1; }
+  .jump > input.typed { position: absolute; inset: 0 0 0 -12px; width: calc(100% + 12px); height: 100%; padding: 0 12px; border: 0; border-radius: 13px; font: inherit; color: inherit; background: none; opacity: 0; cursor: pointer; }
+  .jump:has(> .typed:focus) { min-width: 250px; -webkit-text-fill-color: transparent; }
+  .jump:has(> .typed:focus) > svg { opacity: 0; }
+  .jump > input.typed:focus { opacity: 1; font-size: 25px; text-align: left; cursor: text; background: color-mix(in srgb, currentColor 9%, transparent); -webkit-text-fill-color: currentColor; }
   .broad .right .head .head-acts { display: none; }
   .turn { display: flex; }
   .broad .right .tools { left: 12px; right: 12px; }
@@ -65,9 +72,15 @@
   .broad .abar { font-size: 12.500px; }
   .broad .wcard li { font-size: 15px; }
 
-  .broad .mini i { font-size: 12px; line-height: 21px; height: 21px; }
+  /* Twelve small calendars, as large as the window lets them be. --off: what a month needs besides its six weeks. */
+  .broad .dates { container-type: size; --across: 4; --down: 3; --off: 60px; }
+  .broad .mini { --col: calc((100cqw / var(--across) - 32px) / 7); --mini: clamp(15px, min((100cqh - var(--foot)) / var(--down) / 6 - var(--off) / 6 - 1.5px, var(--col) * 1.05), 56px); padding: 14px 16px 6px; }
   .broad .mini b { font-size: 18px; line-height: 24px; }
-  .broad .mini { padding: 14px 16px 6px; }
+  @media (hover: hover) and (pointer: fine) {
+    .broad .mini i:hover { box-shadow: inset 0 0 0 2px currentColor; }
+    .broad .mini:not(:has(i:hover)):hover b { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1.5px; }
+  }
+  .broad .mini i { font-size: clamp(11px, min(var(--mini) * .56, var(--col) * .56), max(16px, var(--mini) * .36)); }
   .broad .dates { grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(2, 1fr) calc((100% - var(--foot)) / 3 + var(--foot)); }
   .broad .ridge { padding: 0 28px 0 32px; font-size: 17px; }
   .broad .ynote { left: 32px; }
@@ -113,12 +126,12 @@
 
 /* Twelve small calendars: three abreast on a tablet held upright, and smaller ones where the window is low. */
 @media (min-width: 780px) and (max-width: 999px) and (min-height: 740px) {
-  .broad .dates { grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr) calc((100% - var(--foot)) / 4 + var(--foot)); }
+  .broad .dates { --across: 3; --down: 4; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr) calc((100% - var(--foot)) / 4 + var(--foot)); }
 }
 @media (min-width: 780px) and (min-height: 560px) and (max-height: 700px), (min-width: 780px) and (max-width: 999px) and (min-height: 560px) and (max-height: 900px) {
+  .broad .dates { --off: 45px; }
   .broad .mini { padding: 10px 16px 0; }
   .broad .mini b { font-size: 15px; line-height: 18px; }
-  .broad .mini i { font-size: 11px; line-height: 15px; height: 15px; }
 }
 @media (min-width: 780px) and (max-width: 999px) and (min-height: 560px) and (max-height: 739px) {
   .broad .mini { padding-inline: 8px; }
@@ -178,7 +191,6 @@
 
   .broad .right .dfoot { padding-bottom: 40px; min-height: 90px; }
   .broad .left .scroller, .broad :is(.dscroll, .vscroll) { scroll-padding-bottom: 20px; }
-  .stage:has(.broad) ~ .toast { bottom: 22px; }
 }
 @media (hover: hover) {
   .broad .month .cell:hover .new { display: grid; }
