@@ -171,12 +171,13 @@ Signing out removes from the device all that is at Apple or kept on your server,
 - **The bar at the top** has the views, *Today*, back and on, and the plus button. The button at its left end, or L, hides the list of days, and the month or the week gets the whole window.
 - **Go to a date:** click the heading (*December*, *Week 52*, the weekday on a day's page), or press G, and type the date or pick it. In the year shown as dates, a click on one opens that day.
 - **Click an event** and it opens as a card beside it. The next click goes on to another one, the arrows go through the day, a double click is for editing. Everything else is on the right button, also on empty days and hours. The text on a card can be marked and copied.
+- **Calls:** a meeting in Teams, Zoom or Google Meet has *Join the call* on its card and on the right button, and J does the same while the card is open. With notifications on, the one before the meeting has that button as well. iPhones show no buttons on notifications from the web.
 - **Back** in the browser, or the button on the side of a mouse, closes what is open, and then goes back to the view before.
 - **Something new:** click an hour, or drag for as long as it lasts. In the month, double-click a day, or drag across several.
 - **Dates and times** can be typed the way you say them ("fri", "3 Jan", "930"), or picked from the small month and the list below the field. Ctrl or ⌘ with Enter saves from anywhere.
 - **Copy and paste:** Ctrl or ⌘ with C on an event, and with V over another day or hour. Any other text that is pasted, or dropped on a day, becomes something new there.
 - **Calendar files** can be dropped on the window. You see what is in them and choose the calendar they go into. The list of guests stays behind, or iCloud would write to all of them.
-- **On paper:** Ctrl or ⌘ with P prints the month, the week, the year or the day that is on show, laid out for the sheet. A full month takes several.
+- **On paper:** Ctrl or ⌘ with P prints the month, the week, the year or the day that is on show, laid out for the sheet. A very full month takes two.
 - **Weekdays,** above the week, leaves out Saturday and Sunday on this computer.
 - **Keys:** N for something new, / to search, T for today, D, W, M and Y for the views, the arrows to move on, and Ctrl or ⌘ with Z to take back the last change. ? shows all of them. Once Tab has come to a day of the list or of the month, the arrows go from day to day.
 

@@ -3951,6 +3951,11 @@ var rhythm = (r) => r ? formatRule({
 	count: void 0,
 	until: void 0
 }) : "";
+/** "example.com/tickets" is meant as an address on the web, whatever is left out in front of it. */
+function asLink(s) {
+	const t = s.trim();
+	return /^(?:[\p{L}\d](?:[\p{L}\d-]*[\p{L}\d])?\.)+\p{L}{2,}(?::\d+)?(?:[/?#]\S*)?$/u.test(t) ? `https://${t}` : t;
+}
 // src/core/bundle.ts
 /** Whole calendar files: split into one file per event, or joined back into a single backup. */
 var STAMPS = /* @__PURE__ */ new Set([
@@ -5166,6 +5171,37 @@ function weatherLine(b) {
 	if (!day) return "";
 	return day.sky === "clear" ? tr`Clear skies.` : day.sky === "partly" ? tr`Some sun.` : day.sky === "fog" ? tr`Foggy.` : tr`Dry and grey.`;
 }
+// src/core/notes.ts
+/** The text of an invitation, as Outlook and others send it: what to show of it, and the address of the call. */
+/** Only what joins: an invitation has addresses for its settings and for help at the same places. */
+var CALL = new RegExp(`https?://(?:[\\w-]+\\.)*(?:${[
+	"teams\\.(?:microsoft\\.com|cloud\\.microsoft|live\\.com)/(?=[^\\s<>\")\\]]*(?:meetup-join|meet/|l/call/))",
+	"zoom\\.us/(?:j|s|w|my|wc)/",
+	"(?<!help\\.)webex\\.com/",
+	"(?:meet\\.google\\.com|meet\\.example\\.com|whereby\\.com|facetime\\.apple\\.com|gotomeet\\.me|meet\\.jit\\.si)/"
+].join("|")})[^\\s<>")\\]]+`, "i");
+var WRAPPED = /https?:\/\/(?:[\w-]+\.)*safelinks\.protection\.outlook\.com\/[^\s<>"]*?[?&]url=([^&\s<>"]+)[^\s<>"]*/gi;
+/** Firms have Outlook lead every address by way of one of its own, which looks at it first. This is the one that was meant. */
+var meant = (s) => s.replace(WRAPPED, (all, inner) => {
+	try {
+		return decodeURIComponent(inner);
+	} catch {
+		return all;
+	}
+});
+/** The address of a call in a text. */
+var callIn = (text) => CALL.exec(text)?.[0] ?? CALL.exec(meant(text))?.[0];
+/** That of an event. Some calendars have a field of its own for it. */
+function callOf(ev) {
+	const own = ev.comp.props.filter((p) => /^(?:CONFERENCE|X-GOOGLE-CONFERENCE|X-MICROSOFT-SKYPETEAMSMEETINGURL)$/.test(p.name)).map((p) => p.value);
+	return callIn(asLink(ev.url)) ?? callIn(ev.place) ?? callIn(own.join(" ")) ?? callIn(ev.notes);
+}
+/** A place on one line. An address on the web is no place to go to: it says what it is instead. */
+function placeLine(place) {
+	const line = place.split("\n")[0].trim();
+	const web = /https?:\/\/(?:www\.)?([^\s/]+)\S*/i.exec(line);
+	return web ? line.replace(web[0], "").replace(/[\s:,;|()–-]+$/, "").trim() || (callIn(line) ? tr`Video call` : web[1]) : line;
+}
 // src/core/talk.ts
 var w = (s) => s.split(" ");
 var BIRTHDAY = "birthday|anniversary|bursdag(?:en)?|fødselsdag(?:en)?|födelsedag(?:en)?|geburtstag|hochzeitstag|verjaardag|anniversaire|cumpleaños|compleanno|fyll?er år|fylder år|is jarig";
@@ -5964,7 +6000,7 @@ function toldOf(e, n, today) {
 	const out = [];
 	if (parts.includes("time") && was) out.push(was.day !== g.day ? tr`moved from ${whenOf(was, n, today)}` : was.allDay !== g.allDay ? g.allDay ? tr`now all day` : tr`now has a time` : was.startMin !== g.startMin ? tr`moved from ${n.time(was.startMin)}` : tr`now until ${g.endDay > g.day ? n.date(g.endDay, today) : n.time(g.endMin)}`);
 	if (parts.includes("title") && was) out.push(tr`was called ${was.title}`);
-	if (parts.includes("place")) out.push(g.place ? tr`now at ${g.place}` : tr`no place any more`);
+	if (parts.includes("place")) out.push(g.place ? tr`now at ${placeLine(g.place)}` : tr`no place any more`);
 	if (parts.includes("repeat")) out.push(tr`repeats differently`);
 	if (parts.includes("notes")) out.push(tr`new notes`);
 	if (parts.includes("people")) out.push(tr`an answer to the invitation`);
@@ -6004,7 +6040,7 @@ function shelfOf(d, calendars, resources) {
 	s.reset([...calendars, ...born], [...resources, ...d.born.map(([title, date]) => yearly(BORN, title, date))].filter((r) => r.ics && !d.off.includes(r.calId)));
 	return s;
 }
-var spot = (e) => e.place.split("\n")[0].trim();
+var spot = (e) => placeLine(e.place);
 var lines = (...l) => l.filter(Boolean).join("\n");
 /** Somebody who said no, or a thing that is done, wants no reminder. */
 var matters = (o, me) => o.ev.status !== "cancelled" && todoState(o.ev.title) !== "done" && !o.ev.people.some((p) => p.status === "declined" && !p.organizer && isMe(p, me));
@@ -6034,12 +6070,17 @@ function plan(d, store, me, from, to) {
 			seen.add(`${o.ev.key} ${o.start} ${t}`);
 			if (alarms.some((a) => a.at === t) && o.repeats && seen.has(`${o.ev.key} ${t}`)) continue;
 			seen.add(`${o.ev.key} ${t}`);
+			const call = callOf(o.ev);
 			add({
 				kind: "event",
 				at: t,
 				until: Math.max(t + 15 * MIN$1, o.allDay ? end : Math.min(end, start + 30 * MIN$1)),
 				title: titled(store, o),
 				to,
+				...call && { call: {
+					to: call,
+					say: tr`Join the call`
+				} },
 				body: lines(dueOf(o, names, dayIn(zone, t)), leave !== null && t < leave && tr`Leave by ${names.time(wallMinutes(utcToWall(zone, leave)))}.`, spot(o.ev))
 			});
 		}
@@ -6118,7 +6159,7 @@ function newsOf(d, h, me, now) {
 		at: now,
 		until: now + 2 * DAY_MS,
 		title: g.title,
-		body: lines(`${what}. ${dueOf(g, names, today)}`.replace(/\.\. /, ". "), g.place && h.d.kind !== "deleted" && !h.d.parts.includes("place") && g.place, [h.cal.name, !invited && h.by].filter(Boolean).join(", ")),
+		body: lines(`${what}. ${dueOf(g, names, today)}`.replace(/\.\. /, ". "), g.place && h.d.kind !== "deleted" && !h.d.parts.includes("place") && spot(g), [h.cal.name, !invited && h.by].filter(Boolean).join(", ")),
 		to: h.d.kind === "deleted" ? "/?news" : linkTo(h.key, isoDate(g.day))
 	};
 }
@@ -6273,6 +6314,7 @@ function message(p, origin) {
 			silent: false
 		},
 		...p.badge !== void 0 && { app_badge: p.badge },
+		...p.call && p.call.to.length < 1500 && { call: p.call },
 		mutable: false
 	}));
 	let body = p.body;
@@ -6795,7 +6837,8 @@ var Bell = class {
 			to: n.to,
 			lang: d.lang,
 			ttl: Math.max(60, (n.until - now) / 1e3),
-			...n.kind === "news" && { badge: d.badge }
+			...n.kind === "news" && { badge: d.badge },
+			...n.call && { call: n.call }
 		}, a.origin, a.stamps, this.env, now);
 		if (fate === "gone") a.devices = a.devices.filter((x) => x !== d);
 		return fate;
