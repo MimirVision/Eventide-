@@ -6,12 +6,13 @@ import { occurrences, parseResource, setHomeZone } from '../src/core/event.ts';
 import { partyOf, isMe, type Me } from '../src/core/guests.ts';
 import { Names, span } from '../src/core/locale.ts';
 import type { Difference } from '../src/core/news.ts';
+import { callOf, placeLine } from '../src/core/notes.ts';
 import { linkTo, type Signup } from '../src/core/notify.ts';
 import { titled } from '../src/core/people.ts';
 import { plainTitle, Store, todoState } from '../src/core/store.ts';
 import { dueOf, toldOf } from '../src/core/telling.ts';
 import { UTC, utcToWall, wallDay, wallMinutes, wallToUtc, zoneFor, type Zone } from '../src/core/tz.ts';
-import type { Calendar, CalEvent, Occ, Resource } from '../src/core/types.ts';
+import type { Calendar, Occ, Resource } from '../src/core/types.ts';
 import { placeForZone, type Forecast } from '../src/core/weather.ts';
 import { lang, tr } from '../src/core/words.ts';
 
@@ -24,6 +25,8 @@ export interface Notice {
   body: string;
   /** What a tap opens. */
   to: string;
+  /** The call it is, and what the button for it says. */
+  call?: { to: string; say: string };
 }
 
 const MIN = 60_000;
@@ -48,7 +51,7 @@ export function shelfOf(d: Signup, calendars: Calendar[], resources: Resource[])
   return s;
 }
 
-const spot = (e: CalEvent) => e.place.split('\n')[0].trim();
+const spot = (e: { place: string }) => placeLine(e.place);
 const lines = (...l: (string | false | undefined | null)[]) => l.filter(Boolean).join('\n');
 
 /** Somebody who said no, or a thing that is done, wants no reminder. */
@@ -90,8 +93,9 @@ export function plan(d: Signup, store: Store, me: Me, from: number, to: number):
       // An alert at a set time belongs to the event, not to each of its dates.
       if (alarms.some((a) => a.at === t) && o.repeats && seen.has(`${o.ev.key} ${t}`)) continue;
       seen.add(`${o.ev.key} ${t}`);
+      const call = callOf(o.ev);
       add({
-        kind: 'event', at: t, until: Math.max(t + 15 * MIN, o.allDay ? end : Math.min(end, start + 30 * MIN)), title: titled(store, o), to,
+        kind: 'event', at: t, until: Math.max(t + 15 * MIN, o.allDay ? end : Math.min(end, start + 30 * MIN)), title: titled(store, o), to, ...(call && { call: { to: call, say: tr`Join the call` } }),
         body: lines(dueOf(o, names, dayIn(zone, t)), leave !== null && t < leave && tr`Leave by ${names.time(wallMinutes(utcToWall(zone, leave)))}.`, spot(o.ev)),
       });
     }
@@ -154,7 +158,7 @@ export function newsOf(d: Signup, h: Happened, me: Me, now: number): Notice {
   const what = invited ? tr`Invitation from ${invited.host}` : toldOf(h.d, names, today);
   return {
     kind: 'news', at: now, until: now + 2 * DAY_MS, title: g.title,
-    body: lines(`${what}. ${dueOf(g, names, today)}`.replace(/\.\. /, '. '), g.place && h.d.kind !== 'deleted' && !h.d.parts.includes('place') && g.place, [h.cal.name, !invited && h.by].filter(Boolean).join(', ')),
+    body: lines(`${what}. ${dueOf(g, names, today)}`.replace(/\.\. /, '. '), g.place && h.d.kind !== 'deleted' && !h.d.parts.includes('place') && spot(g), [h.cal.name, !invited && h.by].filter(Boolean).join(', ')),
     to: h.d.kind === 'deleted' ? '/?news' : linkTo(h.key, isoDate(g.day)),
   };
 }

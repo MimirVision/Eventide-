@@ -5,7 +5,7 @@ import { endWords, hoursOf } from '../core/briefing.ts';
 import { isoDate } from '../core/cal.ts';
 import { asLink, draftOf } from '../core/event.ts';
 import { many, relativeDay, span } from '../core/locale.ts';
-import { pieces } from '../core/notes.ts';
+import { callOf, pieces } from '../core/notes.ts';
 import { linkTo } from '../core/notify.ts';
 import { plainTitle, todoState } from '../core/store.ts';
 import { dueOf } from '../core/telling.ts';
@@ -23,7 +23,7 @@ import { answered, canEdit, deleteOcc, depthOf, fahrenheit, forecast, names, now
 import { alarmText, copy, eventText, ruleText, shareText, usualAlert, whenText } from './actions.ts';
 import { Dot } from './Dot.tsx';
 import { tripText, useTrips } from './Drive.tsx';
-import { ageOf, callOf, colorOf, onMap } from './rows.ts';
+import { ageOf, colorOf, onMap } from './rows.ts';
 
 export const toneOf = (day: number) => {
   const p = palette.value;
@@ -114,7 +114,7 @@ export function EventSheet({ n: id, leaving, occ: given, rung, by }: { n: number
   const p = store.get(ev.key);
   const rule = p?.master?.rule;
   const url = asLink(ev.url);
-  const link = callOf(o);
+  const link = callOf(ev);
   // The button already leads to the call.
   const where = (link ? ev.place.replace(link, '').replace(/[\s:,;|(–-]+$/gm, '') : ev.place).trim();
   const wx = !o.allDay ? hoursOf(forecast.value, o.day, zone.value).reduce<ReturnType<typeof hoursOf>[number] | null>((a, h) => (h.min <= o.startMin ? h : a), null) : null;

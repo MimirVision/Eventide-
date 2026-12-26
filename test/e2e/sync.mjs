@@ -2526,8 +2526,11 @@ part('alerts that Eventide rings', async ({ w, check, cloud, home, family }) => 
   await on();
   await clear(a);
   cloud.save(home, 'SOON.ics', event({ uid: 'SOON', title: 'Bread in the oven', start: `${ymd(0)}T000000`, end: `${ymd(1)}T235900`, more: `BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER;VALUE=DATE-TIME:${inSeconds(7)}\r\nEND:VALARM\r\n` }));
+  cloud.save(home, 'CALL.ics', event({ uid: 'CALL', title: 'Status', start: `${ymd(0)}T000000`, end: `${ymd(1)}T235900`, more: `LOCATION:Microsoft Teams Meeting\r\nDESCRIPTION:Join the meeting now<https://teams.microsoft.com/meet/123?p=x>\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER;VALUE=DATE-TIME:${inSeconds(7)}\r\nEND:VALARM\r\n` }));
   check('an alert arrives when it is due', await got('Bread in the oven', 15_000), JSON.stringify(post.got));
   check('and is shown', await shown('Bread in the oven'));
+  const call = await shown('Status');
+  check('one of a call has a button that leads to it', call?.buttons?.join() === 'Join the call' && (await post.tap(ada.ctx, 'Status', true)) === 'https://teams.microsoft.com/meet/123?p=x', JSON.stringify(call));
   await post.tap(ada.ctx, 'Bread in the oven');
   await sheet(a, 'Bread in the oven').waitFor({ timeout: 20_000 });
   await atRest(a);

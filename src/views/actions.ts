@@ -4,6 +4,7 @@ import { DAY_MS, type Day } from '../core/cal.ts';
 import { yearOf } from '../core/find.ts';
 import { cap, distant, many, span } from '../core/locale.ts';
 import { describeRule } from '../core/nlp.ts';
+import { callOf } from '../core/notes.ts';
 import type { RRule } from '../core/rrule.ts';
 import { asTodo, plainTitle, todoState } from '../core/store.ts';
 import { zoneFor } from '../core/tz.ts';
@@ -13,7 +14,6 @@ import { on } from '../data/bell.ts';
 import { addDraft, canEdit, defaultCalendar, deleteOcc, duplicateOcc, menu, names, openDay, openedDay, push, say, settings, store, tickTodo, today, writable, zone } from '../state.ts';
 import { draftOf, lastDay } from '../core/event.ts';
 import type { Point } from '../ui/press.ts';
-import { callOf } from './rows.ts';
 
 export function whenText(o: Occ, brief = false): string {
   const n = names.value;
@@ -80,7 +80,7 @@ export const eventText = (o: Occ): string => [plainTitle(o.ev.title), whenText(o
 
 /** Its call, in a window of its own. */
 export function join(o: Occ): void {
-  const link = callOf(o);
+  const link = callOf(o.ev);
   if (link) window.open(link, '_blank', 'noopener,noreferrer');
 }
 
@@ -143,7 +143,7 @@ export function eventMenu(o: Occ | null, p?: Point, node?: Element): void {
     title: plainTitle(o.ev.title),
     sub: whenText(o, true),
     items: [
-      ...(callOf(o) && o.endDay >= today.value ? [{ label: tr`Join the call`, icon: 'video-camera', run: () => join(o) }] : []),
+      ...(callOf(o.ev) && o.endDay >= today.value ? [{ label: tr`Join the call`, icon: 'video-camera', run: () => join(o) }] : []),
       ...(todo ? [{ label: todo === 'done' ? tr`Not done` : tr`Done¦a to-do`, icon: 'check', run: () => tickTodo(o) }] : []),
       ...(edit ? [{ label: tr`Edit`, icon: 'pencil-simple', run: () => push({ kind: 'edit', draft: draftOf(o), occ: o }) }] : []),
       { label: tr`Copy`, icon: 'copy', run: () => copy(o) },

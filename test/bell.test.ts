@@ -19,6 +19,7 @@ interface Got {
   to: string;
   at: number;
   badge?: number;
+  call?: { to: string; say: string };
 }
 let cloud: ReturnType<typeof fakeICloud>;
 let post: Server;
@@ -68,7 +69,7 @@ async function phone(over: Partial<Signup> = {}, wishes: Partial<Wishes> = {}) {
     const out: Got[] = [];
     for (const s of sent.filter((x) => x.path === `/${id}`)) {
       const m = JSON.parse(await d.open(s.body));
-      out.push({ title: m.notification.title, body: m.notification.body, to: new URL(m.notification.navigate).pathname + new URL(m.notification.navigate).search, at: s.at, ...(m.app_badge !== undefined && { badge: m.app_badge }) });
+      out.push({ title: m.notification.title, body: m.notification.body, to: new URL(m.notification.navigate).pathname + new URL(m.notification.navigate).search, at: s.at, ...(m.call && { call: m.call }), ...(m.app_badge !== undefined && { badge: m.app_badge }) });
     }
     return out;
   };
@@ -148,6 +149,20 @@ describe('before something begins', () => {
     expect(got[0].body).toBe('Today 14:00 – 15:00\nMill Street 12');
     expect(got[0].to).toBe(`/?event=${encodeURIComponent('ic:/1001/calendars/home/\n/1001/calendars/home/dentist.ics')}&day=2026-12-24&at=${at(14).toString(36)}`.replace(/%20/g, '+'));
     expect(got[0].badge).toBeUndefined();
+  });
+  it('has the call that it is, and never an address for a place', async () => {
+    const join = 'https://teams.microsoft.com/l/meetup-join/19%3ameeting_a%40thread.v2/0?context=%7b%7d';
+    put(home, 'teams', 'Status', '20261224T100000', '20261224T110000', `LOCATION:Microsoft Teams Meeting\r\nDESCRIPTION:Hi\\n\\nJoin the meeting now<${join}>\\nMeeting options<https://teams.microsoft.com/meetingOptions/?a=1>\r\n`);
+    put(home, 'zoom', 'Interview', '20261224T120000', '20261224T130000', 'LOCATION:https://us02web.zoom.us/j/123?pwd=abc\r\n');
+    put(home, 'lunch', 'Lunch', '20261224T140000', '20261224T150000', 'LOCATION:Café\r\n');
+    const p = await phone({ lang: 'nb', tag: 'nb-NO' });
+    await p.on();
+    await until(at(23));
+    expect((await p.got()).map((g) => [g.title, g.body, g.call])).toEqual([
+      ['Status', 'I dag 10:00 – 11:00\nMicrosoft Teams Meeting', { to: join, say: 'Bli med i møtet' }],
+      ['Interview', 'I dag 12:00 – 13:00\nVideomøte', { to: 'https://us02web.zoom.us/j/123?pwd=abc', say: 'Bli med i møtet' }],
+      ['Lunch', 'I dag 14:00 – 15:00\nCafé', undefined],
+    ]);
   });
   it('says so on the next days as well, with each date of a series on its own', async () => {
     put(home, 'gym', 'Gym', '20261222T070000', '20261222T080000', `RRULE:FREQ=DAILY\r\nEXDATE;TZID=Europe/Oslo:20261226T070000\r\n${bellAt('-PT10M')}`);

@@ -72,18 +72,20 @@ export async function postOffice(port) {
     boxes.set = (id, b) => set.call(boxes, id, b.name === name ? { ...b, hand: office.hand } : b);
   };
   /** What the phone shows at the moment. */
-  office.shown = (page) => page.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map((x) => ({ title: x.title, body: x.body, to: x.data })));
-  /** A tap on the notification with that title. */
-  office.tap = async (ctx, title) => {
+  office.shown = (page) => page.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map((x) => ({ title: x.title, body: x.body, to: x.data, buttons: x.actions?.map((a) => a.title) })));
+  /** A tap on the notification with that title, or on its button. Says what window that opened. */
+  office.tap = async (ctx, title, button = false) => {
     const [sw] = ctx.serviceWorkers();
-    return sw.evaluate(async (t) => {
+    return sw.evaluate(async ([t, button]) => {
       const n = (await self.registration.getNotifications()).find((x) => x.title === t);
       if (!n) return false;
       // Only a real tap may bring a window to the front.
       Client.prototype.focus = async function () { return this; };
-      self.dispatchEvent(new NotificationEvent('notificationclick', { notification: n }));
-      return true;
-    }, title);
+      let to = true;
+      Clients.prototype.openWindow = async (url) => void (to = url);
+      self.dispatchEvent(new NotificationEvent('notificationclick', { notification: n, action: button ? n.actions[0].action : '' }));
+      return to;
+    }, [title, button]);
   };
   return office;
 }

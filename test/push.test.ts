@@ -26,8 +26,14 @@ describe('a message', () => {
     const m = JSON.parse(new TextDecoder().decode(message(post, origin)));
     expect(m).toEqual({ web_push: 8030, notification: { title: 'Dentist', body: 'Today 14:00', navigate: 'https://tide.example/?day=2026-12-24', lang: 'en', dir: 'auto', tag: 'abc', silent: false }, app_badge: 2, mutable: false });
   });
+  it('has the call beside what iPhones read', () => {
+    const call = { to: 'https://teams.microsoft.com/meet/1', say: 'Join the call' };
+    const [m, plain] = [{ ...post, call }, post].map((p) => JSON.parse(new TextDecoder().decode(message(p, origin))));
+    expect(m).toEqual({ ...plain, call });
+    expect(JSON.parse(new TextDecoder().decode(message({ ...post, call: { ...call, to: `https://teams.microsoft.com/meet/${'1'.repeat(3000)}` } }, origin)))).toEqual(plain);
+  });
   it('is cut to what fits', () => {
-    const long = message({ ...post, body: 'æ👩‍👩‍👧 '.repeat(3000) }, origin);
+    const long = message({ ...post, body: 'æ👩‍👩‍👧 '.repeat(3000), call: { to: `https://teams.microsoft.com/meet/${'1'.repeat(400)}`, say: 'Join the call' } }, origin);
     expect(long.length).toBeLessThanOrEqual(3900);
     const m = JSON.parse(new TextDecoder().decode(long));
     expect(m.notification.body.length).toBeGreaterThan(500);

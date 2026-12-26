@@ -20,6 +20,8 @@ export interface Post {
   badge?: number;
   /** A later one about the same thing takes the place of one that has not arrived yet. */
   tag?: string;
+  /** The call it is about, and what the button for it says. */
+  call?: { to: string; say: string };
   /** How long it is worth delivering, in seconds. */
   ttl: number;
 }
@@ -118,6 +120,8 @@ export function message(p: Post, origin: string): Uint8Array<ArrayBuffer> {
       web_push: 8030,
       notification: { title: p.title.slice(0, 200) || 'Eventide', body, navigate: new URL(p.to, origin).href, lang: p.lang, dir: 'auto', ...(p.tag && { tag: p.tag }), silent: false },
       ...(p.badge !== undefined && { app_badge: p.badge }),
+      // For the service worker: a computer shows a button, an iPhone has none.
+      ...(p.call && p.call.to.length < 1500 && { call: p.call }),
       mutable: false,
     }));
   let body = p.body;

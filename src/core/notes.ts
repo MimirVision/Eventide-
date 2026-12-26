@@ -1,4 +1,7 @@
 /** The text of an invitation, as Outlook and others send it: what to show of it, and the address of the call. */
+import { asLink } from './event.ts';
+import type { CalEvent } from './types.ts';
+import { tr } from './words.ts';
 
 /** Addresses without the full stop that ends the sentence, mail addresses, and numbers to ring that begin with their country. */
 const LINK = /((?:https?:\/\/|(?<![\w.@/-])www\.)[^\s<>")\]]*[^\s<>")\].,;:!?'’]|(?<![\w.+-])[\w.+-]{1,64}@[\w-]+(?:\.[\w-]+)+|(?<![\w+])\+\d[\d ()./-]{6,}\d)/gi;
@@ -37,6 +40,18 @@ const meant = (s: string): string =>
 
 /** The address of a call in a text. */
 export const callIn = (text: string): string | undefined => CALL.exec(text)?.[0] ?? CALL.exec(meant(text))?.[0];
+
+/** That of an event. Some calendars have a field of its own for it. */
+export function callOf(ev: CalEvent): string | undefined {
+  const own = ev.comp.props.filter((p) => /^(?:CONFERENCE|X-GOOGLE-CONFERENCE|X-MICROSOFT-SKYPETEAMSMEETINGURL)$/.test(p.name)).map((p) => p.value);
+  return callIn(asLink(ev.url)) ?? callIn(ev.place) ?? callIn(own.join(' ')) ?? callIn(ev.notes);
+}
+/** A place on one line. An address on the web is no place to go to: it says what it is instead. */
+export function placeLine(place: string): string {
+  const line = place.split('\n')[0].trim();
+  const web = /https?:\/\/(?:www\.)?([^\s/]+)\S*/i.exec(line);
+  return web ? line.replace(web[0], '').replace(/[\s:,;|()–-]+$/, '').trim() || (callIn(line) ? tr`Video call` : web[1]) : line;
+}
 
 const target = (s: string) => (/^(?:https?|mailto|tel):/i.test(s) ? s.replace(/^tel:.*/i, (t) => t.replace(/ /g, '').replace(/#/g, '%23')) : /^www\./i.test(s) ? `https://${s}` : s[0] === '+' ? `tel:${s.replace(/[^\d+]/g, '')}` : `mailto:${s}`);
 /** An address to look at: as short as it can be said. */

@@ -1,8 +1,7 @@
 /** What a day shows, in order. Shared by every view so they never disagree. */
 import { dow, fromDay, type Day } from '../core/cal.ts';
-import { asLink } from '../core/event.ts';
 import { holidayOn } from '../core/holidays.ts';
-import { callIn } from '../core/notes.ts';
+import { placeLine } from '../core/notes.ts';
 import * as people from '../core/people.ts';
 import { plainTitle, todoState } from '../core/store.ts';
 import type { Occ } from '../core/types.ts';
@@ -29,16 +28,9 @@ export const tint = (o: Occ): string => {
   return `--c:${colorOf(o)}${other ? `;--c2:${colorOf(other)}` : ''}`;
 };
 
-/** The address of its call. Some calendars have a field of its own for it. */
-export function callOf({ ev }: Occ): string | undefined {
-  const own = ev.comp.props.filter((p) => /^(?:CONFERENCE|X-GOOGLE-CONFERENCE|X-MICROSOFT-SKYPETEAMSMEETINGURL)$/.test(p.name)).map((p) => p.value);
-  return callIn(asLink(ev.url)) ?? callIn(ev.place) ?? callIn(own.join(' ')) ?? callIn(ev.notes);
-}
-/** Where it happens, on one line. An address on the web is no place to go to: it says what it is instead. */
+/** Where it happens, on one line. */
 export function whereOf(o: Occ, brief = false): string {
-  const line = o.ev.place.split('\n')[0].trim();
-  const web = /https?:\/\/(?:www\.)?([^\s/]+)\S*/i.exec(line);
-  if (web) return line.replace(web[0], '').replace(/[\s:,;|()–-]+$/, '').trim() || (callIn(line) ? tr`Video call` : web[1]);
+  const line = placeLine(o.ev.place);
   return brief ? line.split(',')[0] : line;
 }
 /** Somewhere a map can find. */

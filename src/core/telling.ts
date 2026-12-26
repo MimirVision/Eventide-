@@ -3,6 +3,7 @@ import type { Day } from './cal.ts';
 import { yearOf } from './find.ts';
 import { cap, relativeDay, type Names } from './locale.ts';
 import type { Difference, Glimpse } from './news.ts';
+import { placeLine } from './notes.ts';
 import { tr } from './words.ts';
 
 type Span = Pick<Glimpse, 'day' | 'endDay' | 'startMin' | 'endMin' | 'allDay'>;
@@ -33,7 +34,7 @@ export function toldOf(e: Difference, n: Names, today: Day): string {
   const out: string[] = [];
   if (parts.includes('time') && was) out.push(was.day !== g.day ? tr`moved from ${whenOf(was, n, today)}` : was.allDay !== g.allDay ? (g.allDay ? tr`now all day` : tr`now has a time`) : was.startMin !== g.startMin ? tr`moved from ${n.time(was.startMin)}` : tr`now until ${g.endDay > g.day ? n.date(g.endDay, today) : n.time(g.endMin)}`);
   if (parts.includes('title') && was) out.push(tr`was called ${was.title}`);
-  if (parts.includes('place')) out.push(g.place ? tr`now at ${g.place}` : tr`no place any more`);
+  if (parts.includes('place')) out.push(g.place ? tr`now at ${placeLine(g.place)}` : tr`no place any more`);
   if (parts.includes('repeat')) out.push(tr`repeats differently`);
   if (parts.includes('notes')) out.push(tr`new notes`);
   if (parts.includes('people')) out.push(tr`an answer to the invitation`);

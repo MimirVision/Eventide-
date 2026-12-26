@@ -1,5 +1,6 @@
 /** What the keyboard does, and copying and pasting with it. */
 import type { Day } from '../core/cal.ts';
+import { callOf } from '../core/notes.ts';
 import type { Occ } from '../core/types.ts';
 import { lang, tr } from '../core/words.ts';
 import { busy, dayOnShow, deleteOcc, focus, goTo, isCard, layers, menu, moveOcc, canEdit, openedDay, pop, push, say, settings, show, store, today, undoLast, useSet, view, type Placed } from '../state.ts';
@@ -14,7 +15,6 @@ import { foldDays } from './Bar.tsx';
 import { offerFiles, openText } from './Files.tsx';
 import { editCard } from './Layers.tsx';
 import { only } from './Month.tsx';
-import { callOf } from './rows.ts';
 import { turn } from './turn.ts';
 
 type EventLayer = Placed & { kind: 'event' };
@@ -154,7 +154,7 @@ export function keys(e: KeyboardEvent): void {
     const arrow = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[k];
     if (arrow) return does(() => (e.shiftKey ? shift(l, arrow[0], arrow[1] * 15) : walk(l, (arrow[0] || arrow[1]) as 1 | -1, !!arrow[0])));
     if (k === 'e') return does(() => editCard(l));
-    if (k === 'j' && callOf(inIt(l))) return does(() => join(inIt(l)));
+    if (k === 'j' && callOf(inIt(l).ev)) return does(() => join(inIt(l)));
     if ((k === 'Delete' || k === 'Backspace') && canEdit(inIt(l))) return does(() => void deleteOcc(inIt(l), () => pop(l.n)));
   }
   const act: Record<string, () => void> = {

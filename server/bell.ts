@@ -391,7 +391,7 @@ export class Bell {
   }
   private async deliver(a: Account, d: Device, n: Notice): Promise<Fate> {
     const now = this.clock();
-    const fate = await send(d.box, { title: n.title, body: n.body, to: n.to, lang: d.lang, ttl: Math.max(60, (n.until - now) / 1000), ...(n.kind === 'news' && { badge: d.badge }) }, a.origin, a.stamps, this.env, now);
+    const fate = await send(d.box, { title: n.title, body: n.body, to: n.to, lang: d.lang, ttl: Math.max(60, (n.until - now) / 1000), ...(n.kind === 'news' && { badge: d.badge }), ...(n.call && { call: n.call }) }, a.origin, a.stamps, this.env, now);
     if (fate === 'gone') a.devices = a.devices.filter((x) => x !== d);
     return fate;
   }
