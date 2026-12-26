@@ -31,3 +31,5 @@ export function Dot({ o }: { o: Occ }) {
 
 /** Instead of a dot for a birthday. Where only the name is written beside it, it says what it is to whoever has this read out. */
 export const Cake = ({ o }: { o: Occ }) => <Icon class="cake" name="cake-fill" size={15} label={fromContacts(store, o) ? tr`Birthday` : undefined} />;
+/** In small print only beside a name that would not say it by itself. */
+export const Crumb = ({ o }: { o: Occ }) => (fromContacts(store, o) ? <Icon class="crumb" name="cake-fill" size={11} label={tr`Birthday`} /> : null);

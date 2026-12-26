@@ -106,12 +106,14 @@
 .qtext textarea::placeholder { color: currentColor; opacity: .5; }
 .mirror { position: absolute; inset: 0; color: transparent; pointer-events: none; }
 .mirror mark { color: transparent; background: color-mix(in srgb, var(--ink) 17%, transparent); border-radius: 7px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-.qchips { display: flex; flex-wrap: wrap; gap: 12px 6px; padding: 12px 0 8px; }
-.qchips .chip { max-width: 100%; }
+/* Close enough together that when, where and in which calendar stand on one line of a phone. */
+.qchips { display: flex; flex-wrap: wrap; gap: 12px 5px; padding: 12px 0 8px; }
+.qchips .chip { max-width: 100%; gap: 6px; padding-inline: 10px 11px; }
 .calrow .chip { max-width: 270px; }
 .chip.twin { padding: 0; gap: 0; }
 .chip.twin::after { content: none; }
-.twin button { position: relative; display: flex; align-items: center; gap: 7px; min-width: 0; height: 100%; padding: 0 5px 0 13px; }
+.qchips .chip.twin { padding: 0; }
+.twin button { position: relative; display: flex; align-items: center; gap: 6px; min-width: 0; height: 100%; padding: 0 5px 0 10px; }
 .twin button + button { padding: 0 12px 0 6px; }
 .twin button::after { content: ''; position: absolute; inset: -6px 0; }
 .quick > .qplace { padding-block: 4px 2px; }
@@ -207,6 +209,9 @@ input[type=date]::-webkit-calendar-picker-indicator, input[type=time]::-webkit-c
 .calrow { display: flex; gap: 6px; overflow: auto hidden; scrollbar-width: none; margin: 0 -22px; padding: 6px 22px 16px; }
 .calrow::-webkit-scrollbar { display: none; }
 .quicklen, .wrapchips { display: flex; flex-wrap: wrap; gap: 12px 6px; padding: 6px 0 14px; }
+.lens { position: relative; flex-wrap: nowrap; gap: 5px; margin: 0 -16px; padding-inline: 16px; overflow: auto hidden; scrollbar-width: none; }
+.lens::-webkit-scrollbar { display: none; }
+.lens .chip { padding-inline: 11px; }
 .wrapchips { padding: 10px 0; }
 .savebar { display: flex; justify-content: space-between; align-items: center; margin: 0 4px; }
 .trips { padding-bottom: 6px; }
@@ -453,6 +458,8 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bord
   /* A mouse cannot push these sideways. */
   .tcards { display: grid; grid-template-columns: repeat(4, 88px); justify-content: space-between; gap: 14px 0; margin: 0; padding: 6px 0; overflow: visible; }
   .calrow { flex-wrap: wrap; gap: 12px 6px; margin: 0; padding: 6px 0 16px; overflow: visible; }
+  .lens { flex-wrap: wrap; gap: 12px 4px; overflow: visible; }
+  .lens .chip { padding-inline: 9px; }
   .sheet-body { padding-bottom: 26px; }
   .sheet-foot { padding-bottom: 16px; }
   .quick { left: 50%; right: auto; width: 540px; max-height: calc(100% - 92px); margin-left: -270px; top: 72px; padding: 20px 24px 16px; border-radius: 30px; box-shadow: 0 30px 90px rgb(0 0 0 / .4); }

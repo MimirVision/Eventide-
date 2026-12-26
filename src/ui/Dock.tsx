@@ -100,7 +100,7 @@ export function Add() {
   };
   return (
     <button class="add" onClick={add} aria-label={tr`Add something`} aria-keyshortcuts="N">
-      <Icon name="plus" size={26} />
+      <Icon name="plus" size={22} />
     </button>
   );
 }

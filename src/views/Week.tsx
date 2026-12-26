@@ -20,7 +20,7 @@ import { Pager } from '../ui/Pager.tsx';
 import { Swell } from '../ui/swell.ts';
 import { dayBg, dayBlock, dayInk, fahrenheit, focus, forecast, goTo, landing, names, nowMin, openDay, push, set, settings, store, tintChrome, today, view, weekStart } from '../state.ts';
 import { carried, carriedFrom, dropDay, holdEvents } from './drop.ts';
-import { Dot } from './Dot.tsx';
+import { Cake, Crumb, Dot } from './Dot.tsx';
 import { firstLines, goesOn, isBar, rowsFor, tint, whereOf, type Row } from './rows.ts';
 import { HourGrid, hourPx, hourRange } from './HourGrid.tsx';
 import { sky, skyVars, Stars } from './Sky.tsx';
@@ -208,6 +208,7 @@ function Hours({ first, len, w, h }: { first: Day; len: number; w: number; h: nu
           if (!b.occ) return <span key={b.key} class="abar plain long" style={at}>{b.text}</span>;
           return (
             <button key={b.key} data-occ={b.occ.id} class={`abar${b.to > b.from || roomy ? ' long' : ''}${carried.value === b.occ.id ? ' lifted' : ''}`} onClick={() => push({ kind: 'event', occ: b.occ! })} style={`${at};${tint(b.occ)};--blk:${dayBlock(first + b.from)}`}>
+              <Crumb o={b.occ} />
               {b.text}
             </button>
           );
@@ -331,7 +332,7 @@ function Cards({ first }: { first: Day }) {
             <ul ref={i ? undefined : list}>
               {show.map((r, k) => (
                 <li key={r.key} data-occ={r.occ?.id} class={`${r.kind}${r.done ? ' done' : ''}${desk.value && tell && lots >= show.length ? ' whole' : ''}${r.occ && carried.value === r.occ.id ? ' lifted' : ''}`}>
-                  {r.occ && <Dot o={r.occ} />}
+                  {r.kind === 'birthday' ? <Cake o={r.occ!} /> : r.occ && <Dot o={r.occ} />}
                   <span class="tx"><span>{r.time && <time>{r.time}</time>}{r.text}</span>{isBar(r) && <small>{goesOn(r)}</small>}{tell && places[k] && <small class="at">{places[k]}</small>}</span>
                   {more > 0 && k === show.length - 1 && <em>+{more}</em>}
                 </li>

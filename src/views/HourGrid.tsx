@@ -294,7 +294,7 @@ export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, c
         const set = s.set === null ? 1440 : wallMinutes(utcToWall(zone.value, s.set));
         const wet = showers(hoursOf(forecast.value, d, zone.value)).filter((x) => x.to > h0 * 60 && x.from < h1 * 60);
         // In narrow columns a later event overlaps an earlier one instead of halving it.
-        const onTop = spots.map((x) => !!small && x.cols > 1 && !spots.some((q) => q !== x && q.col !== x.col && q.a < x.b && q.b > x.a && Math.abs(q.a - x.a) < 30));
+        const onTop = spots.map((x) => (!!small || narrow) && x.cols > 1 && !spots.some((q) => q !== x && q.col !== x.col && q.a < x.b && q.b > x.a && Math.abs(q.a - x.a) < 30));
         // From where to where each of them is, as parts of the column. One that lies on others leaves an edge of those free: on the left what is in the columns before it, on the right what is in those after it.
         const across = spots.map((x, i): [number, number] => {
           if (!onTop[i]) return [x.col / x.cols, (x.col + x.wide) / x.cols];
@@ -324,7 +324,7 @@ export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, c
               const thin = !!small && broad.value && span < 70;
               const fit = col && height >= 24 ? fitWords(title, { ...type, px: span - (thin ? 11 : type.pad) }) : null;
               // Where a word does not fit across a very narrow block, the title runs down it instead. On a large screen, where it would be in pieces.
-              const upright = !!fit && (broad.value ? fit.parts > 2 : !fit.whole && span < 32) && !!small && Math.min(height, y(covered) - top) > 44;
+              const upright = !!fit && (small ? (broad.value ? fit.parts > 2 : !fit.whole && span < 32) : narrow && !fit.whole && span < 50) && Math.min(height, y(covered) - top) > 44;
               /** Not even wide enough for that. */
               const mute = !!small && span < 17;
               const free = y(covered) - top - 4;
@@ -334,7 +334,7 @@ export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, c
               const beside = !small && !narrow && !upright && height < 42 && (col ? span >= 200 : wide > (broad.value ? 0.3 : 0.9));
               const under = small && broad.value && fit && !upright && span >= 84 ? clamp(Math.floor((room - 5) / 16) - linesIn(title, span - type.pad, fit.size), 0, 2) : 0;
               const size = narrow && fit && !fit.whole ? 12 : fit?.size;
-              const timed = !small && (beside || height >= (narrow ? 60 : 42)) && !(narrow && span < 90);
+              const timed = !small && (beside || height >= (narrow ? 60 : 42)) && !(narrow && span < 104);
               // As many lines as there is room for, and what does not fit ends in an ellipsis.
               const line = small ? (broad.value ? 16 : 13) : narrow && size ? size * 1.2 : 18;
               const lines = Math.max(1, Math.floor((room - (under ? 5 + under * 16 : small ? (broad.value ? 2 : 3) : timed ? 24 : 6)) / line));
@@ -345,7 +345,7 @@ export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, c
                   key={o.id}
                   class={`blk${past ? ' past' : ''}${o.ev.free ? ' free' : ''}${unsure(o.ev) ? ' maybe' : ''}${carried.value === o.id || hv?.occ?.id === o.id ? ' lifted' : ''}${drop}${height < (small ? 24 : 34) ? ' tiny' : ''}${height < 15 ? ' slit' : ''}${upright ? ' upright' : ''}${thin ? ' thin' : ''}${beside ? ' abreast' : ''}`}
                   data-occ={o.id}
-                  style={`top:${top}px;height:${height}px;left:calc(${left * 100}% + 1px);width:calc(${wide * 100}% - 3px);z-index:${small ? 1 + i : 1};${tint(o)}`}
+                  style={`top:${top}px;height:${height}px;left:calc(${left * 100}% + 1px);width:calc(${wide * 100}% - 3px);z-index:${small || narrow ? 1 + i : 1};${tint(o)}`}
                   aria-label={`${title}, ${n.range(o.startMin, o.endMin)}`}
                   onClick={() => push({ kind: 'event', occ: o })}
                 >

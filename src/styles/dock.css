@@ -1,4 +1,4 @@
-.dock { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 16px max(18px, calc(var(--sb) - 6px)); display: flex; justify-content: center; gap: 10px; pointer-events: none; z-index: 40; }
+.dock { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 16px max(18px, calc(var(--sb) - 6px)); display: flex; justify-content: center; align-items: center; gap: 10px; pointer-events: none; z-index: 40; }
 .dock > * { pointer-events: auto; }
 .pill { position: relative; flex: 0 1 274px; display: flex; padding: 5px; border-radius: 34px; background: var(--paper); color: var(--paper-ink); box-shadow: 0 0 0 .5px color-mix(in srgb, var(--paper-ink) 14%, transparent), 0 6px 22px rgb(0 0 0 / .17), 0 1px 3px rgb(0 0 0 / .1); }
 .pill button { position: relative; flex: 1 1 0; min-width: 0; height: 50px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-size: 11px; font-weight: 560; letter-spacing: .005em; border-radius: 28px; }
@@ -6,14 +6,16 @@
 .pill button:active svg { transform: scale(.88); }
 .pill button.on { color: var(--accent-ink); }
 .drop-ind { position: absolute; top: 5px; bottom: 5px; left: 0; border-radius: 28px; background: var(--accent); will-change: transform, left, width; }
-.add { flex: none; width: 60px; height: 60px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; box-shadow: 0 0 0 2.5px var(--paper), 0 6px 22px rgb(0 0 0 / .2), 0 1px 3px rgb(0 0 0 / .12); transition: transform .35s var(--glide); }
+/* As tall as the tab that is marked beside it; what answers to a finger is larger. */
+.add { position: relative; flex: none; width: 50px; height: 50px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; box-shadow: 0 0 0 2px var(--paper), 0 6px 20px rgb(0 0 0 / .18), 0 1px 3px rgb(0 0 0 / .12); transition: transform .35s var(--glide); }
+.add::after { content: ''; position: absolute; inset: -5px; border-radius: 50%; }
 .add:active { transform: scale(.92); }
 .add svg { transition: transform .5s var(--glide); }
 /* For the left hand. */
 :root[data-left] .dock { flex-direction: row-reverse; }
-:root[data-left] .dock .tonow { right: auto; left: max(16px, calc(50% - 172px)); }
+:root[data-left] .dock .tonow { right: auto; left: max(16px, calc(50% - 167px)); }
 /* It stands over the button to add, so that nothing moves when it comes and goes. */
-.tonow { position: absolute; bottom: calc(max(18px, calc(var(--sb) - 6px)) + 72px); right: max(16px, calc(50% - 172px)); display: flex; align-items: center; gap: 5px; height: 40px; padding: 0 16px 0 12px; border-radius: 20px; background: var(--paper); color: var(--paper-ink); font-size: 14.500px; font-weight: 600; white-space: nowrap; box-shadow: 0 0 0 .5px color-mix(in srgb, var(--paper-ink) 14%, transparent), 0 6px 22px rgb(0 0 0 / .17), 0 1px 3px rgb(0 0 0 / .1); opacity: 0; visibility: hidden; transform: translateY(14px) scale(.94); transition: transform .4s var(--glide), opacity .2s, visibility 0s .2s; }
+.tonow { position: absolute; bottom: calc(max(18px, calc(var(--sb) - 6px)) + 72px); right: max(16px, calc(50% - 167px)); display: flex; align-items: center; gap: 5px; height: 40px; padding: 0 16px 0 12px; border-radius: 20px; background: var(--paper); color: var(--paper-ink); font-size: 14.500px; font-weight: 600; white-space: nowrap; box-shadow: 0 0 0 .5px color-mix(in srgb, var(--paper-ink) 14%, transparent), 0 6px 22px rgb(0 0 0 / .17), 0 1px 3px rgb(0 0 0 / .1); opacity: 0; visibility: hidden; transform: translateY(14px) scale(.94); transition: transform .4s var(--glide), opacity .2s, visibility 0s .2s; }
 .tonow.on { opacity: 1; visibility: visible; transform: none; transition: transform .5s var(--glide), opacity .2s; }
 .tonow::after { content: ''; position: absolute; inset: -4px 0; }
 .tonow span { display: grid; transition: transform .3s var(--glide); }

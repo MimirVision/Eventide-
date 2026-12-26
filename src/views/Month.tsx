@@ -11,7 +11,7 @@ import { At, Chip, Seg } from '../ui/bits.tsx';
 import { away } from '../ui/Dock.tsx';
 import { HeadActions, Heading, Title, Turn } from '../ui/Head.tsx';
 import { linesIn, oneLine } from '../ui/fit.ts';
-import { useSize } from '../ui/hooks.ts';
+import { safe, useSize } from '../ui/hooks.ts';
 import { Icon, WxIcon } from '../ui/Icon.tsx';
 import { byKeys, handTo } from '../ui/keyboard.ts';
 import { Pager } from '../ui/Pager.tsx';
@@ -25,7 +25,7 @@ import { toHex } from '../core/color.ts';
 import { canEdit, dayBg, dayInk, fahrenheit, focus, forecast, landing, names, openDay, openedDay, push, set, settings, show, store, tintChrome, today, view, weekStart } from '../state.ts';
 import { dayMenu, eventMenu } from './actions.ts';
 import { carried, carriedFrom, carry, dayUnder, dropDay, holdEvents, newOn, planned, type Trip } from './drop.ts';
-import { Dot } from './Dot.tsx';
+import { Cake, Crumb, Dot } from './Dot.tsx';
 import { colorOf, firstLines, foremost, inLines, isBar, rowsFor, tint, type Row } from './rows.ts';
 import { sky, skyVars, Stars } from './Sky.tsx';
 
@@ -504,6 +504,7 @@ function Titles({ rows, more, times, room }: { rows: (Row | null)[]; more: numbe
         r ? (
           <i key={r.key} class={`tt ${r.kind}${isBar(r) ? ' bar' : ''}${long?.has(r) ? ' long' : ''}${r.done ? ' done' : ''}${r.occ && carried.value === r.occ.id ? ' lifted' : ''}`} data-occ={r.occ?.id} style={r.occ ? `${tint(r.occ)}` : undefined}>
             {times && r.kind === 'event' && r.occ!.day === r.occ!.endDay && <time>{r.time}</time>}
+            {r.kind === 'birthday' && <Crumb o={r.occ!} />}
             {!isBar(r) && r.text}
           </i>
         ) : (
@@ -523,10 +524,11 @@ function Panel({ d }: { d: Day }) {
   const rows = rowsFor(d, only.value);
   const wx = forecast.value?.days.find((x) => x.day === d);
   const isToday = d === t;
-  const max = Math.max(1, Math.floor((size.h - 146) / LINE));
+  // Its heading takes 50 pixels, the bar with the views 60 and what lies below that (see .dock).
+  const max = Math.max(1, Math.floor((size.h - 116 - Math.max(18, safe.value.bottom - 6)) / LINE));
   // An event can be carried from here up to a day of the month.
   useEffect(() => holdEvents(el.current!, { empty: true }), []);
-  const { show, more } = firstLines(rows, max, isToday);
+  const { show, more } = firstLines(rows, max, isToday, true);
   return (
     <section class="panel" data-day={d} ref={(x) => { el.current = x; ref.current = x; }} onClick={(e) => {
       const node = (e.target as Element).closest<HTMLElement>('[data-occ]');
@@ -551,7 +553,7 @@ function Panel({ d }: { d: Day }) {
           {show.map((r, i) => (
             <li key={r.key} class={`ln ${r.kind}${r.done ? ' done' : ''}${r.occ && carried.value === r.occ.id ? ' lifted' : ''}`} data-occ={r.occ?.id}>
               <At t={r.time} />
-              {r.occ ? <Dot o={r.occ} /> : <s />}
+              {r.kind === 'birthday' ? <Cake o={r.occ!} /> : r.occ ? <Dot o={r.occ} /> : <s />}
               <button class="name">
                 <span>{r.text}</span>
                 {more > 0 && i === show.length - 1 && <em>+{more}</em>}

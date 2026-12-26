@@ -165,8 +165,8 @@
   .helm .vs::before { content: ''; position: absolute; left: -5px; top: 7px; bottom: 7px; width: 1px; background: color-mix(in srgb, currentColor 16%, transparent); }
   .helm .vs button { min-width: 62px; }
   .helm .drop-ind { top: 0; bottom: 0; width: 25%; border-radius: 18px; transform: translateX(calc(var(--at) * 100%)); transition: transform .5s var(--glide); }
-  .helm .add { width: 42px; height: 42px; box-shadow: 0 0 0 2px var(--paper), 0 3px 14px rgb(0 0 0 / .16), 0 1px 2px rgb(0 0 0 / .1); }
-  .helm .add svg { width: 21px; height: 21px; }
+  .helm .add { width: 34px; height: 34px; box-shadow: 0 0 0 2px var(--paper), 0 3px 14px rgb(0 0 0 / .16), 0 1px 2px rgb(0 0 0 / .1); }
+  .helm .add svg { width: 18px; height: 18px; }
   .broad .right .head { padding-right: calc(var(--bar) + 40px); }
   .broad .right .dbar { padding-right: calc(var(--bar) + 44px); }
 
@@ -230,10 +230,10 @@
   .side .wcard:nth-child(4n) { padding-right: calc(var(--sr) + 10px); }
   .side .wcard:nth-child(4n) ul { right: calc(var(--sr) + 8px); }
   .side .wcard.sum .chip { display: none; }
-  .side > .add { position: absolute; right: max(16px, calc(var(--sr) + 4px)); bottom: max(16px, var(--sb)); width: 54px; height: 54px; z-index: 40; }
-  .side > .tonow { right: calc(max(16px, calc(var(--sr) + 4px)) + 66px); bottom: calc(max(16px, var(--sb)) + 7px); z-index: 40; }
+  .side > .add { position: absolute; right: max(16px, calc(var(--sr) + 4px)); bottom: max(16px, var(--sb)); width: 46px; height: 46px; z-index: 40; }
+  .side > .tonow { right: calc(max(16px, calc(var(--sr) + 4px)) + 58px); bottom: calc(max(16px, var(--sb)) + 3px); z-index: 40; }
   :root[data-left] .side > .add { right: auto; left: max(16px, calc(var(--sl) + 4px)); }
-  :root[data-left] .side > .tonow { right: auto; left: calc(max(16px, calc(var(--sl) + 4px)) + 66px); }
+  :root[data-left] .side > .tonow { right: auto; left: calc(max(16px, calc(var(--sl) + 4px)) + 58px); }
   .side .dbar { padding-left: max(6px, var(--sl)); padding-right: max(12px, var(--sr)); }
   .side .strip7 { max-width: 520px; margin-left: auto; }
   .side .hero, .side .hbrief, .side .hhol, .side .mod .inner, .side .dfoot { padding-left: max(20px, calc(var(--sl) + 12px)); padding-right: max(20px, calc(var(--sr) + 12px)); }

@@ -179,6 +179,9 @@ export function span(min: number): string {
   return `${tr`${h} h`}${m ? ` ${tr`${m} min`}` : ''}`;
 }
 
+/** The same in fewer signs, where several stand side by side: "1½ h". */
+export const spanShort = (min: number): string => (min > 60 && min < 1440 && min % 60 === 30 ? tr`${`${(min - 30) / 60}½`} h` : span(min));
+
 /** "28 March" is the one that comes next, or was not long ago. Any other needs its year. */
 export const distant = (d: Day, today: Day): boolean => d < today - 180 || d > today + 330;
 

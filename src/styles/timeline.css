@@ -138,7 +138,7 @@
 .thead.cut, .thead.cut .thead-bg, .thead.cut .thead-bg svg, .thead.cut .thead-bg::after { transition: none; }
 .head-title { position: relative; display: flex; font-family: var(--head-font), 'Familjen'; font-weight: var(--head-weight); font-size: calc(min(41px, 15vw - 18px) * var(--head-size)); letter-spacing: var(--head-track); line-height: 1; height: 44px; min-width: 0; align-items: center; white-space: nowrap; transform-origin: 0 50%; }
 .tline .roll { flex: none; }
-.thead .head-title { transform: translateY(calc((1 - var(--p, 0)) * 5px)) scale(calc(1 - var(--p, 0) * .46)); }
+.thead .head-title { transform: scale(calc(1 - var(--p, 0) * .46)); }
 .tline { display: flex; align-items: baseline; gap: .2em; min-width: 0; }
 .tline small { font-size: .52em; font-weight: 450; letter-spacing: 0; opacity: .8; min-width: 0; padding: .1em 0 .24em; margin: -.1em 0 -.24em; overflow: hidden; text-overflow: ellipsis; }
 .head-acts { position: relative; flex: none; display: flex; }

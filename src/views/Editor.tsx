@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { DAY_MS, daysInMonth, dow, fromDay, type Day } from '../core/cal.ts';
 import { asLink, draftOf, endAt, lastDay as endOf, meant, moveRule, newRhythm, untilOn } from '../core/event.ts';
-import { andList, span, within } from '../core/locale.ts';
+import { andList, span, spanShort, within } from '../core/locale.ts';
 import { firstOn, formatRule, parseRule, WD, type RRule } from '../core/rrule.ts';
 import { asTodo, inShort, plainTitle, todoState } from '../core/store.ts';
 import { zoneFor } from '../core/tz.ts';
@@ -11,7 +11,7 @@ import { tr } from '../core/words.ts';
 import { Chip, Field, Toggle } from '../ui/bits.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { entered } from '../ui/keyboard.ts';
-import { clamp } from '../ui/motion.ts';
+import { calm, clamp } from '../ui/motion.ts';
 import { PlaceField } from './PlaceField.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
 import { addDraft, blankDraft, layers, names, pop, push, saveDraft, say, store, weekStart, writable, zone } from '../state.ts';
@@ -178,13 +178,7 @@ export function Editor({ n: id, leaving, draft, todo: ticked, occ }: { n: number
             {!d.allDay && <Field type="time" value={mins(d.end)} label={tr`End time`} enter={enter} from={d.end - d.start <= DAY_MS ? mins(d.start) : undefined} set={(m) => up({ end: endAt(m, d.start, kept.current) })} />}
           </span>
         </div>
-        {!d.allDay && (
-          <div class="quicklen" role="group" aria-label={tr`Length`}>
-            {[15, 30, 45, 60, 90, 120, 180].map((m) => (
-              <Chip key={m} on={len === m * 60_000} onClick={() => up({ end: d.start + m * 60_000 })}>{span(m)}</Chip>
-            ))}
-          </div>
-        )}
+        {!d.allDay && <Lengths len={Math.round(len / 60_000)} set={(m) => up({ end: d.start + m * 60_000 })} />}
         {!d.allDay && !away && <Fit d={d} occ={occ} move={start} />}
         {away && <p class="fine">{tr`Times are in ${d.tz.replace(/_/g, ' ')}.`}</p>}
       </div>
@@ -252,6 +246,30 @@ export function Editor({ n: id, leaving, draft, todo: ticked, occ }: { n: number
       </div>
       {theirs && <p class="fine">{tr`People already invited are kept. Inviting someone new, or moving this to another calendar, has to be done in Apple Calendar.`}</p>}
     </Sheet>
+  );
+}
+
+const USUAL = [15, 30, 45, 60, 90, 120, 180];
+
+/** How long it lasts, on one line. A length that is not a usual one has its place among them. */
+function Lengths({ len, set }: { len: number; set: (min: number) => void }) {
+  const row = useRef<HTMLDivElement>(null);
+  const moved = useRef(false);
+  const all = len > 0 ? [...new Set([...USUAL, len])].sort((a, b) => a - b) : USUAL;
+  // The one that is marked is in sight.
+  useLayoutEffect(() => {
+    const el = row.current!;
+    const on = el.querySelector<HTMLElement>('.on');
+    if (on) {
+      const [least, most] = [on.offsetLeft + on.offsetWidth + 40 - el.clientWidth, on.offsetLeft - 40];
+      el.scrollTo({ left: clamp(el.scrollLeft, least, Math.max(least, most)), behavior: moved.current && !calm.peek() ? 'smooth' : 'auto' });
+    }
+    moved.current = true;
+  }, [len]);
+  return (
+    <div class="quicklen lens" ref={row} role="group" aria-label={tr`Length`}>
+      {all.map((m) => <Chip key={m} on={len === m} onClick={() => set(m)}>{spanShort(m)}</Chip>)}
+    </div>
   );
 }
 

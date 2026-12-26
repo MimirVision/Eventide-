@@ -338,7 +338,7 @@ export const NB: Record<string, string> = {
 
   // ---------------------------------------------------------------- writing one
   'What needs doing?': 'Hva må gjøres?',
-  'Dinner with Maya Friday at\u00a07': 'Middag med Maya fredag kl.\u00a019',
+  'Dinner Friday at\u00a07': 'Middag fredag kl.\u00a019',
   'Describe it': 'Beskriv det',
   Date: 'Dato',
   'No calendar': 'Ingen kalender',

@@ -9,7 +9,7 @@ import { smooth, seeded } from '../core/waves.ts';
 import { tr } from '../core/words.ts';
 import { focus, holidayCountry, names, openedDay, palette, popAll, store, view, weekStart } from '../state.ts';
 import { only } from './Month.tsx';
-import { colorOf, isBar, rowsFor, whereOf, type Row } from './rows.ts';
+import { called, colorOf, isBar, rowsFor, whereOf, type Row } from './rows.ts';
 import { pageWith } from './Week.tsx';
 
 /** What is on show: the page of a day, or else the view. */
@@ -57,7 +57,7 @@ function Line({ r, d, large }: { r: Row; d: Day; large?: boolean }) {
     <li class={`${r.kind}${r.done ? ' done' : ''}`} style={r.occ && `--c:${colorOf(r.occ)}`}>
       {r.time && large && <time class="until">{hours(r.occ!, d)}</time>}
       {r.time && <time>{r.time}</time>}{' '}
-      <span>{r.text}</span>
+      <span>{called(r)}</span>
       {where && <small>{where}</small>}
     </li>
   );
@@ -156,7 +156,7 @@ function DayPage({ d }: { d: Day }) {
           <li key={r.key} class={r.occ!.ev.notes.length > 400 ? 'much' : undefined} style={`--c:${colorOf(r.occ!)}`}>
             <time>{r.kind === 'event' ? hours(r.occ!, d) : tr`All day`}</time>
             <div>
-              <b>{r.text}</b>
+              <b>{called(r)}</b>
               {r.occ!.ev.place && <span>{/https?:/i.test(r.occ!.ev.place) ? whereOf(r.occ!) : r.occ!.ev.place}</span>}
               {r.occ!.ev.notes.trim() && <small>{onPaper(r.occ!.ev.notes, 900)}</small>}
             </div>

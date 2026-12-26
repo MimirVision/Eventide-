@@ -36,6 +36,8 @@ export function whereOf(o: Occ, brief = false): string {
 /** Somewhere a map can find. */
 export const onMap = (place: string): boolean => !/https?:\/\//i.test(place) && !/^(?:(?:microsoft|ms) teams|teams|zoom|google meet|webex|skype|face ?time|online|remote|(?:video|phone|tele)?\s?call|(?:on )?(?:the )?phone|telefon|telephone)(?![\p{L}\d])/iu.test(place.trim());
 
+/** What it is called where no cake stands beside it. */
+export const called = (r: Row): string => (r.kind === 'birthday' ? people.titled(store, r.occ!) : r.text);
 export const isBirthday = (o: Occ) => people.isBirthday(store, o);
 export const ageOf = (o: Occ) => people.ageOf(store, o);
 
@@ -115,11 +117,26 @@ export function inLines(days: Row[][]): (Row | null)[][] {
   });
 }
 
-/** The first lines of a day, and how many more there are. When not everything fits, today leaves out what is over. */
-export function firstLines(rows: Row[], max: number, isToday: boolean): { show: Row[]; more: number } {
-  const ahead = isToday && rows.length > max ? rows.filter((r) => !r.occ || r.occ.allDay || r.occ.end > now.value) : rows;
-  const show = (ahead.length ? ahead : rows).slice(0, max);
-  return { show, more: rows.length - show.length };
+/**
+ * The first lines of a day, and how many more there are. When not everything fits, today leaves out what is over, and half of
+ * the lines are for what has an hour, however much lasts all day or is to be done. `merge`: whatever lasts all day shares one line.
+ */
+export function firstLines(rows: Row[], max: number, isToday: boolean, merge = false): { show: Row[]; more: number } {
+  const ahead = isToday && rows.length > max ? rows.filter((r) => !isPast(r)) : rows;
+  const left = ahead.length ? ahead : rows;
+  if (left.length <= max) return { show: left, more: rows.length - left.length };
+  const events = left.filter((r) => r.kind === 'event');
+  const todos = left.filter((r) => r.kind === 'todo');
+  const whole = left.filter((r) => r.kind !== 'event' && r.kind !== 'todo');
+  const others = events.length + todos.length;
+  const share = (n: number, rest: number, room: number) => Math.min(n, Math.max(room - rest, room >> 1));
+  const k = merge && max > 1 ? Math.max(1, max - others) : share(whole.length, others, max);
+  const show = whole.slice(0, k);
+  const last = merge ? whole.slice(k - 1) : [];
+  if (k && last.length > 1) show[k - 1] = { key: 'whole', kind: 'allday', text: last.map(called).join(' · '), time: '' };
+  show.push(...todos.slice(0, share(todos.length, events.length, max - show.length)));
+  show.push(...events.slice(0, max - show.length));
+  return { show, more: rows.length - show.length - Math.max(0, k && last.length - 1) };
 }
 
 /** A stay of several days: drawn as a bar across a week, or as a line beside the days. */
