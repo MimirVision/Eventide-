@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { callIn, onPaper, pieces, type Piece } from '../src/core/notes.ts';
+import { callIn, onPaper, pieces, placeLine, type Piece } from '../src/core/notes.ts';
 
 const JOIN = 'https://teams.microsoft.com/l/meetup-join/19%3ameeting_YTRiZWQ2ZjUtZDAyMy00NTYzLTk5ZDItOWI0ZGM1ZWQ1ZDk1%40thread.v2/0?context=%7b%22Tid%22%3a%2200000000%22%7d';
 const WRAPPED = `https://eur03.safelinks.protection.outlook.com/ap/t-59584e83/?url=${encodeURIComponent(JOIN)}&data=05%7C02%7Ckim%40example.com%7C1&sdata=abc%3D&reserved=0`;
@@ -42,6 +42,18 @@ describe('what is written in an invitation', () => {
     expect(onPaper(`Agenda\n${LINE}\nJoin the meeting now<${JOIN}>\nMeeting ID: 345`, 600)).toBe('Agenda\n\nJoin the meeting now\nMeeting ID: 345');
     expect(onPaper('one two three four', 11)).toBe('one two …');
   });
+});
+
+describe('a place on one line', () => {
+  it.each([
+    ['Mill Street 12\nOslo', 'Mill Street 12'],
+    ['Microsoft Teams Meeting', 'Microsoft Teams Meeting'],
+    ['Room 4 | https://us02web.zoom.us/j/123', 'Room 4'],
+    ['https://us02web.zoom.us/j/123?pwd=a', 'Video call'],
+    [WRAPPED, 'Video call'],
+    ['https://www.example.com/a/b', 'example.com'],
+    ['https://eur03.safelinks.protection.outlook.com/?url=https%3A%2F%2Fwww.example.com%2Fa&data=1', 'example.com'],
+  ])('%s', (place, want) => expect(placeLine(place)).toBe(want));
 });
 
 describe('the call in it', () => {

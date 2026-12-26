@@ -29,7 +29,7 @@ export interface Link {
 export type Piece = string | Link | null;
 
 /** Firms have Outlook lead every address by way of one of its own, which looks at it first. This is the one that was meant. */
-const meant = (s: string): string =>
+export const meant = (s: string): string =>
   s.replace(WRAPPED, (all, inner: string) => {
     try {
       return decodeURIComponent(inner);
@@ -48,7 +48,7 @@ export function callOf(ev: CalEvent): string | undefined {
 }
 /** A place on one line. An address on the web is no place to go to: it says what it is instead. */
 export function placeLine(place: string): string {
-  const line = place.split('\n')[0].trim();
+  const line = meant(place.split('\n')[0]).trim();
   const web = /https?:\/\/(?:www\.)?([^\s/]+)\S*/i.exec(line);
   return web ? line.replace(web[0], '').replace(/[\s:,;|()–-]+$/, '').trim() || (callIn(line) ? tr`Video call` : web[1]) : line;
 }

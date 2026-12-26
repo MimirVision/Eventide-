@@ -5198,7 +5198,7 @@ function callOf(ev) {
 }
 /** A place on one line. An address on the web is no place to go to: it says what it is instead. */
 function placeLine(place) {
-	const line = place.split("\n")[0].trim();
+	const line = meant(place.split("\n")[0]).trim();
 	const web = /https?:\/\/(?:www\.)?([^\s/]+)\S*/i.exec(line);
 	return web ? line.replace(web[0], "").replace(/[\s:,;|()–-]+$/, "").trim() || (callIn(line) ? tr`Video call` : web[1]) : line;
 }

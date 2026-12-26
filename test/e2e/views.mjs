@@ -2975,9 +2975,10 @@ part('on paper', async ({ page, check }) => {
 
 /** Three weeks with fourteen things on every working day, an invitation among them as Outlook writes them. */
 const CALL = 'https://teams.microsoft.com/l/meetup-join/19%3ameeting_YTRiZWQ2ZjUtZDAyMy00NTYz%40thread.v2/0?context=%7b%22Tid%22%3a%2200%22%7d';
-const INVITATION = `DESCRIPTION:Hi all\\,\\n\\nHere is the agenda.\\n\\n${'_'.repeat(80)}\\nMicrosoft Teams Need help?<https://aka.ms/JoinTeamsMeeting>\\nJoin the meeting now<https://eur03.safelinks.protection.outlook.com/ap/t-59584e83/?url=${encodeURIComponent(CALL)}&data=05%7C02&reserved=0>\\nMeeting ID: 345 678 901 234\\n${'_'.repeat(80)}\\nFor organizers: Meeting options<https://teams.microsoft.com/meetingOptions/?organizerId=1>\\n${'_'.repeat(80)}\r\n`;
+const WRAPPED = `https://eur03.safelinks.protection.outlook.com/ap/t-59584e83/?url=${encodeURIComponent(CALL)}&data=05%7C02&reserved=0`;
+const INVITATION = `DESCRIPTION:Hi all\\,\\n\\nHere is the agenda.\\n\\n${'_'.repeat(80)}\\nMicrosoft Teams Need help?<https://aka.ms/JoinTeamsMeeting>\\nJoin the meeting now<${WRAPPED}>\\nMeeting ID: 345 678 901 234\\n${'_'.repeat(80)}\\nFor organizers: Meeting options<https://teams.microsoft.com/meetingOptions/?organizerId=1>\\n${'_'.repeat(80)}\r\n`;
 const FULLER = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-WR-CALNAME:Work\r\n${[14, 15, 16, 17, 18, 21, 22, 23, 24, 25, 28, 29, 30, 31]
-  .flatMap((d) => Array.from({ length: 14 }, (_, i) => entry(`Meeting ${i + 1} about the delivery project and what is left of it`, `202612${d}T${String(7 + i).padStart(2, '0')}0000`, `202612${d}T${String(7 + i).padStart(2, '0')}4500`, i === 2 ? INVITATION : 'LOCATION:Microsoft Teams Meeting\r\n')))
+  .flatMap((d) => Array.from({ length: 14 }, (_, i) => entry(`Meeting ${i + 1} about the delivery project and what is left of it`, `202612${d}T${String(7 + i).padStart(2, '0')}0000`, `202612${d}T${String(7 + i).padStart(2, '0')}4500`, i === 2 ? INVITATION : i === 4 ? `LOCATION:${WRAPPED}\r\n` : 'LOCATION:Microsoft Teams Meeting\r\n')))
   .join('')}END:VCALENDAR\r\n`;
 
 part('a full calendar on paper', async ({ page, check }) => {
@@ -3049,6 +3050,11 @@ part('an invitation from Outlook', async ({ page, check }) => {
   await sleep(500);
   await block.click({ button: 'right' });
   check('so does the right mouse button', (await opens(() => page.getByRole('menuitem', { name: 'Join the call' }).click())) === CALL);
+  await page.locator('.week .page:not([inert]) .blk', { hasText: 'Meeting 5 about' }).nth(1).click();
+  await sleep(700);
+  check('where the address is all there is for a place, the button is enough', (await card.locator('a.primary').getAttribute('href')) === CALL && !/safelinks|teams\./.test(await card.innerText()), (await card.innerText()).replace(/\n/g, ' / '));
+  await page.keyboard.press('Escape');
+  await sleep(500);
   await page.locator('.week .page:not([inert]) .blk', { hasText: 'Meeting 4 about' }).nth(1).click({ button: 'right' });
   await sleep(300);
   check('not where there is none', (await page.getByRole('menuitem', { name: 'Edit' }).count()) === 1 && !(await page.getByRole('menuitem', { name: 'Join the call' }).count()));

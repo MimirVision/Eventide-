@@ -157,7 +157,7 @@ function DayPage({ d }: { d: Day }) {
             <time>{r.kind === 'event' ? hours(r.occ!, d) : tr`All day`}</time>
             <div>
               <b>{r.text}</b>
-              {r.occ!.ev.place && <span>{r.occ!.ev.place}</span>}
+              {r.occ!.ev.place && <span>{/https?:/i.test(r.occ!.ev.place) ? whereOf(r.occ!) : r.occ!.ev.place}</span>}
               {r.occ!.ev.notes.trim() && <small>{onPaper(r.occ!.ev.notes, 900)}</small>}
             </div>
           </li>
