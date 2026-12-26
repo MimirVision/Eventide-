@@ -89,7 +89,7 @@ export function NewsSheet({ n, leaving }: { n: number; leaving?: boolean }) {
   const all = news.value.filter((e) => !asked.some((o) => o.ev.key === e.key));
   const [late, early] = [all.filter((e) => e.at > since), all.filter((e) => e.at <= since)];
   return (
-    <Sheet n={n} leaving={leaving} title={tr`What’s new`} class="newsheet" tall>
+    <Sheet n={n} leaving={leaving} title={tr`What’s new`} class="newsheet">
       {asked.length > 0 && (
         <>
           <h3>{tr`Waiting for your answer`}</h3>
@@ -114,7 +114,7 @@ export function BinSheet({ n, leaving }: { n: number; leaving?: boolean }) {
   void now.value;
   const list = bin.value;
   return (
-    <Sheet n={n} leaving={leaving} title={tr`Recently deleted`} class="newsheet" tall>
+    <Sheet n={n} leaving={leaving} title={tr`Recently deleted`} class="newsheet">
       {list.length > 0 ? <Rows list={list} back /> : <p class="nothing">{tr`Nothing here.`}</p>}
       <p class="fine">{tr`What was deleted on this device, or elsewhere while this one was looking, stays here for 30 days. A date taken out of a series can be put back as well.`}</p>
       {list.length > 0 && <button class="linkish" onClick={forget}>{list.length > 1 ? tr`Forget all ${many(list.length, 'event')}` : tr`Forget it`}</button>}

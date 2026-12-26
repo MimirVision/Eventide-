@@ -8,7 +8,7 @@ import { NB } from '../src/core/nb.ts';
 import { describeRule, EVERY, everySo, NTH } from '../src/core/nlp.ts';
 import { parseRule } from '../src/core/rrule.ts';
 import { DEFAULT_MIX, mixedTheme, THEMES } from '../src/core/theme.ts';
-import { SKY_NAME } from '../src/core/weather.ts';
+import { CITIES, SKY_NAME } from '../src/core/weather.ts';
 import { heard, lang, langOf, tr, trx } from '../src/core/words.ts';
 import { keysIn } from './keys.ts';
 
@@ -21,6 +21,8 @@ const TABLES = [
   ...Object.values(EVERY).flat(),
   ...NTH.filter(Boolean),
   ...PARTS.map((p) => `${p}¦of an event`),
+  // Most cities are called the same in every language.
+  ...Object.entries(CITIES).flatMap(([tz, [name]]) => [name, tz.split('/')[0]]).filter((x) => NB[x]),
   'Apple\'s calendar server', 'The calendar server', 'the calendar server',
 ];
 const found = keysIn().filter((f) => f.key !== 'denied'); // is turned into something better before anybody sees it

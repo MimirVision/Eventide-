@@ -158,73 +158,77 @@ export function MenuSheet({ n, leaving }: { n: number; leaving?: boolean }) {
   );
   return (
     <Sheet n={n} leaving={leaving} title={tr`Calendars`} class="menusheet">
-      {mode.value === 'sample' ? (
-        <div class="callout">
-          <p>{tr`You are looking at a made-up household. Bring in your own calendar when you want to see how it feels.`}</p>
-          <button class="primary small" onClick={() => go({ kind: 'connect' })}>{tr`Use my calendar`}</button>
+      <div class="cols">
+        <div>
+          {mode.value === 'sample' ? (
+            <div class="callout">
+              <p>{tr`You are looking at a made-up household. Bring in your own calendar when you want to see how it feels.`}</p>
+              <button class="primary small" onClick={() => go({ kind: 'connect' })}>{tr`Use my calendar`}</button>
+            </div>
+          ) : (
+            account.value && <SyncLine />
+          )}
+          <Stuck />
+          <Sets />
+          <ul class="cals">
+            {cals.map((c) => {
+              const on = !hidden.includes(c.id);
+              return (
+                <li key={c.id}>
+                  <label>
+                    <span class={`box${on ? ' on' : ''}`} style={`--c:${c.color}`}>
+                      <input type="checkbox" checked={on} onChange={() => toggleCalendar(c.id)} aria-label={tr`Show ${c.name}`} />
+                      <Icon name="check" size={15} />
+                    </span>
+                    <span class="cname">
+                      <b>{c.name}</b>
+                      <em>{sentence([c.shared ? (c.owner ? tr`shared with ${c.owner}` : tr`shared`) : '', alone.value.includes(c.id) ? tr`only on this device, too large for the others` : c.source === 'birthdays' ? tr`from your contacts` : c.source === 'feed' ? silent(c.id) || tr`subscribed` : c.locked ? tr`only looked at from here` : c.readOnly ? tr`view only` : '', c.id === defaultCalendar.value?.id ? tr`new events go here` : ''])}</em>
+                    </span>
+                  </label>
+                  <button class="round" onClick={() => go({ kind: 'calendar', id: c.id })} aria-label={tr`Options for ${c.name}`}>
+                    <Icon name="dots-three" size={22} />
+                  </button>
+                </li>
+              );
+            })}
+            {mode.value !== 'sample' && (
+              <>
+                <li class="addcal">
+                  <button onClick={() => go({ kind: 'connect' })}>
+                    <span class="box plus"><Icon name="cloud-arrow-up" size={16} /></span>
+                    {tr`Connect or import`}
+                  </button>
+                </li>
+                {account.value && !cals.some((c) => c.source === 'birthdays') && <WantBirthdays />}
+                <li class="addcal">
+                  {naming === null ? (
+                    <button onClick={() => setNaming('')}>
+                      <span class="box plus"><Icon name="plus" size={15} /></span>
+                      {together.value ? tr`New calendar, only in Eventide` : tr`New calendar, on this device only`}
+                    </button>
+                  ) : (
+                    <form onSubmit={(e) => { e.preventDefault(); if (naming.trim()) void newCalendar(naming.trim(), freshColor()); setNaming(null); }}>
+                      <span class="box plus"><Icon name="plus" size={15} /></span>
+                      <input ref={(x) => x?.focus()} value={naming} onInput={(e) => setNaming(e.currentTarget.value)} onBlur={() => !naming.trim() && setNaming(null)} placeholder={tr`Name it`} aria-label={tr`Name of the calendar`} />
+                      {naming.trim() && <button class="primary small">{tr`Add`}</button>}
+                    </form>
+                  )}
+                </li>
+              </>
+            )}
+          </ul>
         </div>
-      ) : (
-        account.value && <SyncLine />
-      )}
-      <Stuck />
-      <Sets />
-      <ul class="cals">
-        {cals.map((c) => {
-          const on = !hidden.includes(c.id);
-          return (
-            <li key={c.id}>
-              <label>
-                <span class={`box${on ? ' on' : ''}`} style={`--c:${c.color}`}>
-                  <input type="checkbox" checked={on} onChange={() => toggleCalendar(c.id)} aria-label={tr`Show ${c.name}`} />
-                  <Icon name="check" size={15} />
-                </span>
-                <span class="cname">
-                  <b>{c.name}</b>
-                  <em>{sentence([c.shared ? (c.owner ? tr`shared with ${c.owner}` : tr`shared`) : '', alone.value.includes(c.id) ? tr`only on this device, too large for the others` : c.source === 'birthdays' ? tr`from your contacts` : c.source === 'feed' ? silent(c.id) || tr`subscribed` : c.locked ? tr`only looked at from here` : c.readOnly ? tr`view only` : '', c.id === defaultCalendar.value?.id ? tr`new events go here` : ''])}</em>
-                </span>
-              </label>
-              <button class="round" onClick={() => go({ kind: 'calendar', id: c.id })} aria-label={tr`Options for ${c.name}`}>
-                <Icon name="dots-three" size={22} />
-              </button>
-            </li>
-          );
-        })}
-        {mode.value !== 'sample' && (
-          <>
-            <li class="addcal">
-              <button onClick={() => go({ kind: 'connect' })}>
-                <span class="box plus"><Icon name="cloud-arrow-up" size={16} /></span>
-                {tr`Connect or import`}
-              </button>
-            </li>
-            {account.value && !cals.some((c) => c.source === 'birthdays') && <WantBirthdays />}
-            <li class="addcal">
-              {naming === null ? (
-                <button onClick={() => setNaming('')}>
-                  <span class="box plus"><Icon name="plus" size={15} /></span>
-                  {together.value ? tr`New calendar, only in Eventide` : tr`New calendar, on this device only`}
-                </button>
-              ) : (
-                <form onSubmit={(e) => { e.preventDefault(); if (naming.trim()) void newCalendar(naming.trim(), freshColor()); setNaming(null); }}>
-                  <span class="box plus"><Icon name="plus" size={15} /></span>
-                  <input ref={(x) => x?.focus()} value={naming} onInput={(e) => setNaming(e.currentTarget.value)} onBlur={() => !naming.trim() && setNaming(null)} placeholder={tr`Name it`} aria-label={tr`Name of the calendar`} />
-                  {naming.trim() && <button class="primary small">{tr`Add`}</button>}
-                </form>
-              )}
-            </li>
-          </>
-        )}
-      </ul>
-      <ul class="rows">
-        {row('tray', tr`What’s new`, unread.value ? <b class="count">{unread.value}</b> : '', { kind: 'news' })}
-        {bin.value.length > 0 && row('trash', tr`Recently deleted`, String(bin.value.length), { kind: 'bin' })}
-        {row('users', tr`People`, drifting.length ? tr`${drifting.length > 1 ? tr`${drifting[0].name} and ${drifting.length - 1} more` : drifting[0].name} drifting` : '', { kind: 'people' })}
-        {row('clipboard-text', tr`Free times`, '', { kind: 'free', from: today.value })}
-        {wide.value && !PREVIEW && row('printer', tr`Print`, heading(), print)}
-        {row('bell', tr`Notifications`, bellState(), { kind: 'notify' })}
-        {row('palette', tr`Appearance`, <span class="ramp">{p.days.map((c, i) => <s key={i} style={`background:${toHex(c)}`} />)}<s style={`background:${toHex(p.today)}`} /></span>, { kind: 'themes' })}
-        {row('gear-six', tr`Settings`, '', { kind: 'settings' })}
-      </ul>
+        <ul class="rows">
+          {row('tray', tr`What’s new`, unread.value ? <b class="count">{unread.value}</b> : '', { kind: 'news' })}
+          {bin.value.length > 0 && row('trash', tr`Recently deleted`, String(bin.value.length), { kind: 'bin' })}
+          {row('users', tr`People`, drifting.length ? tr`a while since ${drifting.length > 1 ? tr`${drifting[0].name} and ${drifting.length - 1} more` : drifting[0].name}` : '', { kind: 'people' })}
+          {row('clipboard-text', tr`Free times`, '', { kind: 'free', from: today.value })}
+          {wide.value && !PREVIEW && row('printer', tr`Print`, heading(), print)}
+          {row('bell', tr`Notifications`, bellState(), { kind: 'notify' })}
+          {row('palette', tr`Appearance`, <span class="ramp">{p.days.map((c, i) => <s key={i} style={`background:${toHex(c)}`} />)}<s style={`background:${toHex(p.today)}`} /></span>, { kind: 'themes' })}
+          {row('gear-six', tr`Settings`, '', { kind: 'settings' })}
+        </ul>
+      </div>
     </Sheet>
   );
 }

@@ -3,6 +3,7 @@ import { contrast, toRgb } from '../src/core/color.ts';
 import { fills, mixedTheme, palette, skyFor, sunFor, THEMES } from '../src/core/theme.ts';
 import { knownPlaces, placeForZone, readForecast, sampleForecast, showers, showRain, showWind } from '../src/core/weather.ts';
 import { toDay } from '../src/core/cal.ts';
+import { lang } from '../src/core/words.ts';
 
 describe('themes', () => {
   const mixes = [0, 0.3, 0.6, 0.95].flatMap((depth) => [0, 1].flatMap((rich) => [30, 100, 200, 300].map((sea) => mixedTheme({ sea, today: (sea + 180) % 360, depth, rich }))));
@@ -98,6 +99,15 @@ describe('weather', () => {
     expect(names('', 'Europe/Berlin')).toEqual(['Berlin', 'Prague', 'Copenhagen']);
     expect(names('', 'Pacific/Auckland')[0]).toBe('Auckland');
     expect(names('os', 'Europe/Berlin')).toContain('Oslo');
+  });
+  it('calls cities by their Norwegian names, and finds them by either', () => {
+    lang.value = 'nb';
+    const names = (q: string) => knownPlaces(q, placeForZone('Europe/Copenhagen')).slice(0, 3).map((x) => `${x.name}, ${x.detail}`);
+    expect(names('')[0]).toBe('København, Europa');
+    expect([names('praha'), names('prag'), names('Cope')]).toEqual([['Praha, Europa'], ['Praha, Europa'], ['København, Europa']]);
+    expect(placeForZone('Africa/Cairo').name).toBe('Kairo');
+    lang.value = 'en';
+    expect(names('praha')).toEqual([]);
   });
   it('makes seasonal sample weather', () => {
     const oslo = placeForZone('Europe/Oslo');

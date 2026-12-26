@@ -11,7 +11,7 @@ import { Seg, Toggle } from '../ui/bits.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { install, offered } from '../ui/install.ts';
 import { through } from '../ui/keyboard.ts';
-import { mouse } from '../ui/motion.ts';
+import { desk, mouse } from '../ui/motion.ts';
 import { saveFile } from '../ui/save.ts';
 import { Sheet } from '../ui/Sheet.tsx';
 import { defaultCalendar, locale, names, place, pop, popAll, PREVIEW, push, say, set, settings, writable, zone, type ModuleId, type Settings as S } from '../state.ts';
@@ -33,7 +33,8 @@ export function SettingsSheet({ n, leaving }: { n: number; leaving?: boolean }) 
   const s = settings.value;
   const w = names.value;
   const own = TAKEN.filter((k) => s[k] !== null).length + Number(s.motion !== 'auto');
-  const [more, setMore] = useState(false);
+  // With a column of their own these are in nobody's way.
+  const [more, setMore] = useState(desk.value);
   type YesNo = 'auto' | 'true' | 'false';
   const three = (k: 'h12' | 'fahrenheit', label: string, no: string, yes: string) => (
     <div class="line"><span>{label}</span><Seg small label={label} value={String(s[k] ?? 'auto') as YesNo} options={[['auto', tr`Auto`], ['false', no], ['true', yes]]} onChange={(v) => set({ [k]: v === 'auto' ? null : v === 'true' })} /></div>
@@ -52,92 +53,97 @@ export function SettingsSheet({ n, leaving }: { n: number; leaving?: boolean }) 
   const here = HOLIDAY_COUNTRIES.find(([c]) => c === locale.value.region);
   return (
     <Sheet n={n} leaving={leaving} title={tr`Settings`} class="settings" tall>
-      <div class="group">
-        <button class="line" onClick={() => push({ kind: 'notify' })}><span>{tr`Notifications`}<em>{tr`reminders and changes`}</em></span><em>{bellState()}</em><Icon name="caret-right" size={14} /></button>
-      </div>
+      <div class="cols">
+        <div>
+          <div class="group">
+            <button class="line" onClick={() => push({ kind: 'notify' })}><span>{tr`Notifications`}<em>{tr`reminders and changes`}</em></span><em>{bellState()}</em><Icon name="caret-right" size={14} /></button>
+          </div>
 
-      <h3>{tr`New events`}</h3>
-      <div class="group">
-        <label class="line"><span>{tr`Calendar`}</span>
-          <select value={defaultCalendar.value?.id ?? ''} onChange={(e) => set({ defaultCal: e.currentTarget.value })}>
-            {writable.value.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-        </label>
-        <label class="line"><span>{tr`Length`}</span>
-          <select value={s.length} onChange={(e) => set({ length: Number(e.currentTarget.value) })}>{[15, 30, 45, 60, 90, 120].map((m) => <option key={m} value={m}>{span(m)}</option>)}</select>
-        </label>
-        <label class="line"><span>{tr`Alert`}</span>
-          <select value={s.alert ?? ''} onChange={(e) => set({ alert: e.currentTarget.value === '' ? null : Number(e.currentTarget.value) })}>
-            <option value="">{on.value && s.notify.usual !== null ? tr`As usual (${alarmText(-s.notify.usual || 0)})` : tr`None`}</option>
-            {[0, -5, -10, -15, -30, -60, -120, -1440].map((m) => <option key={m} value={m}>{alarmText(m)}</option>)}
-          </select>
-        </label>
-        {able.value && <button class="line" onClick={() => push({ kind: 'bases' })}><span>{tr`Home and work`}<em>{tr`for driving times`}</em></span><em class="ell">{(s.home ?? s.work)?.place.split(/[\n,]/)[0] ?? tr`Add`}</em><Icon name="caret-right" size={14} /></button>}
-      </div>
-      <p class="fine">{on.value ? tr`Alerts are saved inside the event, and Eventide rings them.` : tr`Alerts are saved inside the event. The iPhone’s own Calendar rings them, or Eventide itself once you turn on its notifications.`}</p>
-
-      <h3>{tr`What is shown`}</h3>
-      <div class="group">
-        <div class="line"><span>{tr`Hours`}</span><span class="pair">{hours('dayFrom', 0, 12)}{hours('dayTo', 15, 24)}</span></div>
-        {flag('once', tr`Show the same event once`, tr`when it is in several calendars`)}
-        <button class="line" onClick={() => push({ kind: 'place' })}><span>{tr`Place`}<em>{tr`for the sun, the weather and addresses`}</em></span><em class="ell">{place.value.name}</em><Icon name="caret-right" size={14} /></button>
-        <button class="line" onClick={() => { popAll(); push({ kind: 'themes', part: 'layout' }); }}><span>{tr`Layout`}<em>{tr`the sky, the text, weather and week numbers`}</em></span><Icon name="caret-right" size={14} /></button>
-      </div>
-
-      <h3>{tr`Language and region`}</h3>
-      <div class="group">
-        <button class="line fold" aria-expanded={more} onClick={() => setMore(!more)}>
-          <span>{own ? tr`${own} chosen here, the rest as on this device` : tr`As on this device`}<em>{tr`language, clock, degrees, holidays and time zone`}</em></span>
-          <Icon name="caret-right" size={14} />
-        </button>
-        {more && (
-          <>
-            <label class="line"><span>{tr`Language`}</span>
-              <select value={s.lang ?? ''} onChange={(e) => set({ lang: (e.currentTarget.value || null) as S['lang'] })}>
-                <option value="">{tr`Automatic (${LANGS.find(([l]) => l === langOf(locale.value.tag))![1]})`}</option>
-                {LANGS.map(([l, name]) => <option key={l} value={l}>{name}</option>)}
+          <h3>{tr`New events`}</h3>
+          <div class="group">
+            <label class="line"><span>{tr`Calendar`}</span>
+              <select value={defaultCalendar.value?.id ?? ''} onChange={(e) => set({ defaultCal: e.currentTarget.value })}>
+                {writable.value.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select>
             </label>
-            {lang.value === 'en' && !/^en/i.test(locale.value.tag) && flag('phoneWords', tr`Dates in this device’s language`)}
-            {three('h12', tr`Clock`, tr`24 h`, tr`12 h`)}
-            {three('fahrenheit', tr`Degrees`, '°C', '°F')}
-            <label class="line"><span>{tr`Week starts on`}</span>
-              <select value={s.weekStart ?? 'auto'} onChange={(e) => set({ weekStart: e.currentTarget.value === 'auto' ? null : Number(e.currentTarget.value) })}>
-                <option value="auto">{tr`Automatic (${within(w.wd(locale.value.weekStart, 'long'))})`}</option>
-                {[0, 5, 6].map((d) => <option key={d} value={d}>{w.wd(d, 'long')}</option>)}
+            <label class="line"><span>{tr`Length`}</span>
+              <select value={s.length} onChange={(e) => set({ length: Number(e.currentTarget.value) })}>{[15, 30, 45, 60, 90, 120].map((m) => <option key={m} value={m}>{span(m)}</option>)}</select>
+            </label>
+            <label class="line"><span>{tr`Alert`}</span>
+              <select value={s.alert ?? ''} onChange={(e) => set({ alert: e.currentTarget.value === '' ? null : Number(e.currentTarget.value) })}>
+                <option value="">{on.value && s.notify.usual !== null ? tr`As usual (${alarmText(-s.notify.usual || 0)})` : tr`None`}</option>
+                {[0, -5, -10, -15, -30, -60, -120, -1440].map((m) => <option key={m} value={m}>{alarmText(m)}</option>)}
               </select>
             </label>
-            <label class="line"><span>{tr`Holidays`}</span>
-              <select value={s.holidays ?? 'auto'} onChange={(e) => set({ holidays: e.currentTarget.value === 'auto' ? null : e.currentTarget.value })}>
-                <option value="auto">{here ? tr`Automatic (${country(here[0], here[1])})` : tr`Automatic`}</option>
-                <option value="">{tr`None¦holidays`}</option>
-                {HOLIDAY_COUNTRIES.map(([c, name]) => <option key={c} value={c}>{country(c, name)}</option>)}
-              </select>
-            </label>
-            <label class="line"><span>{tr`Time zone`}</span>
-              <select value={s.tz ?? ''} onChange={(e) => set({ tz: e.currentTarget.value || null })}>
-                <option value="">{tr`Automatic (${deviceZoneId().split('/').pop()!.replace(/_/g, ' ')})`}</option>
-                {zones().map((z) => <option key={z} value={z}>{z.replace(/_/g, ' ')}</option>)}
-              </select>
-            </label>
-            <div class="line"><span>{tr`Movement`}</span><Seg small label={tr`Movement`} value={s.motion} options={[['auto', tr`Auto`], ['full', tr`Full`], ['less', tr`Less`]]} onChange={(v) => set({ motion: v })} /></div>
-          </>
-        )}
-      </div>
+            {able.value && <button class="line" onClick={() => push({ kind: 'bases' })}><span>{tr`Home and work`}<em>{tr`for driving times`}</em></span><em class="ell">{(s.home ?? s.work)?.place.split(/[\n,]/)[0] ?? tr`Add`}</em><Icon name="caret-right" size={14} /></button>}
+          </div>
+          <p class="fine">{on.value ? tr`Alerts are saved inside the event, and Eventide rings them.` : tr`Alerts are saved inside the event. The iPhone’s own Calendar rings them, or Eventide itself once you turn on its notifications.`}</p>
 
-      <h3>{tr`Your data`}</h3>
-      <div class="group">
-        <button class="line" onClick={() => push({ kind: 'connect' })}><span>{tr`Calendars and accounts`}</span><Icon name="caret-right" size={14} /></button>
-        <button class="line" onClick={async () => { const b = backup(); if (!(await saveFile(b.name, b.text))) say(tr`Saving is not possible here`); }}><span>{tr`Save a copy`}<em>{tr`one .ics file with everything`}</em></span><Icon name="export" size={18} /></button>
-      </div>
-
-      {(mouse.value || offered.value) && (
-        <div class="group">
-          {offered.value && <button class="line" onClick={install}><span>{tr`Install on this device`}<em>{tr`a window and an icon of its own`}</em></span><Icon name="download-simple" size={18} /></button>}
-          {mouse.value && <button class="line" onClick={() => push({ kind: 'keys' })}><span>{tr`Keyboard and mouse`}<em>{tr`everything they can do here`}</em></span><kbd>?</kbd></button>}
+          <h3>{tr`What is shown`}</h3>
+          <div class="group">
+            <div class="line"><span>{tr`Hours`}</span><span class="pair">{hours('dayFrom', 0, 12)}{hours('dayTo', 15, 24)}</span></div>
+            {flag('once', tr`Show the same event once`, tr`when it is in several calendars`)}
+            <button class="line" onClick={() => push({ kind: 'place' })}><span>{tr`Place`}<em>{tr`for the sun, the weather and addresses`}</em></span><em class="ell">{place.value.name}</em><Icon name="caret-right" size={14} /></button>
+            <button class="line" onClick={() => { popAll(); push({ kind: 'themes', part: 'layout' }); }}><span>{tr`Layout`}<em>{tr`the sky, the text, weather and week numbers`}</em></span><Icon name="caret-right" size={14} /></button>
+          </div>
         </div>
-      )}
-      <p class="fine about">Eventide 1.7. {tr`Forecasts by Open-Meteo, addresses and driving times by OpenStreetMap, icons by Phosphor. Sun, moon and holidays are worked out on the device.`}</p>
+        <div>
+          <h3>{tr`Language and region`}</h3>
+          <div class="group">
+            <button class="line fold" aria-expanded={more} onClick={() => setMore(!more)}>
+              <span>{own ? tr`${own} chosen here, the rest as on this device` : tr`As on this device`}<em>{tr`language, clock, degrees, holidays and time zone`}</em></span>
+              <Icon name="caret-right" size={14} />
+            </button>
+            {more && (
+              <>
+                <label class="line"><span>{tr`Language`}</span>
+                  <select value={s.lang ?? ''} onChange={(e) => set({ lang: (e.currentTarget.value || null) as S['lang'] })}>
+                    <option value="">{tr`Automatic (${LANGS.find(([l]) => l === langOf(locale.value.tag))![1]})`}</option>
+                    {LANGS.map(([l, name]) => <option key={l} value={l}>{name}</option>)}
+                  </select>
+                </label>
+                {lang.value === 'en' && !/^en/i.test(locale.value.tag) && flag('phoneWords', tr`Dates in this device’s language`)}
+                {three('h12', tr`Clock`, tr`24 h`, tr`12 h`)}
+                {three('fahrenheit', tr`Degrees`, '°C', '°F')}
+                <label class="line"><span>{tr`Week starts on`}</span>
+                  <select value={s.weekStart ?? 'auto'} onChange={(e) => set({ weekStart: e.currentTarget.value === 'auto' ? null : Number(e.currentTarget.value) })}>
+                    <option value="auto">{tr`Automatic (${within(w.wd(locale.value.weekStart, 'long'))})`}</option>
+                    {[0, 5, 6].map((d) => <option key={d} value={d}>{w.wd(d, 'long')}</option>)}
+                  </select>
+                </label>
+                <label class="line"><span>{tr`Holidays`}</span>
+                  <select value={s.holidays ?? 'auto'} onChange={(e) => set({ holidays: e.currentTarget.value === 'auto' ? null : e.currentTarget.value })}>
+                    <option value="auto">{here ? tr`Automatic (${country(here[0], here[1])})` : tr`Automatic`}</option>
+                    <option value="">{tr`None¦holidays`}</option>
+                    {HOLIDAY_COUNTRIES.map(([c, name]) => <option key={c} value={c}>{country(c, name)}</option>)}
+                  </select>
+                </label>
+                <label class="line"><span>{tr`Time zone`}</span>
+                  <select value={s.tz ?? ''} onChange={(e) => set({ tz: e.currentTarget.value || null })}>
+                    <option value="">{tr`Automatic (${deviceZoneId().split('/').pop()!.replace(/_/g, ' ')})`}</option>
+                    {zones().map((z) => <option key={z} value={z}>{z.replace(/_/g, ' ')}</option>)}
+                  </select>
+                </label>
+                <div class="line"><span>{tr`Movement`}</span><Seg small label={tr`Movement`} value={s.motion} options={[['auto', tr`Auto`], ['full', tr`Full`], ['less', tr`Less`]]} onChange={(v) => set({ motion: v })} /></div>
+              </>
+            )}
+          </div>
+
+          <h3>{tr`Your data`}</h3>
+          <div class="group">
+            <button class="line" onClick={() => push({ kind: 'connect' })}><span>{tr`Calendars and accounts`}</span><Icon name="caret-right" size={14} /></button>
+            <button class="line" onClick={async () => { const b = backup(); if (!(await saveFile(b.name, b.text))) say(tr`Saving is not possible here`); }}><span>{tr`Save a copy`}<em>{tr`one .ics file with everything`}</em></span><Icon name="export" size={18} /></button>
+          </div>
+
+          {(mouse.value || offered.value) && (
+            <div class="group">
+              {offered.value && <button class="line" onClick={install}><span>{tr`Install on this device`}<em>{tr`a window and an icon of its own`}</em></span><Icon name="download-simple" size={18} /></button>}
+              {mouse.value && <button class="line" onClick={() => push({ kind: 'keys' })}><span>{tr`Keyboard and mouse`}<em>{tr`everything they can do here`}</em></span><kbd>?</kbd></button>}
+            </div>
+          )}
+          <p class="fine about">Eventide 1.7. {tr`Forecasts by Open-Meteo, addresses and driving times by OpenStreetMap, icons by Phosphor. Sun, moon and holidays are worked out on the device.`}</p>
+        </div>
+      </div>
     </Sheet>
   );
 }

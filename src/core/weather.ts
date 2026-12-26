@@ -2,6 +2,7 @@
 import { DAY_MS, fromDay, type Day } from './cal.ts';
 import { seeded } from './waves.ts';
 import { sunTimes } from './astro.ts';
+import { tr } from './words.ts';
 
 export type Sky = 'clear' | 'partly' | 'cloud' | 'fog' | 'drizzle' | 'rain' | 'sleet' | 'snow' | 'storm';
 
@@ -208,7 +209,7 @@ export function sampleForecast(place: Place, today: Day, offset: number): Foreca
 }
 
 /** A sensible starting place from the clock, so nothing has to ask for location. */
-const CITIES: Record<string, [string, number, number]> = {
+export const CITIES: Record<string, [string, number, number]> = {
   'Europe/Oslo': ['Oslo', 59.91, 10.75], 'Europe/Stockholm': ['Stockholm', 59.33, 18.07], 'Europe/Copenhagen': ['Copenhagen', 55.68, 12.57], 'Europe/Helsinki': ['Helsinki', 60.17, 24.94],
   'Atlantic/Reykjavik': ['Reykjavík', 64.15, -21.94], 'Europe/London': ['London', 51.51, -0.13], 'Europe/Dublin': ['Dublin', 53.35, -6.26], 'Europe/Amsterdam': ['Amsterdam', 52.37, 4.9],
   'Europe/Brussels': ['Brussels', 50.85, 4.35], 'Europe/Paris': ['Paris', 48.86, 2.35], 'Europe/Berlin': ['Berlin', 52.52, 13.4], 'Europe/Zurich': ['Zürich', 47.37, 8.54],
@@ -233,15 +234,15 @@ export function knownPlaces(q: string, here?: Place): (Place & { detail: string 
   const want = f(q.trim());
   const seen = new Set<string>();
   return Object.entries(CITIES)
-    .filter(([, [name]]) => f(name).startsWith(want) && !seen.has(name) && seen.add(name))
-    .map(([tz, [name, lat, lon]]) => ({ name, lat, lon, detail: tz.split('/')[0] }))
+    .filter(([, [name]]) => [name, tr(name)].some((x) => f(x).startsWith(want)) && !seen.has(name) && seen.add(name))
+    .map(([tz, [name, lat, lon]]) => ({ name: tr(name), lat, lon, detail: tr(tz.split('/')[0]) }))
     .sort((a, b) => (here && !want ? far(a, here) - far(b, here) : a.name.localeCompare(b.name)));
 }
 /** Enough of a distance to put places in order. */
 const far = (a: Place, b: Place) => Math.hypot(a.lat - b.lat, ((((a.lon - b.lon + 540) % 360) - 180) * Math.cos(((a.lat + b.lat) / 360) * Math.PI)));
 export function placeForZone(tz: string): Place {
   const c = CITIES[tz] ?? CITIES['Europe/London'];
-  return { name: c[0], lat: c[1], lon: c[2] };
+  return { name: tr(c[0]), lat: c[1], lon: c[2] };
 }
 
 export const showTemp = (c: number, f: boolean): string => {

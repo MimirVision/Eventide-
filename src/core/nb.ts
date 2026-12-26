@@ -444,7 +444,7 @@ export const NB: Record<string, string> = {
 
   // ---------------------------------------------------------------- people
   People: 'Folk',
-  '{0} drifting': 'lenge siden {0}',
+  'a while since {0}': 'lenge siden {0}',
   '{0} and {1} more': '{0} og {1} til',
   'Keep in touch': 'Hold kontakten',
   'Worked out on this device, from names in your events.': 'Regnet ut på denne enheten, fra navn i hendelsene dine.',
@@ -972,4 +972,9 @@ export const NB: Record<string, string> = {
   'Coffee with Maya': 'Kaffe med Maya', Physio: 'Fysio', Yoga: 'Yoga', 'Lunch with Nina': 'Lunsj med Nina', Library: 'Biblioteket', 'Football with Jonas': 'Fotball med Jonas', 'Drinks with Priya': 'Et glass med Priya', 'Bike service': 'Sykkelservice', Vet: 'Dyrlege',
   Brunch: 'Brunsj', Playground: 'Lekeplassen', Museum: 'Museum', Garden: 'Hagearbeid', 'Dinner with the Parkers': 'Middag med naboene', Market: 'Torghandel', Cinema: 'Kino', Hike: 'Fjelltur', 'Paint the hall': 'Male gangen',
   'Flea market': 'Loppemarked', 'Old Square': 'Gamle torg',
+
+  // --- cities with a name of their own in Norwegian (core/weather.ts), and where they are
+  Copenhagen: 'København', Helsinki: 'Helsingfors', 'Reykjavík': 'Reykjavik', Brussels: 'Brussel', Vienna: 'Wien', Prague: 'Praha', Warsaw: 'Warszawa',
+  Rome: 'Roma', Athens: 'Athen', Bucharest: 'Bucuresti', Moscow: 'Moskva', Cairo: 'Kairo', 'Mexico City': 'Mexico by', 'Hong Kong': 'Hongkong',
+  Europe: 'Europa', America: 'Amerika', Africa: 'Afrika', Atlantic: 'Atlanterhavet', Pacific: 'Stillehavet',
 };

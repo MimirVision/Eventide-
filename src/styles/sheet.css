@@ -243,6 +243,8 @@ input[type=date]::-webkit-calendar-picker-indicator, input[type=time]::-webkit-c
 .rows button { width: 100%; min-height: 52px; display: flex; align-items: center; gap: 14px; font-size: 17px; font-weight: 540; }
 .rows em { margin-left: auto; font-size: 15px; font-weight: 450; opacity: .88; text-align: right; }
 .rows em:empty { flex: 1; }
+/* Below the calendars their words begin where the names do. */
+.menusheet .rows button > svg:first-child { flex: none; width: 28px; }
 .ramp { display: flex; border-radius: 6px; overflow: hidden; }
 .ramp s { width: 11px; height: 20px; }
 .cals { padding-bottom: 8px; }
@@ -454,6 +456,8 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bord
 @media (min-width: 780px) and (min-height: 560px) {
   .sheet { left: 50%; right: auto; width: 468px; margin-left: -234px; bottom: auto; top: 50%; translate: 0 -50%; max-height: min(760px, calc(100% - 48px)); border-radius: 30px; box-shadow: 0 30px 90px rgb(0 0 0 / .4); overflow: clip; }
   .layer.tall .sheet { height: min(760px, calc(100% - 48px)); }
+  /* As high as what was found, and the line one types in keeps its place. */
+  .layer.search .sheet { --top: max(24px, 50% - 340px); top: var(--top); translate: none; height: auto; max-height: calc(100% - var(--top) - 24px); }
   .sheet, .quick { outline: 1px solid light-dark(transparent, rgb(255 255 255 / .16)); outline-offset: -1px; }
   /* A mouse cannot push these sideways. */
   .tcards { display: grid; grid-template-columns: repeat(4, 88px); justify-content: space-between; gap: 14px 0; margin: 0; padding: 6px 0; overflow: visible; }
@@ -503,6 +507,11 @@ kbd { display: inline-grid; place-items: center; min-width: 25px; height: 23px; 
   .editor .sheet-body > .group.when { grid-area: 3 / 1 / span 4; }
   .editor .sheet-body > p { grid-column: 2; }
   .editor .sheet-foot { padding-inline: 26px; }
+  /* Two columns, and all of it in sight. */
+  .layer:is(.menusheet, .settings:not(.notify)) .sheet { width: 860px; margin-left: -430px; height: auto; }
+  .layer.settings:not(.notify) .sheet { --top: max(24px, 50% - 410px); top: var(--top); translate: none; max-height: calc(100% - var(--top) - 24px); }
+  .cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 34px; align-items: start; }
+  .settings .cols > div > h3:first-child { padding-top: 0; }
 }
 .card-head { position: relative; z-index: 1; display: flex; align-items: flex-start; gap: 10px; padding: 12px 12px 6px 20px; }
 .card-head .ecal { flex: 1; min-width: 0; padding: 7px 0 0; font-size: 14.500px; line-height: 19px; }
