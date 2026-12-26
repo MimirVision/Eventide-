@@ -119,9 +119,12 @@ function Hours({ first, len, w, h }: { first: Day; len: number; w: number; h: nu
   const TOP = low ? 56 : wide.value ? 110 : 96;
   const most = low ? 14 : 26;
   const amp = wave(most, most);
-  const bars = allDay(days);
-  const lanes = low ? 2 : 3;
-  const strip = bars.length ? Math.min(lanes, Math.max(...bars.map((b) => b.lane + 1))) * BAR + 4 : 0;
+  const roomy = !low && (wide.value || len === 3);
+  const lanes = low ? 2 : desk.value ? Math.min(6, Math.max(3, Math.floor((h - TOP) / 5 / BAR))) : 3;
+  // What a public holiday is called stands there as well, where a column is wide enough to read it.
+  const { bars, more } = fitting(allDay(days, (r) => r.kind !== 'event' && !r.late && (roomy || r.kind !== 'holiday')), len, lanes);
+  const used = more.some(Boolean) ? lanes : Math.max(0, ...bars.map((b) => b.lane + 1));
+  const strip = used ? used * BAR + 4 : 0;
   // Where a window is higher than the hours need, they take all of it.
   const px = desk.value ? Math.max(hourPx(), Math.floor((h - TOP - strip - 18) / (range[1] - range[0]))) : hourPx();
 
@@ -200,9 +203,18 @@ function Hours({ first, len, w, h }: { first: Day; len: number; w: number; h: nu
         })}
       </div>
       <div class="wall" style={`top:${TOP}px;left:${lead}px;right:${end}px;height:${strip}px`}>
-        {bars.filter((b) => b.lane < lanes).map((b) => (
-          <button key={b.occ.id} data-occ={b.occ.id} class={`abar${b.to > b.from || len === 3 || wide.value ? ' long' : ''}${carried.value === b.occ.id ? ' lifted' : ''}`} onClick={() => push({ kind: 'event', occ: b.occ })} style={`left:${(b.from / len) * 100}%;width:calc(${((b.to - b.from + 1) / len) * 100}% - 3px);top:${b.lane * BAR}px;${tint(b.occ)};color:${dayInk(first + b.from)};--blk:${dayBlock(first + b.from)}`}>
-            {b.text}
+        {bars.map((b) => {
+          const at = `left:${(b.from / len) * 100}%;width:calc(${((b.to - b.from + 1) / len) * 100}% - 3px);top:${b.lane * BAR}px;color:${dayInk(first + b.from)}`;
+          if (!b.occ) return <span key={b.key} class="abar plain long" style={at}>{b.text}</span>;
+          return (
+            <button key={b.key} data-occ={b.occ.id} class={`abar${b.to > b.from || roomy ? ' long' : ''}${carried.value === b.occ.id ? ' lifted' : ''}`} onClick={() => push({ kind: 'event', occ: b.occ! })} style={`${at};${tint(b.occ)};--blk:${dayBlock(first + b.from)}`}>
+              {b.text}
+            </button>
+          );
+        })}
+        {days.map((d, i) => more[i] > 0 && (
+          <button key={`m${d}`} data-day={d} class="abar plain over" onClick={(e) => openDay(d, e.currentTarget)} style={`left:${(i / len) * 100}%;width:calc(${100 / len}% - 3px);top:${(lanes - 1) * BAR}px;color:${dayInk(d)}`} aria-label={`${tr`${more[i]} more`}, ${n.full(d)}`}>
+            {roomy ? tr`${more[i]} more` : `+${more[i]}`}
           </button>
         ))}
       </div>
@@ -215,21 +227,23 @@ function Hours({ first, len, w, h }: { first: Day; len: number; w: number; h: nu
 }
 
 interface Bar {
-  occ: Occ;
+  key: string;
+  /** Not for a public holiday. */
+  occ?: Occ;
   text: string;
   from: number;
   to: number;
   lane: number;
 }
 /** Each on the first line that is free on all its days, the longest first. */
-function allDay(days: Day[], want = (r: Row) => r.kind !== 'event' && r.kind !== 'holiday' && !r.late): Bar[] {
+function allDay(days: Day[], want: (r: Row) => boolean): Bar[] {
   const seen = new Map<string, Bar>();
   days.forEach((d, i) => {
     for (const r of rowsFor(d)) {
-      if (!r.occ || !want(r)) continue;
+      if (!want(r)) continue;
       const b = seen.get(r.key);
       if (b) b.to = i;
-      else seen.set(r.key, { occ: r.occ, text: r.text, from: i, to: i, lane: 0 });
+      else seen.set(r.key, { key: r.key, occ: r.occ, text: r.text, from: i, to: i, lane: 0 });
     }
   });
   const out = [...seen.values()].sort((a, b) => b.to - b.from - (a.to - a.from) || a.from - b.from);
@@ -241,6 +255,17 @@ function allDay(days: Day[], want = (r: Row) => r.kind !== 'event' && r.kind !==
     b.lane = k;
   }
   return out;
+}
+/** Those there are lines for, and how many more each day has. Where some are left out, the last line of the day says so. */
+function fitting(all: Bar[], len: number, lanes: number): { bars: Bar[]; more: number[] } {
+  const out = new Set(all.filter((b) => b.lane >= lanes));
+  const on = (i: number) => [...out].filter((b) => b.from <= i && b.to >= i).length;
+  // What stands on that line makes room, and with it goes the line of its other days.
+  for (let n = 0; n < out.size; ) {
+    n = out.size;
+    for (const b of all) if (b.lane === lanes - 1 && Array.from({ length: b.to - b.from + 1 }, (_, i) => on(b.from + i)).some(Boolean)) out.add(b);
+  }
+  return { bars: all.filter((b) => !out.has(b)), more: Array.from({ length: len }, (_, i) => on(i)) };
 }
 
 /** From line to line in a card (see --line in the styles), and how many stays have a line down its edge. */
@@ -255,7 +280,7 @@ function Cards({ first }: { first: Day }) {
   const [list, size] = useSize<HTMLUListElement>(); // all cards have the same room
   const max = Math.max(1, Math.floor(size.h / (desk.value ? BROAD : LINE)));
   // A stay is named where it begins, on the first card and today. The others show that it goes on by a line along their edge.
-  const lines = new Map(allDay(Array.from({ length: 7 }, (_, i) => first + i), isBar).filter((b) => b.lane < EDGE).map((b) => [b.occ.id, b.lane]));
+  const lines = new Map(allDay(Array.from({ length: 7 }, (_, i) => first + i), isBar).filter((b) => b.lane < EDGE).map((b) => [b.key, b.lane]));
   // What is left of the week: its working days, or the weekend once those are over.
   const running = first <= t && first + 6 >= t;
   const left = Array.from({ length: 7 }, (_, i) => first + i).filter((d) => !running || d >= t);

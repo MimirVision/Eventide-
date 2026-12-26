@@ -2738,6 +2738,66 @@ part('a day in a very wide window', async ({ page, check }) => {
   check('and back to today', await until(async () => /Today/.test(await hero())), await hero());
 }, { ...COMPUTER, viewport: { width: 3440, height: 1440 } });
 
+/** How many things for a whole day a week tells of on each of its days: those with a line of their own, and those it only counts. */
+const told = (page) =>
+  page.evaluate(() => {
+    const week = document.querySelector('.week .page:not([inert])');
+    const bars = [...week.querySelectorAll('.wall > :not(.over)')].map((e) => e.getBoundingClientRect());
+    return [...week.querySelectorAll('.wday')].map((e) => {
+      const r = e.getBoundingClientRect();
+      const x = r.left + r.width / 2;
+      return bars.filter((b) => b.left < x && b.right > x).length + Number(week.querySelector(`.over[data-day="${e.dataset.day}"]`)?.innerText.match(/\d+/)[0] ?? 0);
+    });
+  });
+const crowd = async (page, check) => {
+  const add = async (text) => {
+    await page.keyboard.press('n');
+    await page.getByLabel('Describe it').fill(text);
+    await sleep(120);
+    await page.keyboard.press('Enter');
+    await page.getByLabel('Describe it').waitFor({ state: 'detached' });
+  };
+  const over = page.locator('.week .page:not([inert]) .over');
+  const thursday = page.locator('.week .page:not([inert]) .over[data-day="20811"]');
+  const before = await told(page);
+  for (const t of ['Fair', 'Flag day', 'Aunt visits', 'Market', 'Parade']) await add(`${t} 24 December all day`);
+  const one = before.map((n, i) => n + (i === 3 ? 5 : 0));
+  check('five more on one day, and none is lost', await until(async () => `${await told(page)}` === `${one}`), `${before} -> ${await told(page)}`);
+  check('there is a count of what has no line', (await over.count()) === 1, `${await over.count()}`);
+  for (const t of ['Course A', 'Course B', 'Course C']) await add(`${t} 23 December to 26 December`);
+  const all = one.map((n, i) => n + (i > 1 && i < 6 ? 3 : 0));
+  check('the same with some of several days', await until(async () => `${await told(page)}` === `${all}`), `${one} -> ${await told(page)}`);
+  const free = await page.evaluate(() => {
+    const [bars, counts] = ['.wall > :not(.over)', '.over'].map((css) => [...document.querySelectorAll(`.week .page:not([inert]) ${css}`)].map((e) => e.getBoundingClientRect()));
+    return counts.every((a) => bars.every((b) => b.right <= a.left + 1 || b.left >= a.right - 1 || b.bottom <= a.top + 1 || b.top >= a.bottom - 1));
+  });
+  check('and no count lies on something else', free);
+  return thursday;
+};
+
+part('more on a day than the week has lines for', async ({ page, check }) => {
+  await page.keyboard.press('w');
+  await sleep(900);
+  const listed = await page.locator('.timeline .ln.hol').first().innerText();
+  const names = await page.locator('.week .page:not([inert]) .wall .plain').allInnerTexts();
+  check('a public holiday has its name there', names.includes(listed), `${listed} | ${names}`);
+  const over = await crowd(page, check);
+  check('it says so in words', /^\d+ more$/.test(await over.innerText()), await over.innerText());
+  await over.click();
+  check('a click on it opens the day', await until(async () => /^24 Thursday/.test((await page.locator('.dayroom .page:not([inert]) .hero').innerText().catch(() => '')).replace(/\s+/g, ' '))));
+}, COMPUTER);
+
+part('more on a day than the week has lines for, on a phone', async ({ page, check }) => {
+  await page.keyboard.press('w');
+  await sleep(700);
+  await page.locator('.week').getByRole('radio', { name: 'Hours' }).tap();
+  await sleep(900);
+  const over = await crowd(page, check);
+  check('in short', /^\+\d+$/.test(await over.innerText()), await over.innerText());
+  await over.tap();
+  check('a tap on it opens the day', await until(async () => /^24 Thursday/.test((await page.locator('.dayroom .page:not([inert]) .hero').innerText().catch(() => '')).replace(/\s+/g, ' '))));
+});
+
 part('a card has text, and the app can be installed', async ({ page, check }) => {
   const card = page.locator('.layer.event .sheet');
   await page.locator('.timeline .name', { hasText: 'Concert in' }).first().click();
