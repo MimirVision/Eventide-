@@ -22,15 +22,13 @@ import { onHold } from '../ui/press.ts';
 import { Swell } from '../ui/swell.ts';
 import { Tide } from '../ui/Tide.tsx';
 import { toHex } from '../core/color.ts';
-import { canEdit, dayBg, dayInk, fahrenheit, focus, forecast, landing, names, openDay, openedDay, push, set, settings, show, store, tintChrome, today, view, weekStart } from '../state.ts';
+import { canEdit, dayBg, dayInk, fahrenheit, focus, forecast, landing, names, only, openDay, openedDay, push, set, settings, show, store, tintChrome, today, view, weekStart } from '../state.ts';
 import { dayMenu, eventMenu } from './actions.ts';
 import { carried, carriedFrom, carry, dayUnder, dropDay, holdEvents, newOn, planned, type Trip } from './drop.ts';
 import { Cake, Crumb, Dot } from './Dot.tsx';
 import { colorOf, firstLines, foremost, inLines, isBar, rowsFor, tint, type Row } from './rows.ts';
 import { sky, skyVars, Stars } from './Sky.tsx';
 
-/** One calendar on its own, or null for all. Shared with the year view. */
-export const only = signal<string | null>(null);
 const RANGE = 100 * 12;
 
 export function dayInMonth(index: number, near: Day): Day {

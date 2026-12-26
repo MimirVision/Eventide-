@@ -11,11 +11,14 @@ const SIGNS: Record<string, string> = { ArrowLeft: '←', ArrowRight: '→', Esc
 
 export function tips(e: PointerEvent): void {
   if (e.pointerType !== 'mouse') return;
-  const el = (e.target as Element).closest<HTMLElement>('[data-occ], button');
+  const at = e.target as Element;
+  // The list says it all already, unless a title is cut off there.
+  const line = at.closest<HTMLElement>('.ln[data-occ]');
+  const cut = line && [...line.querySelectorAll('.name span')].some((x) => x.scrollWidth > x.clientWidth);
+  const el = cut ? line : at.closest<HTMLElement>('[data-occ], button');
   if (!el) return;
   if (el.dataset.occ) {
-    // The list says it all already.
-    const home = el.matches('.tt, .blk, .abar, .wcard li') && (el.closest<HTMLElement>('[data-day]') ?? dayUnder(e.clientX, e.clientY));
+    const home = (cut || el.matches('.tt, .blk, .abar, .wcard li')) && (el.closest<HTMLElement>('[data-day]') ?? dayUnder(e.clientX, e.clientY));
     const o = home && store.occurrence(el.dataset.occ, Number(home.dataset.day));
     if (o) el.title = [plainTitle(o.ev.title), whenText(o, true), whereOf(o, true)].filter(Boolean).join('\n');
     return;

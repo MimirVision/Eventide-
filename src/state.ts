@@ -20,7 +20,7 @@ import { account } from './data/account.ts';
 import type { Found } from './data/library.ts';
 import { besideEvent, type Anchor } from './ui/beside.ts';
 import { tap } from './ui/feel.ts';
-import { motionPref, prefersDark, wide } from './ui/motion.ts';
+import { desk, motionPref, prefersDark, wide } from './ui/motion.ts';
 import type { ByHand } from './views/Quick.tsx';
 
 export const PREVIEW: boolean = typeof __PREVIEW__ !== 'undefined' && __PREVIEW__;
@@ -631,12 +631,23 @@ export function commit(changes: Change[], text: string, at?: { day: Day; carried
   say(text, { label: tr`Undo`, run: undo });
 }
 
+/** Only this calendar is shown in the month and the year, and in the week of a large screen, where there is room to say so. */
+export const only = signal<string | null>(null);
+effect(() => {
+  const id = only.value;
+  if (id && (settings.value.hidden.includes(id) || !store.calendars.value.some((c) => c.id === id))) only.value = null;
+});
+/** The same as `only`, where it is in force. */
+export const lookedAt = (): string | null => (openedDay.peek() || view.peek() === 'timeline' || (view.peek() === 'week' && !desk.peek()) ? null : only.peek());
+/** While one calendar is looked at, that is where new events go. */
+export const aimedAt = (): Calendar | undefined => writable.peek().find((c) => c.id === lookedAt());
+
 export function blankDraft(day: Day, from?: number, to?: number): Draft {
   const s = settings.value;
   let start = from;
   if (start === undefined) start = day === today.value ? Math.min(23 * 60, Math.ceil((nowMin.value + 5) / 30) * 30) : 9 * 60;
   return {
-    title: '', calId: defaultCalendar.value?.id ?? '', allDay: false, tz: zone.value.id,
+    title: '', calId: (aimedAt() ?? defaultCalendar.value)?.id ?? '', allDay: false, tz: zone.value.id,
     start: day * DAY_MS + start * 60_000, end: day * DAY_MS + (to ?? start + s.length) * 60_000,
     place: '', geo: null, notes: '', url: '', rule: null, alarms: s.alert === null ? [] : [s.alert], travel: 0,
   };
@@ -655,6 +666,7 @@ export function addDraft(d: Draft, text?: string): void {
   // The calendar it was meant for may have gone while it was being written.
   if (!store.calendar(d.calId)) d = { ...d, calId: defaultCalendar.value?.id ?? '' };
   if (!d.calId) return say(tr`There is no calendar to put it in`);
+  if (lookedAt() && lookedAt() !== d.calId) only.value = null; // what is new is seen
   const { uid, ics } = createIcs(d);
   const n = names.value;
   const day = dayOf(d);

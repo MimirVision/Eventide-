@@ -3,7 +3,7 @@ import type { Day } from '../core/cal.ts';
 import { callOf } from '../core/notes.ts';
 import type { Occ } from '../core/types.ts';
 import { lang, tr } from '../core/words.ts';
-import { busy, dayOnShow, deleteOcc, focus, goTo, isCard, layers, menu, moveOcc, canEdit, openedDay, pop, push, say, settings, show, store, today, undoLast, useSet, view, type Placed } from '../state.ts';
+import { busy, dayOnShow, deleteOcc, focus, goTo, isCard, layers, lookedAt, menu, moveOcc, canEdit, openedDay, pop, push, say, settings, show, store, today, undoLast, useSet, type Placed } from '../state.ts';
 import { besideEvent } from '../ui/beside.ts';
 import { isCalendarFile } from '../data/library.ts';
 import { composing, focused, handTo } from '../ui/keyboard.ts';
@@ -14,7 +14,6 @@ import { dayUnder, grids } from './drop.ts';
 import { foldDays } from './Bar.tsx';
 import { offerFiles, openText } from './Files.tsx';
 import { editCard } from './Layers.tsx';
-import { only } from './Month.tsx';
 import { turn } from './turn.ts';
 
 type EventLayer = Placed & { kind: 'event' };
@@ -34,7 +33,7 @@ export const MOD = typeof navigator !== 'undefined' && /Mac|iP/.test(navigator.p
 // ---------------------------------------------------------------- from one event to another
 
 /** What begins on a day, and can be seen. */
-const begins = (d: Day) => store.day(d, view.peek() === 'month' && !openedDay.peek() ? only.peek() : null).filter((o) => o.day === d);
+const begins = (d: Day) => store.day(d, lookedAt()).filter((o) => o.day === d);
 
 function aim(l: EventLayer, occ: Occ): void {
   const by = l.by && besideEvent(occ, l.by.root, l.by.x);

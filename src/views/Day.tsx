@@ -151,9 +151,12 @@ function DayRoom({ open, leaving, gone }: { open: OpenDay; leaving: boolean; gon
             {(d) => <DayPage key={d} d={d} w={size.w} onBar={d === day ? setBar : undefined} />}
           </Pager>
           <div class={`dbar${bar.solid ? ' solid' : ''}${bar.sharp ? ' sharp' : ''}`} style={surface(tone.bg, tone.ink)}>
-            <button class="round" onClick={close} aria-label={tr`Close day`} aria-keyshortcuts="Escape">
-              <Icon name="caret-down" size={22} />
-            </button>
+            {/* On a large screen a day is one of the views in the bar. */}
+            {!desk.value && (
+              <button class="round" onClick={close} aria-label={tr`Close day`} aria-keyshortcuts="Escape">
+                <Icon name="caret-down" size={22} />
+              </button>
+            )}
             <div class="strip7" role="group" aria-label={tr`This week`}>
               {Array.from({ length: 7 }, (_, i) => {
                 const d = week + i;

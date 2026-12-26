@@ -18,9 +18,10 @@ import { wave } from '../ui/sizes.ts';
 import { Icon, WxIcon } from '../ui/Icon.tsx';
 import { Pager } from '../ui/Pager.tsx';
 import { Swell } from '../ui/swell.ts';
-import { dayBg, dayBlock, dayInk, fahrenheit, focus, forecast, goTo, landing, names, nowMin, openDay, push, set, settings, store, tintChrome, today, view, weekStart } from '../state.ts';
+import { dayBg, dayBlock, dayInk, fahrenheit, focus, forecast, goTo, landing, names, nowMin, only, openDay, push, set, settings, store, tintChrome, today, view, weekStart } from '../state.ts';
 import { carried, carriedFrom, dropDay, holdEvents } from './drop.ts';
 import { Cake, Crumb, Dot } from './Dot.tsx';
+import { CalendarChips } from './Month.tsx';
 import { firstLines, goesOn, isBar, rowsFor, tint, whereOf, type Row } from './rows.ts';
 import { HourGrid, hourPx, hourRange } from './HourGrid.tsx';
 import { sky, skyVars, Stars } from './Sky.tsx';
@@ -48,6 +49,9 @@ const shownOf = () => (work() ? 5 : stride());
 /** The days on the page that a day is on. */
 export const pageWith = (d: Day): { first: Day; days: number } => ({ first: begin(pageOf(d)), days: shownOf() });
 
+/** The one calendar that is looked at. On a smaller screen there is no room to say so, and all are shown. */
+const solo = () => (desk.value ? only.value : null);
+
 /** The hour at the upper edge. Shared, so that weeks line up as you swipe, also when one begins earlier in the day than another. */
 let kept: number | null = null;
 
@@ -69,6 +73,7 @@ export function WeekView() {
   }, [here, sky.value]);
   // The two buttons and three layouts share the width of a phone.
   const slim = !wide.value && !sideways.value;
+  const plain = slim || desk.value;
   const shown = shownOf();
   const near = (i: number) => {
     const [d, was] = [focus.peek(), pageOf(focus.peek())];
@@ -85,10 +90,11 @@ export function WeekView() {
         <HeadActions />
       </header>
       <div class="tools">
+        {desk.value && <CalendarChips />}
         <div class="chips">
-          <Chip icon={slim ? undefined : 'clipboard-text'} label={tr`Free times`} onClick={() => push({ kind: 'free', from: Math.max(first, today.value) })}>{slim ? tr`Free` : tr`Free times`}</Chip>
-          {canHide() && <Chip on={!settings.value.weekend} icon="briefcase" onClick={() => set({ weekend: !settings.value.weekend })}>{tr`Weekdays`}</Chip>}
-          {!cards && <Chip on={settings.value.fullDay} icon={slim ? undefined : 'clock'} onClick={() => set({ fullDay: !settings.value.fullDay })}>{tr`${24} h`}</Chip>}
+          <Chip icon={plain ? undefined : 'clipboard-text'} label={tr`Free times`} onClick={() => push({ kind: 'free', from: Math.max(first, today.value) })}>{slim ? tr`Free` : tr`Free times`}</Chip>
+          {canHide() && <Chip on={!settings.value.weekend} onClick={() => set({ weekend: !settings.value.weekend })}>{tr`Weekdays`}</Chip>}
+          {!cards && <Chip on={settings.value.fullDay} icon={plain ? undefined : 'clock'} onClick={() => set({ fullDay: !settings.value.fullDay })}>{tr`${24} h`}</Chip>}
         </div>
         <Seg small label={tr`Week layout`} value={layout()} options={sideways.value ? [['hours', tr`Hours`], ['cards', tr`Cards`]] : [['hours', tr`Hours`], ['three', many(3, 'day')], ['cards', tr`Cards`]]} onChange={(v) => set({ week: v })} />
       </div>
@@ -220,7 +226,7 @@ function Hours({ first, len, w, h }: { first: Day; len: number; w: number; h: nu
         ))}
       </div>
       <div class="vscroll" ref={scroll} data-from={range[0]} onScroll={onScroll} tabIndex={-1} style={`top:${TOP + strip}px`}>
-        <HourGrid days={days} px={px} range={range} gutter={gutter} inset={inset} end={end} small={len > 3 || wide.value} col={col} />
+        <HourGrid days={days} px={px} range={range} gutter={gutter} inset={inset} end={end} small={len > 3 || wide.value} col={col} only={solo()} />
         <div class="vfoot" />
       </div>
     </div>
@@ -240,7 +246,7 @@ interface Bar {
 function allDay(days: Day[], want: (r: Row) => boolean): Bar[] {
   const seen = new Map<string, Bar>();
   days.forEach((d, i) => {
-    for (const r of rowsFor(d)) {
+    for (const r of rowsFor(d, solo())) {
       if (!want(r)) continue;
       const b = seen.get(r.key);
       if (b) b.to = i;
@@ -305,7 +311,7 @@ function Cards({ first }: { first: Day }) {
     <div class="wcards" ref={root}>
       {Array.from({ length: 7 }, (_, i) => {
         const d = first + i;
-        const all = rowsFor(d);
+        const all = rowsFor(d, solo());
         const wx = forecast.value?.days.find((x) => x.day === d);
         const load = store.load(d);
         const isToday = d === t;

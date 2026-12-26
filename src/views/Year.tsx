@@ -12,8 +12,8 @@ import { HeadActions, Heading, Title, Turn } from '../ui/Head.tsx';
 import { pictured, safe, useSize } from '../ui/hooks.ts';
 import { clamp, desk, low, mouse, wide } from '../ui/motion.ts';
 import { Pager } from '../ui/Pager.tsx';
-import { focus, names, openDay, palette, set, settings, show, store, tintChrome, today, view, weekStart } from '../state.ts';
-import { CalendarChips, dayInMonth, only } from './Month.tsx';
+import { focus, names, only, openDay, palette, set, settings, show, store, tintChrome, today, view, weekStart } from '../state.ts';
+import { CalendarChips, dayInMonth } from './Month.tsx';
 import { sky, skyVars, Stars } from './Sky.tsx';
 
 export function YearView() {

@@ -21,7 +21,7 @@ import { composing, entered, primeKeyboard, useBack } from '../ui/keyboard.ts';
 import { calm, EASE, leave, run, wide } from '../ui/motion.ts';
 import { Tide } from '../ui/Tide.tsx';
 import { surface } from '../ui/tone.ts';
-import { addDraft, blankDraft, defaultCalendar, gone, holidayCountry, locale, names, now, nowMin, pop, PREVIEW, push, say, store, today, writable, zone } from '../state.ts';
+import { addDraft, aimedAt, blankDraft, defaultCalendar, gone, holidayCountry, locale, names, now, nowMin, pop, PREVIEW, push, say, store, today, writable, zone } from '../state.ts';
 import { alarmText, ruleText } from './actions.ts';
 import { planned } from './drop.ts';
 import { tripText, useTrips } from './Drive.tsx';
@@ -69,7 +69,7 @@ export function toDraft(p: Parse, base: { day?: Day; last?: Day; from?: number; 
   const d = blankDraft(day, start ?? 540, (start ?? 540) + (len ?? (blankDraft(day, 0).end - day * DAY_MS) / 60_000));
   d.title = todo ? asTodo(p.title, false) : p.title;
   const named = p.calendar && writable.value.find((c) => c.name === p.calendar)?.id;
-  d.calId = m.calId ?? named ?? (habit && writable.value.some((c) => c.id === habit.calId) ? habit.calId : (defaultCalendar.value?.id ?? ''));
+  d.calId = m.calId ?? named ?? aimedAt()?.id ?? (habit && writable.value.some((c) => c.id === habit.calId) ? habit.calId : (defaultCalendar.value?.id ?? ''));
   // The address of a place that has been used before comes along with its name.
   const looked = m.place && m.place.of === p.place ? m.place : null;
   const { place, geo } = looked ?? whole(store, p.place || (m.place === '' ? '' : (habit?.place ?? '')));

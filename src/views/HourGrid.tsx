@@ -78,8 +78,8 @@ const stretch = signal<number | null>(null);
 export const HOUR = { min: 30, max: 110 };
 export const hourPx = () => stretch.value ?? settings.value.hourPx;
 
-/** `inset` and `end`: room beside the grid that a notch may cover. `col`: the width of a day in the week, for titles that adapt to it. `times`: how much larger the hours are here than the setting says. */
-export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, col, times = 1 }: { days: Day[]; px: number; range: [number, number]; gutter: number; inset?: number; end?: number; small?: boolean; col?: number; times?: number }) {
+/** `inset` and `end`: room beside the grid that a notch may cover. `col`: the width of a day in the week, for titles that adapt to it. `times`: how much larger the hours are here than the setting says. `only`: this calendar alone. */
+export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, col, times = 1, only }: { days: Day[]; px: number; range: [number, number]; gutter: number; inset?: number; end?: number; small?: boolean; col?: number; times?: number; only?: string | null }) {
   const el = useRef<HTMLDivElement>(null);
   const [h0, h1] = range;
   const n = names.value;
@@ -275,7 +275,7 @@ export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, c
   // Three days on a phone: the title may take two lines, and the hours beside it tell the time.
   const narrow = !small && !!col && col < 180;
   // Titles in the week: what is left of a column for them, and their sizes.
-  const type = !small ? { pad: 18, least: 11, most: 15, tight: 0.01 } : broad.value ? { pad: 17, least: 11, most: col && col > 180 ? 15 : 13.5, tight: 0.01 } : { pad: 9.5, least: 11, most: 11, tight: 0.03 };
+  const type = !small ? { pad: 19.5, least: 11, most: 15, tight: 0 } : broad.value ? { pad: 17, least: 11, most: col && col > 180 ? 15 : 13.5, tight: 0.01 } : { pad: 9.5, least: 11, most: 11, tight: 0.03 };
   // On a large screen it says beside the hours what time it is.
   const clock = broad.value && days.includes(t) && nowMin.value >= h0 * 60 && nowMin.value <= h1 * 60 ? y(nowMin.value) : null;
   return (
@@ -287,7 +287,7 @@ export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, c
         {clock !== null && <b style={`top:${clock}px`}>{n.time(nowMin.value).replace(/\s?[ap]\.?m\.?$/i, '')}</b>}
       </div>
       {days.map((d) => {
-        const spots = lay(store.day(d), d, least);
+        const spots = lay(store.day(d, only), d, least);
         const isToday = d === t;
         const s = sunTimes(d, place.value.lat, place.value.lon);
         const rise = s.rise === null ? (s.polar === 'up' ? 0 : 1440) : wallMinutes(utcToWall(zone.value, s.rise));
@@ -323,8 +323,10 @@ export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, c
               // A very narrow one has less of an edge, and a letter more of its title.
               const thin = !!small && broad.value && span < 70;
               const fit = col && height >= 24 ? fitWords(title, { ...type, px: span - (thin ? 11 : type.pad) }) : null;
+              const down = Math.min(height, y(covered) - top);
               // Where a word does not fit across a very narrow block, the title runs down it instead. On a large screen, where it would be in pieces.
-              const upright = !!fit && (small ? (broad.value ? fit.parts > 2 : !fit.whole && span < 32) : narrow && !fit.whole && span < 50) && Math.min(height, y(covered) - top) > 44;
+              // With three days: where it would be in many pieces, or has room for all of it that way.
+              const upright = !!fit && down > 44 && (small ? (broad.value ? fit.parts > 2 : !fit.whole && span < 32) : narrow && (fit.parts > 2 || (!fit.whole && linesIn(title, down - 8, 12.5) < 2)));
               /** Not even wide enough for that. */
               const mute = !!small && span < 17;
               const free = y(covered) - top - 4;
@@ -334,16 +336,18 @@ export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, c
               const beside = !small && !narrow && !upright && height < 42 && (col ? span >= 200 : wide > (broad.value ? 0.3 : 0.9));
               const under = small && broad.value && fit && !upright && span >= 84 ? clamp(Math.floor((room - 5) / 16) - linesIn(title, span - type.pad, fit.size), 0, 2) : 0;
               const size = narrow && fit && !fit.whole ? 12 : fit?.size;
-              const timed = !small && (beside || height >= (narrow ? 60 : 42)) && !(narrow && span < 104);
               // As many lines as there is room for, and what does not fit ends in an ellipsis.
               const line = small ? (broad.value ? 16 : 13) : narrow && size ? size * 1.2 : 18;
+              // Little room is for the title first.
+              const text = narrow && fit && !upright ? linesIn(title, span - type.pad, size!) * line : line;
+              const timed = !small && (beside || (narrow ? span >= 104 && height >= 60 && text <= room - 24 : height >= 42));
               const lines = Math.max(1, Math.floor((room - (under ? 5 + under * 16 : small ? (broad.value ? 2 : 3) : timed ? 24 : 6)) / line));
               const limit = upright ? (covered < x.b ? `max-height:${free}px;` : '') : `-webkit-line-clamp:${lines};`;
               const name = !mute && <b lang={locale.value.tag} style={`${size && !upright ? `font-size:${size}px;` : ''}${limit}`}>{title}</b>;
               return (
                 <button
                   key={o.id}
-                  class={`blk${past ? ' past' : ''}${o.ev.free ? ' free' : ''}${unsure(o.ev) ? ' maybe' : ''}${carried.value === o.id || hv?.occ?.id === o.id ? ' lifted' : ''}${drop}${height < (small ? 24 : 34) ? ' tiny' : ''}${height < 15 ? ' slit' : ''}${upright ? ' upright' : ''}${thin ? ' thin' : ''}${beside ? ' abreast' : ''}`}
+                  class={`blk${past ? ' past' : ''}${o.ev.free ? ' free' : ''}${unsure(o.ev) ? ' maybe' : ''}${carried.value === o.id || hv?.occ?.id === o.id ? ' lifted' : ''}${drop}${height < (small ? 24 : 34) ? ' tiny' : ''}${height < 15 ? ' slit' : ''}${upright ? ' upright' : ''}${thin ? ' thin' : ''}${narrow && text > height - 14 ? ' brim' : ''}${beside ? ' abreast' : ''}`}
                   data-occ={o.id}
                   style={`top:${top}px;height:${height}px;left:calc(${left * 100}% + 1px);width:calc(${wide * 100}% - 3px);z-index:${small || narrow ? 1 + i : 1};${tint(o)}`}
                   aria-label={`${title}, ${n.range(o.startMin, o.endMin)}`}

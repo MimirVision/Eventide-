@@ -28,11 +28,12 @@
   .broad .right .tools { left: 12px; right: 12px; }
   .broad .month-pages { bottom: 0; }
   .broad .wds { font-size: 14px; text-align: left; }
-  .broad .wds span { padding-left: 16px; }
+  /* The name of a day, its number and what is on it begin at one edge. */
+  .broad .wds span { padding-left: 12px; }
   .broad .dock { padding-bottom: 22px; }
 
   .broad .month .cell { align-items: stretch; padding: 8px 6px 0 8px; }
-  .broad .month .cell b { align-self: flex-start; font-size: 22px; height: 32px; line-height: 32px; min-width: 34px; margin-left: 2px; }
+  .broad .month .cell b { align-self: flex-start; font-size: 22px; height: 32px; line-height: 32px; min-width: 0; margin-left: 3px; }
   .broad .month .cell b::before { width: 36px; height: 36px; margin: -18px; }
   .broad .titles { padding-top: 4px; }
   .broad .tt { height: 17px; line-height: 17px; font-size: 13px; margin: 0 2px 1px; padding: 0 3px 0 9px; letter-spacing: -.01em; }
@@ -46,7 +47,7 @@
   .broad .sea text { font-size: 13px; letter-spacing: -.01em; }
   .broad .month .cell .over { position: absolute; top: 8px; right: 9px; line-height: 34px; font-size: 12.500px; opacity: .84; font-variant-numeric: tabular-nums; }
   .broad .tt::before { left: 2px; top: 3px; bottom: 3px; width: 3px; box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 26%, transparent); }
-  .broad .tt.holiday { padding-left: 3px; }
+  .broad .tt.holiday { padding-left: 2px; }
   .broad .wkno { padding: 17px 0 0 4px; font-size: 12px; }
   .broad .month .cell.on:not(.now) b::before { opacity: 1; }
   .broad .month .cell.drop:not(.on, .now) b::before { opacity: 0; }
@@ -97,12 +98,12 @@
   .broad .tt time { margin-right: 6px; font-weight: 450; opacity: .84; font-variant-numeric: tabular-nums; }
 
   /* A large screen is further away. */
-  .broad .month .huge .cell b { font-size: 27px; height: 37px; line-height: 37px; min-width: 40px; }
+  .broad .month .huge .cell b { font-size: 27px; height: 37px; line-height: 37px; }
   .broad .month .huge .cell b::before { width: 43px; height: 43px; margin: -21.5px; }
   .broad .huge .titles { padding-top: 5px; }
   .broad .huge .tt { height: 20px; line-height: 20px; font-size: 14.500px; padding-left: 10px; }
   .broad .huge .tt.long { height: 41px; }
-  .broad .huge .tt.holiday { padding-left: 3px; }
+  .broad .huge .tt.holiday { padding-left: 2px; }
   .broad .huge .tt::before { width: 3.500px; top: 3.500px; bottom: 3.500px; }
   .broad .huge text { font-size: 14.500px; }
   .broad .month .huge .cell .over { font-size: 14px; line-height: 37px; }
@@ -111,7 +112,7 @@
 
   /* In low rows the dates and the titles are as small as on a phone. */
   .broad .month .squat .cell { padding-top: 4px; }
-  .broad .month .squat .cell b { font-size: 17px; height: 22px; line-height: 22px; min-width: 26px; }
+  .broad .month .squat .cell b { font-size: 17px; height: 22px; line-height: 22px; }
   .broad .month .squat .cell b::before { width: 25px; height: 25px; margin: -12.5px; }
   .broad .month .squat .cell .over { top: 4px; line-height: 22px; }
   .broad .squat .titles { padding-top: 2px; }
@@ -168,6 +169,8 @@
   .helm .add { width: 34px; height: 34px; box-shadow: 0 0 0 2px var(--paper), 0 3px 14px rgb(0 0 0 / .16), 0 1px 2px rgb(0 0 0 / .1); }
   .helm .add svg { width: 18px; height: 18px; }
   .broad .right .head { padding-right: calc(var(--bar) + 40px); }
+  /* Which calendars on the left, as in the month; what else there is to choose beside the three layouts. */
+  .broad .week .chips + .chips { flex: none; padding: 0; overflow: visible; -webkit-mask: none; mask: none; }
   .broad .right .dbar { padding-right: calc(var(--bar) + 44px); }
 
   .broad .vfoot { height: 14px; }
@@ -180,7 +183,7 @@
   .broad .two .aside { --m: 32px; display: flex; flex-direction: column; min-width: 0; padding-top: 86px; background: var(--bg); }
   .broad .two .aside .dfoot { flex: 1; }
   .broad .two .hbrief { max-width: calc(var(--m) + 560px); }
-  .broad .right .strip7 { margin: 0 auto 0 18px; }
+  .broad .right .strip7 { margin: 0 auto 0 -6px; }
 
   .broad .wcard { padding-top: 13px; }
   .broad .wcard header { font-size: 15.500px; }

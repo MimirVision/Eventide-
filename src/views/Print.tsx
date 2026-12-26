@@ -7,8 +7,8 @@ import { onPaper } from '../core/notes.ts';
 import type { Occ } from '../core/types.ts';
 import { smooth, seeded } from '../core/waves.ts';
 import { tr } from '../core/words.ts';
-import { focus, holidayCountry, names, openedDay, palette, popAll, store, view, weekStart } from '../state.ts';
-import { only } from './Month.tsx';
+import { desk } from '../ui/motion.ts';
+import { focus, holidayCountry, names, only, openedDay, palette, popAll, store, view, weekStart } from '../state.ts';
 import { called, colorOf, isBar, rowsFor, whereOf, type Row } from './rows.ts';
 import { pageWith } from './Week.tsx';
 
@@ -210,7 +210,7 @@ function Paper() {
   if (view.value === 'year') return <YearPage y={fromDay(d).y} one={one} />;
   if (view.value === 'week') {
     const { first, days } = pageWith(d);
-    return <Table first={first} weeks={1} cols={days} one={null} large />;
+    return <Table first={first} weeks={1} cols={days} one={desk.value ? one : null} large />;
   }
   const { y, m } = fromDay(d);
   const first = startOfWeek(toDay(y, m, 1), weekStart.value);

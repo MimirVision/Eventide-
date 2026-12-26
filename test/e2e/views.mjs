@@ -1585,6 +1585,9 @@ part('a full calendar on a computer', async ({ page, check }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await sleep(600);
   check('with more room, all of it, in order', /^22 Stand-up Quick call Lunch.*Parent.*Night train$/.test(await cell(20809)), await cell(20809));
+  const long = page.locator('.timeline .ln', { hasText: 'Lunch with everybody' }).first();
+  await long.hover();
+  check('a title cut off in the list is told in full', /^Lunch with everybody from the office\n/.test(await long.evaluate((e) => e.title)), await long.evaluate((e) => e.title));
   await page.keyboard.press('w');
   await sleep(900);
   await page.getByRole('radio', { name: 'Cards' }).click();
@@ -3123,6 +3126,224 @@ part('a day on a large screen', async ({ page, check }) => {
   await page.keyboard.press('ArrowRight');
   check('the arrows turn the day', await until(async () => /23/.test(await page.locator('.dayroom .page:not([inert]) .hero').first().innerText())));
 }, COMPUTER);
+
+// ---------------------------------------------------------------- what a screen has room for
+
+/** Thursday 24 December: three things all day, and eight meetings. */
+const PACKED = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-WR-CALNAME:Packed\r\n${[
+  ...['Fair', 'Flag day', 'Aunt visits'].map((t) => entry(t, '20261224', '20261225')),
+  ...Array.from({ length: 8 }, (_, i) => entry(`Meeting ${i + 1}`, `20261224T${String(8 + i).padStart(2, '0')}0000`, `20261224T${String(8 + i).padStart(2, '0')}4500`)),
+].join('')}END:VCALENDAR\r\n`;
+
+part('a full day, below the month and on its card', async ({ page, check }) => {
+  await own(page, PACKED, /Packed: 11/);
+  await page.keyboard.press('m');
+  await sleep(700);
+  await page.locator('.month .page:not([inert]) .cell[data-day="20811"]').tap();
+  const lines = page.locator('.month .panel .ln');
+  await until(async () => /Fair/.test(await lines.first().innerText()));
+  await sleep(500);
+  const said = (await lines.allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
+  check('what lasts all day shares the first line', said[0] === 'Aunt visits · Fair · Flag day', said.join(' | '));
+  check('the meetings have all the others', said.slice(1).every((t, i) => t.includes(`Meeting ${i + 1}`)) && said.length > 3, said.join(' | '));
+  check('and it says how many are left', said.at(-1).endsWith(` +${8 - (said.length - 1)}`), said.at(-1));
+  const room = await page.evaluate(() => {
+    const last = [...document.querySelectorAll('.month .panel .ln')].at(-1).getBoundingClientRect();
+    return { left: document.querySelector('.dock .pill').getBoundingClientRect().top - last.bottom, high: last.height };
+  });
+  check('no line is under the bar, and none is missing above it', room.left >= 0 && room.left < room.high, JSON.stringify(room));
+  await page.keyboard.press('w');
+  await sleep(900);
+  const card = (await page.locator('.week .page:not([inert]) .wcard[data-day="20811"] li').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
+  check('on its card, half of the lines are for the meetings', card.filter((t) => /Meeting/.test(t)).length >= Math.ceil(card.length / 2) && /Aunt visits/.test(card[0]), card.join(' | '));
+});
+
+part('meetings at the same time, in three days', async ({ page, check }) => {
+  await own(page, BUSY, /Busy: 14/);
+  await page.keyboard.press('w');
+  await sleep(700);
+  await page.locator('.week').getByRole('radio', { name: '3 days' }).tap();
+  await sleep(900);
+  await page.locator('.week .page:not([inert]) .vscroll').evaluate((e) => (e.scrollTop = 0));
+  await sleep(300);
+  // Today is Tuesday: Wednesday and Thursday have two at a time.
+  const narrow = await page.locator('.week .page:not([inert]) .blk').evaluateAll((l) =>
+    l.filter((e) => e.offsetWidth < 60).map((e) => {
+      const b = e.querySelector('b');
+      const r = document.createRange();
+      r.selectNodeContents(b);
+      // Lines of a title that has been broken inside a word are more than it has words.
+      const lines = new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size;
+      const pen = document.createElement('canvas').getContext('2d');
+      pen.font = '580 11px Familjen';
+      const fits = b.textContent.split(/\s/).every((w) => pen.measureText(w).width <= b.offsetWidth);
+      return { title: b.textContent, down: e.classList.contains('upright'), lines, words: b.textContent.split(/\s/).length, fits };
+    }),
+  );
+  check('there are narrow ones', narrow.length > 1, JSON.stringify(narrow));
+  check('a word is only broken where it does not fit in small letters either', narrow.every((x) => x.down || !x.fits || x.lines <= x.words) && narrow.some((x) => x.fits), JSON.stringify(narrow));
+  check('no title lies under another event', !(await buried(page)).length, (await buried(page)).join(' | '));
+});
+
+part('rows that stay on one line', async ({ page, check }) => {
+  const rows = (css) => page.locator(css).evaluateAll((l) => new Set(l.map((e) => Math.round(e.getBoundingClientRect().top))).size);
+  await page.locator('.add').first().tap();
+  await page.locator('.qchips .chip').first().waitFor();
+  await sleep(600);
+  check('the example', await page.locator('.qtext textarea').evaluate((t) => t.scrollHeight <= 1.6 * parseFloat(getComputedStyle(t).fontSize)), await page.locator('.qtext textarea').getAttribute('placeholder'));
+  check('when, which calendar and where', (await rows('.qchips .chip')) === 1 && (await page.locator('.qchips .chip').count()) === 4, `${await rows('.qchips .chip')} lines`);
+  await page.getByLabel('Describe it').fill('Trip tomorrow 9:00-11:30');
+  await page.getByRole('button', { name: 'Details' }).tap();
+  await page.locator('.lens .on').waitFor();
+  await sleep(600);
+  const on = () => page.locator('.lens').evaluate((e) => {
+    const [r, x] = [e.getBoundingClientRect(), e.querySelector('.on').getBoundingClientRect()];
+    return { text: e.querySelector('.on').textContent, seen: x.left >= r.left && x.right <= r.right, all: [...e.children].map((c) => c.textContent).join(', ') };
+  });
+  const now = await on();
+  check('how long it lasts, with its own length among them, in sight', (await rows('.lens .chip')) === 1 && now.text === '2½ h' && now.seen && now.all === '15 min, 30 min, 45 min, 1 h, 1½ h, 2 h, 2½ h, 3 h', JSON.stringify(now));
+  await page.locator('.lens .chip', { hasText: /^2 h$/ }).tap();
+  await sleep(500);
+  const then = await on();
+  check('another one can be chosen', then.text === '2 h' && then.all === '15 min, 30 min, 45 min, 1 h, 1½ h, 2 h, 3 h' && (await page.getByLabel('End time').inputValue()) === '11:00', JSON.stringify(then));
+}, { viewport: { width: 393, height: 852 } });
+
+part('headings at one height', async ({ page, check }) => {
+  const at = [];
+  for (const k of ['y', 'm', 'd', 'w']) {
+    await page.keyboard.press(k);
+    await sleep(900);
+    if (k === 'd') await page.keyboard.press('Escape').then(() => sleep(900));
+    at.push(await page.evaluate(() => [...document.querySelectorAll('.head-title .roll')].map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.left >= 0 && r.left < innerWidth).map((r) => Math.round(r.top + r.height / 2)).join()));
+  }
+  check('in all four views', new Set(at).size === 1 && /^\d+$/.test(at[0]), at.join(' '));
+});
+
+part('short lists in short sheets', async ({ page, check }) => {
+  await page.locator(':is(.left, .pane:not([inert])) button[aria-label^="Calendars and settings"]').first().tap();
+  await page.locator('.menusheet .rows button', { hasText: 'What’s new' }).tap();
+  await sleep(900);
+  const box = await page.locator('.newsheet .sheet').boundingBox();
+  const spare = await page.locator('.newsheet .sheet-body').evaluate((e) => e.getBoundingClientRect().bottom - e.lastElementChild.getBoundingClientRect().bottom);
+  check('What’s new is as high as what it holds', box.height < 600 && spare < 70, `${box.height} high, ${spare} to spare`);
+  await page.locator('.newsheet .round').tap();
+  await sleep(600);
+  // Names of calendars and the words below them.
+  const lefts = await page.locator('.menusheet').evaluate((e) => ['.cals .cname', '.rows button span'].map((css) => Math.round(e.querySelector(css).getBoundingClientRect().left)));
+  check('in the calendars everything begins at one edge', Math.abs(lefts[0] - lefts[1]) <= 1, lefts.join());
+});
+
+part('windows with all of it in sight', async ({ page, check }) => {
+  const rest = (css) => page.locator(`${css} .sheet-body`).evaluate((e) => e.scrollHeight - e.clientHeight);
+  await page.locator('.left button[aria-label^="Calendars and settings"]').click();
+  await sleep(600);
+  check('the calendars', (await rest('.menusheet')) <= 0, `${await rest('.menusheet')} below`);
+  await page.locator('.menusheet .rows button', { hasText: 'Settings' }).click();
+  await sleep(600);
+  check('the settings', (await rest('.settings')) <= 0 && (await page.locator('.settings').getByLabel('Time zone').isVisible()), `${await rest('.settings')} below`);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await sleep(500);
+  await page.keyboard.press('/');
+  await page.locator('.search input').waitFor();
+  await sleep(500);
+  const field = async () => Math.round((await page.locator('.search input').boundingBox()).y);
+  const high = async () => Math.round((await page.locator('.search .sheet').boundingBox()).height);
+  const [y, h] = [await field(), await high()];
+  await page.locator('.search input').fill('Quarterly');
+  await sleep(500);
+  const few = await high();
+  await page.locator('.search input').fill('Stand-up');
+  await sleep(500);
+  check('the search is as high as what is found, and one types in the same place', (await field()) === y && few !== h && (await high()) > few, `${h}, ${few}, ${await high()} at ${y}, ${await field()}`);
+  check('and it stays in the window', await page.locator('.search .sheet').evaluate((e) => e.getBoundingClientRect().bottom <= innerHeight - 20));
+}, { ...COMPUTER, viewport: { width: 1440, height: 900 } });
+
+part('one calendar, from the month to the week', async ({ page, check }) => {
+  const chips = page.locator('.right .chips').first();
+  const marked = () => chips.locator('.on').innerText();
+  const blocks = async () => (await page.locator('.week .page:not([inert]) .blk b').allInnerTexts()).sort().join(', ');
+  await chips.getByRole('button', { name: 'Work' }).click();
+  await sleep(500);
+  const cells = await page.locator('.month .page:not([inert]) .cell[data-day="20809"] .tt').allInnerTexts();
+  check('the month shows what is in it', cells.length === 2 && /Stand-up/.test(cells[0]) && /Design review/.test(cells[1]), cells.join(' | '));
+  await page.keyboard.press('w');
+  await sleep(1000);
+  check('the week goes on with it, and says so', (await marked()) === 'Work' && !/Lunch|Choir|Dentist/.test(await blocks()) && /Design review/.test(await blocks()), `${await marked()}: ${await blocks()}`);
+  check('at the top as well', !(await page.locator('.week .page:not([inert]) .abar').count()));
+  // The arrow keys go from one that is seen to the next.
+  await page.locator('.week .page:not([inert]) .blk', { hasText: 'Design review' }).click();
+  await sleep(600);
+  await page.keyboard.press('ArrowDown'); // the concert is in another calendar
+  check('the arrows leave out what is not shown', await until(async () => /Stand-up/.test(await page.locator('.layer.event .etitle').innerText())), await page.locator('.layer.event .etitle').innerText());
+  await page.keyboard.press('Escape');
+  await sleep(400);
+  const add = async (text, cal) => {
+    await page.keyboard.press('n');
+    await page.getByLabel('Describe it').fill(text);
+    await sleep(300);
+    const goes = (await page.locator('.qchips .chip').allInnerTexts()).join(' | ');
+    if (cal) {
+      await page.locator('.qchips .chip', { hasText: 'Work' }).click();
+      await page.locator('.qcals, .qpick, .quick').getByRole('button', { name: cal }).last().click();
+      await sleep(200);
+    }
+    await page.keyboard.press('Enter');
+    await page.getByLabel('Describe it').waitFor({ state: 'detached' });
+    await sleep(600);
+    return goes;
+  };
+  // "Lunch with Maya" has always been in another one.
+  const goes = await add('Lunch with Maya 25 December 10-11');
+  check('something new goes where one is looking', / Work|\| Work/.test(goes) && /Lunch with Maya/.test(await blocks()) && (await marked()) === 'Work', `${goes}; ${await blocks()}`);
+  await page.keyboard.press('d');
+  await sleep(700);
+  check('on the page of a day everything is shown', (await page.locator('.dayroom .page:not([inert]) .dcard, .dayroom .page:not([inert]) .blk').count()) === 4);
+  await page.keyboard.press('w');
+  await sleep(900);
+  await page.getByRole('button', { name: /^Calendars and settings/ }).first().click();
+  await page.locator('.menusheet').getByLabel('Show Work').click();
+  await page.keyboard.press('Escape');
+  await sleep(600);
+  check('when it is hidden, the others are back', (await marked()) === 'All' && /Choir/.test(await blocks()), await marked());
+}, { ...COMPUTER, viewport: { width: 1440, height: 900 } });
+
+part('one calendar on a phone', async ({ page, check }) => {
+  await page.keyboard.press('m');
+  await sleep(700);
+  await page.locator('.month .chips').getByRole('button', { name: 'Work' }).tap();
+  await sleep(400);
+  await page.keyboard.press('w');
+  await sleep(900);
+  check('the week, where there is no room to say so, shows all of them', /Lunch with/.test(await page.locator('.week .page:not([inert]) .wcards').innerText()));
+  await page.keyboard.press('m');
+  await sleep(700);
+  await page.locator('.add').first().tap();
+  await page.locator('.qchips .chip').first().waitFor();
+  check('in the month, something new goes into it', /Work/.test((await page.locator('.qchips .chip').allInnerTexts()).join()), (await page.locator('.qchips .chip').allInnerTexts()).join());
+});
+
+part('the edges of a month and of a day', async ({ page, check }) => {
+  const edges = await page.evaluate(() => {
+    const left = (el) => {
+      const r = document.createRange();
+      r.selectNodeContents(el);
+      return r.getBoundingClientRect().left;
+    };
+    const names = [...document.querySelectorAll('.month .page:not([inert]) .wds span, .month .wds span')].slice(0, 7).map(left);
+    return [...document.querySelectorAll('.month .page:not([inert]) .cell')].slice(0, 21).map((c, i) => {
+      const t = c.querySelector('.tt:not(.bar, .holiday)');
+      return [left(c.querySelector('b')) - names[i % 7], t ? t.getBoundingClientRect().left + parseFloat(getComputedStyle(t, '::before').left) - names[i % 7] : 0].map((x) => Math.round(x * 10) / 10);
+    });
+  });
+  check('the name of a day, its number and what is on it', edges.length === 21 && edges.flat().every((x) => Math.abs(x) <= 1.5), JSON.stringify(edges));
+  await page.keyboard.press('d');
+  await page.locator('.dayroom').waitFor();
+  await sleep(800);
+  check('a day has one arrow, for the calendar', !(await page.locator('.dayroom .dbar .round').count()) && (await page.locator('.dayroom .page:not([inert]) .hero svg').count()) >= 1);
+  await page.keyboard.press('Escape');
+  check('Esc leaves it', await until(async () => !(await page.locator('.dayroom').count())));
+}, { ...COMPUTER, viewport: { width: 1440, height: 900 } });
 
 // ---------------------------------------------------------------- run
 
