@@ -3185,6 +3185,44 @@ part('meetings at the same time, in three days', async ({ page, check }) => {
   check('no title lies under another event', !(await buried(page)).length, (await buried(page)).join(' | '));
 });
 
+part('a short one right before another', async ({ page, check }) => {
+  await page.keyboard.press('w');
+  await sleep(700);
+  await page.locator('.week').getByRole('radio', { name: '3 days' }).tap();
+  await sleep(900);
+  const at = (title) => page.locator(`.week .page:not([inert]) .hcol[data-day="20810"] .blk`, { hasText: title }).first().evaluate((e) => {
+    const [r, b] = [e.getBoundingClientRect(), e.querySelector('b').getBoundingClientRect()];
+    return { top: r.top, bottom: r.bottom, wide: Math.round(r.width), high: r.height, title: b.height };
+  });
+  const [a, b] = [await at('Stand-up'), await at('Focus time')];
+  check('a quarter of an hour ends where the next thing begins', a.bottom <= b.top + 0.5 && a.wide === b.wide, JSON.stringify([a, b]));
+  check('and its title has room in it', a.title <= a.high + 1 && a.high >= 11.5, JSON.stringify(a));
+  const alone = await page.locator('.week .page:not([inert]) .hcol[data-day="20811"] .blk', { hasText: 'Stand-up' }).first().evaluate((e) => e.offsetHeight);
+  check('with nothing after it, it is drawn higher', alone >= 20, `${alone}`);
+});
+
+part('meetings at the same time, on the page of a day', async ({ page, check }) => {
+  await own(page, BUSY, /Busy: 14/);
+  await page.keyboard.press('d');
+  await page.locator('.dayroom').waitFor();
+  await sleep(700);
+  await page.keyboard.press('ArrowLeft');
+  await sleep(900);
+  await page.locator('.dayroom .page:not([inert])').getByRole('radio', { name: 'Hours' }).tap();
+  await sleep(700);
+  const all = await page.locator('.dayroom .page:not([inert]) .blk').evaluateAll((l) =>
+    l.map((e) => {
+      const [b, t] = [e.querySelector('b'), e.querySelector('span')];
+      const pen = document.createElement('canvas').getContext('2d');
+      pen.font = `${getComputedStyle(b).fontWeight} ${getComputedStyle(b).fontSize} Familjen`;
+      return { title: b.textContent, wide: e.offsetWidth, time: t?.textContent ?? '', cut: !!t && t.scrollWidth > t.clientWidth && !/ · /.test(t.textContent), broken: b.textContent.split(/\s/).some((w) => pen.measureText(w).width > b.clientWidth + 1) };
+    }),
+  );
+  check('three beside each other', all.filter((x) => x.wide < 130).length >= 3, JSON.stringify(all));
+  check('no hours are cut off, and no word is broken', all.every((x) => !x.cut && !x.broken), JSON.stringify(all.filter((x) => x.cut || x.broken)));
+  check('the hours stand there where there is room', all.some((x) => /–/.test(x.time)), JSON.stringify(all.map((x) => x.time)));
+});
+
 part('rows that stay on one line', async ({ page, check }) => {
   const rows = (css) => page.locator(css).evaluateAll((l) => new Set(l.map((e) => Math.round(e.getBoundingClientRect().top))).size);
   await page.locator('.add').first().tap();

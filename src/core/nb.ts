@@ -4,6 +4,7 @@ export const NB: Record<string, string> = {
   One: 'Én', Two: 'To', Three: 'Tre', Four: 'Fire', Five: 'Fem', Six: 'Seks', Seven: 'Sju', Eight: 'Åtte', Nine: 'Ni',
   '{0} until {1}.': '{0} til {1}.',
   'Then {0} at {1}.': 'Så {0} kl. {1}.',
+  '{0} begins before that, at {1}.': '{0} begynner før det, kl. {1}.',
   'Nothing after that.': 'Ingenting etter det.',
   'One thing today.': 'Én ting i dag.',
   'One more today.': 'Én til i dag.',

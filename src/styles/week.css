@@ -36,6 +36,7 @@
 .blk.tiny { padding-block: 0; justify-content: center; }
 .blk.tiny b { position: static; display: block; white-space: nowrap; text-overflow: ellipsis; font-size: 14px; }
 /* A short one has the time beside its title. */
+.blk.tiny.slit :is(b, span) { font-size: 11.500px; line-height: 12px; }
 .blk.abreast { flex-direction: row; align-items: baseline; gap: 9px; }
 .blk.abreast.tiny { justify-content: flex-start; align-items: center; }
 .blk.abreast b { position: static; display: block; max-width: 64%; white-space: nowrap; text-overflow: ellipsis; }
@@ -49,10 +50,10 @@
 .blk.fresh { animation: plop .9s cubic-bezier(.3, 1.7, .4, 1); }
 @keyframes plop { from { transform: translateY(-34px) scale(1.05); opacity: 0; } }
 .small .blk { --spine: 3px; padding: 3px 0 0 5px; border-radius: 5px; }
-.narrow .blk b { font-weight: 580; line-height: 1.200em; -webkit-hyphens: auto; hyphens: auto; overflow-wrap: break-word; }
-.narrow .blk.upright { padding: 4px 2px 2px 8px; }
-.narrow .blk.upright b { display: block; align-self: flex-start; writing-mode: vertical-rl; max-height: 100%; white-space: nowrap; text-overflow: ellipsis; font-size: 12.500px; line-height: 16px; }
-.narrow .blk:is(.upright, .brim) .grip::after { display: none; }
+.blk.slim b { font-weight: 580; line-height: 1.200em; -webkit-hyphens: auto; hyphens: auto; overflow-wrap: break-word; }
+.blk.slim.upright { padding: 4px 2px 2px 8px; }
+.blk.slim.upright b { display: block; align-self: flex-start; writing-mode: vertical-rl; max-height: 100%; white-space: nowrap; text-overflow: ellipsis; font-size: 12.500px; line-height: 16px; }
+.blk.slim:is(.upright, .brim) .grip::after { display: none; }
 .small .blk b { font-size: 11px; line-height: 13px; letter-spacing: -.03em; font-weight: 580; -webkit-hyphens: auto; hyphens: auto; overflow-wrap: break-word; }
 .small .blk.tiny { padding-block: 0; }
 .small .blk.tiny b { font-size: 11px; line-height: 1; white-space: nowrap; overflow: visible; }

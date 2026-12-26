@@ -126,6 +126,8 @@ describe('words about the day', () => {
     expect(say2(today, 12)).toBe('Fair until Friday. Nothing after that.');
     add('Call', at(today, 14), at(today, 15));
     expect(say2(today, 13, 59)).toContain('Then Call at 14:00.');
+    add('Talk', at(today, 14.5), at(today, 16));
+    expect(say2(today, 14, 10)).toBe('Call until 15:00. Talk begins before that, at 14:30.');
     expect(say2(today - 1, 12)).toBe('A quiet day.');
   });
   it('says a long title in short', () => {

@@ -271,8 +271,8 @@ export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, c
   const plan = planned.value;
   const lately = landing();
   const H = (h1 - h0) * px;
-  const least = ((small ? 13 : 21) / px) * 60;
-  // Three days on a phone: the title may take two lines, and the hours beside it tell the time.
+  const least = (13 / px) * 60;
+  // Three days on a phone: what overlaps lies on top of each other.
   const narrow = !small && !!col && col < 180;
   // Titles in the week: what is left of a column for them, and their sizes.
   const type = !small ? { pad: 19.5, least: 11, most: 15, tight: 0 } : broad.value ? { pad: 17, least: 11, most: col && col > 180 ? 15 : 13.5, tight: 0.01 } : { pad: 9.5, least: 11, most: 11, tight: 0.03 };
@@ -310,57 +310,69 @@ export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, c
             ))}
             {spots.map((x, i) => {
               const top = clamp(y(x.a), 0, H - 14);
-              const height = Math.max(small ? 12 : 20, Math.min(H, y(x.b)) - top - 1.5);
+              const [left, right] = across[i];
+              // What is over in no time is drawn a little higher than that, unless something follows at once.
+              const after = Math.min(...spots.filter((q, k) => k > i && q.a >= x.b && across[k][0] < right - 0.01 && across[k][1] > left + 0.01).map((q) => y(q.a) - top));
+              const height = Math.max(small ? 12 : clamp(after - 1.5, 12, 20), Math.min(H, y(x.b)) - top - 1.5);
               const o = x.occ;
               const past = o.end <= now.value;
               const drop = lately?.id === o.id ? ' fresh' : '';
-              const [left, right] = across[i];
               const wide = right - left;
               // Its title ends where the next one covers it.
               const covered = Math.min(...spots.filter((q, k) => k > i && q.a < x.b && across[k][0] < right - 0.01 && across[k][1] > left + 0.01).map((q) => q.a));
               const title = plainTitle(o.ev.title);
               const span = col! * wide;
+              /** Of three days, or one of several at the same time on the page of a day: the title comes first, and the hours beside it tell the time. */
+              const slim = !small && !!col && span < 180;
               // A very narrow one has less of an edge, and a letter more of its title.
               const thin = !!small && broad.value && span < 70;
               const fit = col && height >= 24 ? fitWords(title, { ...type, px: span - (thin ? 11 : type.pad) }) : null;
               const down = Math.min(height, y(covered) - top);
               // Where a word does not fit across a very narrow block, the title runs down it instead. On a large screen, where it would be in pieces.
-              // With three days: where it would be in many pieces, or has room for all of it that way.
-              const upright = !!fit && down > 44 && (small ? (broad.value ? fit.parts > 2 : !fit.whole && span < 32) : narrow && (fit.parts > 2 || (!fit.whole && linesIn(title, down - 8, 12.5) < 2)));
+              // On a phone where it would be in small pieces, or has room for all of it that way.
+              const upright = !!fit && down > 44 && (small ? (broad.value ? fit.parts > 2 : !fit.whole && span < 32) : slim && (fit.parts > 2 || (!fit.whole && (span < 50 || linesIn(title, down - 8, 12.5) < 2))));
               /** Not even wide enough for that. */
               const mute = !!small && span < 17;
               const free = y(covered) - top - 4;
               // On a large screen also when and where, once the title has its line.
               const room = covered < x.b ? Math.min(height, free + 4) : height;
               /** Too low for two lines, and wide enough for all of it on one. */
-              const beside = !small && !narrow && !upright && height < 42 && (col ? span >= 200 : wide > (broad.value ? 0.3 : 0.9));
+              const beside = !small && !slim && !upright && height < 42 && (col ? span >= 200 : wide > (broad.value ? 0.3 : 0.9));
               const under = small && broad.value && fit && !upright && span >= 84 ? clamp(Math.floor((room - 5) / 16) - linesIn(title, span - type.pad, fit.size), 0, 2) : 0;
-              const size = narrow && fit && !fit.whole ? 12 : fit?.size;
+              let size = slim && fit && !fit.whole ? 12 : fit?.size;
+              // A title that needs a line more than there is gets it in somewhat smaller letters.
+              if (slim && fit?.whole && !upright)
+                for (let k = size!; k >= 12; k -= 0.5)
+                  if (linesIn(title, span - type.pad, k) * k * 1.2 <= room - 6) {
+                    size = k;
+                    break;
+                  }
               // As many lines as there is room for, and what does not fit ends in an ellipsis.
-              const line = small ? (broad.value ? 16 : 13) : narrow && size ? size * 1.2 : 18;
+              const line = small ? (broad.value ? 16 : 13) : slim && size ? size * 1.2 : 18;
               // Little room is for the title first.
-              const text = narrow && fit && !upright ? linesIn(title, span - type.pad, size!) * line : line;
-              const timed = !small && (beside || (narrow ? span >= 104 && height >= 60 && text <= room - 24 : height >= 42));
+              const text = slim && fit && !upright ? linesIn(title, span - type.pad, size!) * line : line;
+              const hours = n.range(o.startMin, o.endMin);
+              const timed = !small && (beside || (slim ? text <= room - 24 && linesIn(hours, span - type.pad, 13.5, 450) < 2 : height >= 42));
               const lines = Math.max(1, Math.floor((room - (under ? 5 + under * 16 : small ? (broad.value ? 2 : 3) : timed ? 24 : 6)) / line));
               const limit = upright ? (covered < x.b ? `max-height:${free}px;` : '') : `-webkit-line-clamp:${lines};`;
               const name = !mute && <b lang={locale.value.tag} style={`${size && !upright ? `font-size:${size}px;` : ''}${limit}`}>{title}</b>;
               return (
                 <button
                   key={o.id}
-                  class={`blk${past ? ' past' : ''}${o.ev.free ? ' free' : ''}${unsure(o.ev) ? ' maybe' : ''}${carried.value === o.id || hv?.occ?.id === o.id ? ' lifted' : ''}${drop}${height < (small ? 24 : 34) ? ' tiny' : ''}${height < 15 ? ' slit' : ''}${upright ? ' upright' : ''}${thin ? ' thin' : ''}${narrow && text > height - 14 ? ' brim' : ''}${beside ? ' abreast' : ''}`}
+                  class={`blk${past ? ' past' : ''}${o.ev.free ? ' free' : ''}${unsure(o.ev) ? ' maybe' : ''}${carried.value === o.id || hv?.occ?.id === o.id ? ' lifted' : ''}${drop}${height < (small ? 24 : 34) ? ' tiny' : ''}${height < 15 ? ' slit' : ''}${upright ? ' upright' : ''}${thin ? ' thin' : ''}${slim ? ' slim' : ''}${slim && text > height - 14 ? ' brim' : ''}${beside ? ' abreast' : ''}`}
                   data-occ={o.id}
                   style={`top:${top}px;height:${height}px;left:calc(${left * 100}% + 1px);width:calc(${wide * 100}% - 3px);z-index:${small || narrow ? 1 + i : 1};${tint(o)}`}
-                  aria-label={`${title}, ${n.range(o.startMin, o.endMin)}`}
+                  aria-label={`${title}, ${hours}`}
                   onClick={() => push({ kind: 'event', occ: o })}
                 >
                   {under ? (
                     <div class="tops">
                       {name}
-                      <span>{span >= 118 ? n.range(o.startMin, o.endMin) : n.time(o.startMin)}{under < 2 && o.ev.place && ` · ${whereOf(o, true)}`}</span>
+                      <span>{span >= 118 ? hours : n.time(o.startMin)}{under < 2 && o.ev.place && ` · ${whereOf(o, true)}`}</span>
                       {under > 1 && o.ev.place && <span>{whereOf(o, true)}</span>}
                     </div>
                   ) : name}
-                  {timed && <span>{n.range(o.startMin, o.endMin)}{o.ev.place && (beside || height > 52) && !narrow ? ` · ${whereOf(o, true)}` : ''}</span>}
+                  {timed && <span>{hours}{o.ev.place && (beside || height > 52) && !slim ? ` · ${whereOf(o, true)}` : ''}</span>}
                   {(!small || (mouse.value && height > 16)) && canEdit(o) && o.day === o.endDay && <i class="grip" />}
                 </button>
               );

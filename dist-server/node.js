@@ -1506,6 +1506,7 @@ var NB = {
 	Nine: "Ni",
 	"{0} until {1}.": "{0} til {1}.",
 	"Then {0} at {1}.": "Så {0} kl. {1}.",
+	"{0} begins before that, at {1}.": "{0} begynner før det, kl. {1}.",
 	"Nothing after that.": "Ingenting etter det.",
 	"One thing today.": "Én ting i dag.",
 	"One more today.": "Én til i dag.",
@@ -1929,7 +1930,7 @@ var NB = {
 	"Done¦a to-do": "Gjort",
 	"Share as text": "Del som tekst",
 	"What needs doing?": "Hva må gjøres?",
-	"Dinner with Maya Friday at\xA07": "Middag med Maya fredag kl.\xA019",
+	"Dinner Friday at\xA07": "Middag fredag kl.\xA019",
 	"Describe it": "Beskriv det",
 	Date: "Dato",
 	"No calendar": "Ingen kalender",
@@ -2040,7 +2041,7 @@ var NB = {
 	Earlier: "Tidligere",
 	"Nothing with “{0}” in it.": "Fant ingenting med «{0}».",
 	People: "Folk",
-	"{0} drifting": "lenge siden {0}",
+	"a while since {0}": "lenge siden {0}",
 	"{0} and {1} more": "{0} og {1} til",
 	"Keep in touch": "Hold kontakten",
 	"Worked out on this device, from names in your events.": "Regnet ut på denne enheten, fra navn i hendelsene dine.",
@@ -2648,7 +2649,26 @@ var NB = {
 	Hike: "Fjelltur",
 	"Paint the hall": "Male gangen",
 	"Flea market": "Loppemarked",
-	"Old Square": "Gamle torg"
+	"Old Square": "Gamle torg",
+	Copenhagen: "København",
+	Helsinki: "Helsingfors",
+	"Reykjavík": "Reykjavik",
+	Brussels: "Brussel",
+	Vienna: "Wien",
+	Prague: "Praha",
+	Warsaw: "Warszawa",
+	Rome: "Roma",
+	Athens: "Athen",
+	Bucharest: "Bucuresti",
+	Moscow: "Moskva",
+	Cairo: "Kairo",
+	"Mexico City": "Mexico by",
+	"Hong Kong": "Hongkong",
+	Europe: "Europa",
+	America: "Amerika",
+	Africa: "Afrika",
+	Atlantic: "Atlanterhavet",
+	Pacific: "Stillehavet"
 };
 // src/core/words.ts
 /**
@@ -5012,7 +5032,7 @@ var CITIES = {
 function placeForZone(tz) {
 	const c = CITIES[tz] ?? CITIES["Europe/London"];
 	return {
-		name: c[0],
+		name: tr(c[0]),
 		lat: c[1],
 		lon: c[2]
 	};

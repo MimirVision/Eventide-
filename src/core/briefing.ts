@@ -38,11 +38,14 @@ export function briefing(b: BriefInput): string {
 
   if (day === today) {
     const left = events.filter((o) => o.end > now);
-    const current = left.find((o) => o.start <= now);
+    // A meeting says more about right now than a trip that lasts until Friday.
+    const running = left.filter((o) => o.start <= now);
+    const current = running.find((o) => o.endDay === day) ?? running[0];
     const next = left.find((o) => o.start > now);
     if (current) {
       out.push(tr`${inShort(current.ev.title)} until ${endWords(current, day, names)}.`);
-      out.push(next ? tr`Then ${lower(inShort(next.ev.title))} at ${names.time(next.startMin)}.` : tr`Nothing after that.`);
+      const at = next ? names.time(next.startMin) : '';
+      out.push(!next ? tr`Nothing after that.` : next.start < current.end && current.endDay === day ? tr`${inShort(next.ev.title)} begins before that, at ${at}.` : tr`Then ${lower(inShort(next.ev.title))} at ${at}.`);
     } else if (next) {
       const mins = Math.max(1, Math.round((next.start - now) / 60_000));
       // Nothing yet today, or something that is over already.

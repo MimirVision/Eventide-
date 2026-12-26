@@ -173,6 +173,7 @@ input[type=date]::-webkit-calendar-picker-indicator, input[type=time]::-webkit-c
 .settings .group { margin-bottom: 6px; }
 .line { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 50px; font-size: 16.500px; }
 .line + .line::before { content: ''; position: absolute; left: 0; right: -16px; top: 0; height: 1px; background: color-mix(in srgb, currentColor 11%, transparent); }
+.line > span:first-child:has(em) { padding: 6px 0 2px; }
 .line > span:first-child em { display: block; font-size: 13.500px; opacity: .9; line-height: 17px; padding-bottom: 5px; }
 .line > em { margin-left: auto; opacity: .9; font-size: 15.500px; }
 /* A name that is too long for the rest of the line. */

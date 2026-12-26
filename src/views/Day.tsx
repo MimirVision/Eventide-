@@ -331,11 +331,20 @@ function SunCurve({ d }: { d: Day }) {
   );
 }
 
+function Hours({ d }: { d: Day }) {
+  const [box, size] = useSize<HTMLDivElement>();
+  const [gutter, end] = [desk.value ? 48 : 44, 16];
+  return (
+    <div class="dhours nopull" ref={box}>
+      <HourGrid days={[d]} px={hourPx() * 1.2} range={hourRange([d])} gutter={gutter} end={end} col={size.w ? size.w - gutter - end : undefined} times={1.2} />
+    </div>
+  );
+}
+
 function Schedule({ d }: { d: Day }) {
   const s = settings.value;
   const rows = rowsFor(d).filter((r) => r.kind === 'allday' || r.kind === 'birthday');
   const hours = s.schedule === 'hours';
-  const px = hourPx() * 1.2;
   return (
     <>
       <div class="modhead">
@@ -360,9 +369,7 @@ function Schedule({ d }: { d: Day }) {
         </div>
       )}
       {hours ? (
-        <div class="dhours nopull">
-          <HourGrid days={[d]} px={px} range={hourRange([d])} gutter={desk.value ? 48 : 44} end={16} times={1.2} />
-        </div>
+        <Hours d={d} />
       ) : (
         <Cards d={d} />
       )}
