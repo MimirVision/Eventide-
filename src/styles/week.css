@@ -35,8 +35,8 @@
 .blk em { font-size: 12px; font-weight: 540; font-variant-numeric: tabular-nums; }
 .blk.tiny { padding-block: 0; justify-content: center; }
 .blk.tiny b { position: static; display: block; white-space: nowrap; text-overflow: ellipsis; font-size: 14px; }
-/* A short one has the time beside its title. */
 .blk.tiny.slit :is(b, span) { font-size: 11.500px; line-height: 12px; }
+/* A short one has the time beside its title. */
 .blk.abreast { flex-direction: row; align-items: baseline; gap: 9px; }
 .blk.abreast.tiny { justify-content: flex-start; align-items: center; }
 .blk.abreast b { position: static; display: block; max-width: 64%; white-space: nowrap; text-overflow: ellipsis; }
