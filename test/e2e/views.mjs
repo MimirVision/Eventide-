@@ -1484,13 +1484,13 @@ const FULL = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-WR-CALNAME:Full\r\n${[
   entry('A long stay with friends in the mountains', '20261224', '20261230'),
   entry('Concert', '20261224T193000', '20261224T220000'),
 ].join('')}END:VCALENDAR\r\n`;
-const own = async (page) => {
+const own = async (page, file = FULL, said = /Full: 7/) => {
   await page.locator(':is(.left, .pane:not([inert])) button[aria-label^="Calendars and settings"]').first().click();
   await page.getByRole('button', { name: 'Use my calendar' }).click();
-  await page.locator('input[type=file]').first().setInputFiles({ name: 'full.ics', mimeType: 'text/calendar', buffer: Buffer.from(FULL) });
-  await until(async () => /Full: 7/.test(await says(page)));
+  await page.locator('input[type=file]').first().setInputFiles({ name: 'full.ics', mimeType: 'text/calendar', buffer: Buffer.from(file) });
+  await until(async () => said.test(await says(page)));
   for (let i = 0; i < 3 && (await page.locator('.layer').count()); i++) await page.keyboard.press('Escape').then(() => sleep(450));
-  await page.locator('.timeline .ln', { hasText: 'Night train' }).first().waitFor();
+  await page.locator('.timeline .ln .dot').first().waitFor();
 };
 /** Times that come too close to the mark beside them. */
 const crowded = (page) =>
@@ -2774,6 +2774,59 @@ const crowd = async (page, check) => {
   check('and no count lies on something else', free);
   return thursday;
 };
+
+/** A working week: several meetings on top of a longer one, and some that take over from each other. */
+const BUSY = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-WR-CALNAME:Busy\r\n${[
+  ['Status meeting for the delivery project: risks, progress and what is left', '21T083000', '21T093000'],
+  ['Workshop: requirements specification', '21T090000', '21T110000'],
+  ['Kim and Robin', '21T090000', '21T100000'],
+  ['Retrospective', '21T130000', '21T141500'],
+  ['Onboarding', '21T140000', '21T163000'],
+  ['Hand-over', '21T160000', '21T173000'],
+  ['Budget', '23T120000', '23T133000'],
+  ['Sprint planning', '23T120000', '23T130000'],
+  ['Design critique', '23T143000', '23T160000'],
+  ['Planning', '23T153000', '23T170000'],
+  ['Focus', '24T083000', '24T120000'],
+  ['First call', '24T090000', '24T100000'],
+  ['Second call', '24T100000', '24T110000'],
+  ['Third call', '24T103000', '24T113000'],
+].map(([title, from, to]) => entry(title, `202612${from}`, `202612${to}`)).join('')}END:VCALENDAR\r\n`;
+/** Titles that have no line of their own to be read on: under another event, or outside of theirs. */
+const buried = (page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll('.week .page:not([inert]) .blk')].flatMap((e) => {
+      const b = e.querySelector('b');
+      const [r, a] = [b.getBoundingClientRect(), e.getBoundingClientRect()];
+      const down = e.classList.contains('upright');
+      const at = down ? [[r.left + r.width / 2, r.top + 4], [r.left + r.width / 2, r.top + 24]] : [[r.left + 2, r.top + 6], [r.left + Math.min(r.width, 26) - 2, r.top + 6]];
+      const why = at.some(([x, y]) => document.elementFromPoint(x, y)?.closest('.blk') !== e) ? 'under another' : r.top < a.top - 1 || r.left < a.left || (!e.classList.contains('tiny') && r.bottom > a.bottom + 1) ? 'cut off' : '';
+      return why ? [`${b.textContent}: ${why}`] : [];
+    }),
+  );
+const busy = async (page, check) => {
+  await own(page, BUSY, /Busy: 14/);
+  await page.keyboard.press('w');
+  await sleep(1000);
+  if (await page.locator('.wcards').count()) await page.locator('.week').getByRole('radio', { name: 'Hours' }).click().then(() => sleep(900));
+  const all = page.locator('.week .page:not([inert]) .blk');
+  check('all of them are there', (await all.count()) === 14, `${await all.count()}`);
+  await page.locator('.week .page:not([inert]) .vscroll').evaluate((e) => (e.scrollTop = 0));
+  await sleep(300);
+  check('no title lies under another event', !(await buried(page)).length, (await buried(page)).join(' | '));
+};
+
+part('a working week full of meetings', async ({ page, check }) => {
+  await busy(page, check);
+  const title = page.locator('.week .page:not([inert]) .blk', { hasText: 'Status meeting' }).locator('b');
+  check('a title that is cut has one line, and an ellipsis', await title.evaluate((b) => b.getBoundingClientRect().height < 20 && b.scrollHeight > b.clientHeight + 4 && getComputedStyle(b).webkitLineClamp === '1'));
+  const text = (await page.locator('.timeline .sky p, .timeline .brief, .left p').allInnerTexts()).join(' ');
+  check('the summary has no word of the details', !/risks/.test(text), text);
+}, { ...COMPUTER, viewport: { width: 1440, height: 1000 } });
+
+part('a working week full of meetings, on a phone', async ({ page, check }) => {
+  await busy(page, check);
+});
 
 part('more on a day than the week has lines for', async ({ page, check }) => {
   await page.keyboard.press('w');

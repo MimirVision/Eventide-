@@ -8,7 +8,7 @@ import { DAY_MS, fromDay, startOfWeek, weekNumber, type Day } from '../core/cal.
 import { toHex } from '../core/color.ts';
 import { holidayOn } from '../core/holidays.ts';
 import { relativeDay, span, unbroken } from '../core/locale.ts';
-import { plainTitle } from '../core/store.ts';
+import { inShort, plainTitle } from '../core/store.ts';
 import { depths } from '../core/theme.ts';
 import { utcToWall, wallMinutes, wallToUtc } from '../core/tz.ts';
 import type { Occ } from '../core/types.ts';
@@ -431,7 +431,7 @@ function Cards({ d }: { d: Day }) {
                 {(live || o.id === next?.id) && <span class="soon">{live ? tr`Now` : tr`in ${span(Math.max(1, Math.round((o.start - now.value) / 60_000)))}`}</span>}
                 <b>{plainTitle(o.ev.title)}</b>
                 {sub && <em>{sub}</em>}
-                {clash && <em class="clash"><Icon name="warning-circle" size={14} />{tr`Overlaps ${plainTitle(clash.ev.title)}`}</em>}
+                {clash && <em class="clash"><Icon name="warning-circle" size={14} />{tr`Overlaps ${inShort(clash.ev.title)}`}</em>}
               </span>
             </button>
           </li>

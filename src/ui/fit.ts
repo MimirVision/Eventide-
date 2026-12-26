@@ -57,22 +57,22 @@ export function linesIn(text: string, px: number, size: number, weight = 580, be
 
 /**
  * The largest size at which every word fits. A word too long even for the smallest size does not
- * hold the others back: it is left to hyphenation, and `whole` is false.
+ * hold the others back: it is left to hyphenation, and `parts` says into how many pieces.
  */
-export function fitWords(text: string, { px, least, most, tight }: Room): { size: number; whole: boolean } {
+export function fitWords(text: string, { px, least, most, tight }: Room): { size: number; whole: boolean; parts: number } {
   let list = words.get(text);
   if (!list) {
-    if (!pen) return { size: most, whole: true };
+    if (!pen) return { size: most, whole: true, parts: 1 };
     pen.font = FONT;
     list = text.split(/\s+|(?<=[-–/])/).map((w) => ({ em: pen.measureText(w).width / 100, n: w.length }));
     if (letters.value) words.set(text, list);
   }
   let size = most;
-  let whole = true;
+  let parts = 1;
   for (const w of list) {
     const fits = px / Math.max(0.1, w.em - w.n * tight);
-    if (fits < least) whole = false;
+    if (fits < least) parts = Math.max(parts, Math.ceil(least / fits));
     else size = Math.min(size, fits);
   }
-  return { size: Math.floor(clamp(size, least, most) * 10) / 10, whole };
+  return { size: Math.floor(clamp(size, least, most) * 10) / 10, whole: parts === 1, parts };
 }

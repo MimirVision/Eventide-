@@ -2,7 +2,7 @@
 import { DAY_MS, type Day } from './cal.ts';
 import { sunTimes } from './astro.ts';
 import { span, within, type Names } from './locale.ts';
-import { plainTitle, todoState, type Store } from './store.ts';
+import { inShort, todoState, type Store } from './store.ts';
 import type { Occ } from './types.ts';
 import { SKY_NAME, type Forecast, type HourWx, type Place } from './weather.ts';
 import { utcToWall, wallMinutes, type Zone } from './tz.ts';
@@ -41,21 +41,21 @@ export function briefing(b: BriefInput): string {
     const current = left.find((o) => o.start <= now);
     const next = left.find((o) => o.start > now);
     if (current) {
-      out.push(tr`${plainTitle(current.ev.title)} until ${endWords(current, day, names)}.`);
-      out.push(next ? tr`Then ${lower(plainTitle(next.ev.title))} at ${names.time(next.startMin)}.` : tr`Nothing after that.`);
+      out.push(tr`${inShort(current.ev.title)} until ${endWords(current, day, names)}.`);
+      out.push(next ? tr`Then ${lower(inShort(next.ev.title))} at ${names.time(next.startMin)}.` : tr`Nothing after that.`);
     } else if (next) {
       const mins = Math.max(1, Math.round((next.start - now) / 60_000));
       // Nothing yet today, or something that is over already.
       const all = events.length === left.length;
       out.push(left.length === 1 ? (all ? tr`One thing today.` : tr`One more today.`) : all ? tr`${count(left.length)} things today.` : tr`${count(left.length)} more today.`);
       const leave = next.ev.travel && mins > next.ev.travel ? tr`Leave by ${names.time(next.startMin - next.ev.travel)}.` : '';
-      const [what, at] = [plainTitle(next.ev.title), names.time(next.startMin)];
+      const [what, at] = [inShort(next.ev.title), names.time(next.startMin)];
       out.push(mins <= 90 ? tr`${what} is next, in ${span(mins)}.` : leave ? tr`${what} at ${at}.` : tr`${what} at ${at} is next.`);
       if (leave) out.push(leave);
     } else {
       out.push(events.length ? tr`That’s everything for today.` : tr`Nothing planned today.`);
       const tomorrow = timed(store.day(day + 1)).find((o) => o.day > day);
-      if (tomorrow) out.push(tr`Tomorrow starts at ${names.time(tomorrow.startMin)} with ${lower(plainTitle(tomorrow.ev.title))}.`);
+      if (tomorrow) out.push(tr`Tomorrow starts at ${names.time(tomorrow.startMin)} with ${lower(inShort(tomorrow.ev.title))}.`);
     }
   } else if (day > today) {
     if (!events.length) out.push(list.some((o) => o.allDay && !o.ev.free && !todoState(o.ev.title)) ? tr`No set times.` : tr`Nothing planned yet.`);
@@ -64,7 +64,7 @@ export function briefing(b: BriefInput): string {
       // What is still going on from the day before has no start here.
       const over = events.filter((o) => o.day < day).reduce<Occ | null>((a, o) => (!a || o.end > a.end ? o : a), null);
       const begin = events.filter((o) => o.day >= day);
-      if (over) out.push(tr`${plainTitle(over.ev.title)} until ${endWords(over, day, names)}.`);
+      if (over) out.push(tr`${inShort(over.ev.title)} until ${endWords(over, day, names)}.`);
       const first = begin.length ? names.time(begin[0].startMin) : '';
       if (begin.length === 1) out.push(over ? tr`One more, at ${first}.` : tr`One thing, at ${first}.`);
       else if (begin.length) out.push(over ? tr`${count(begin.length)} more, first at ${first}.` : tr`${count(begin.length)} things, first at ${first}.`);

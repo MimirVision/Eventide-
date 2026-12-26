@@ -8,7 +8,7 @@ import { untilOn } from '../core/event.ts';
 import { andList, cap, distant, relativeDay, span } from '../core/locale.ts';
 import { parseQuick, type Parse } from '../core/nlp.ts';
 import { firstOn } from '../core/rrule.ts';
-import { asTodo, plainTitle } from '../core/store.ts';
+import { asTodo, inShort } from '../core/store.ts';
 import { habitFor, offers, placeNames, suggest, usualHour, whole, type Habit, type Spot } from '../core/suggest.ts';
 import type { Draft } from '../core/types.ts';
 import { tr } from '../core/words.ts';
@@ -278,7 +278,7 @@ export function Quick({ n: id, leaving, text: first = '', day, last: until, from
               {d.alarms.map((a) => <Extra key={a} icon="bell" text={alarmText(a, d.allDay)} off={() => drop({ alert: null })} />)}
             </div>
             {clash.length > 0 && p.title && (
-              <p class="qnote"><Icon name="warning-circle" size={16} />{tr`Overlaps ${andList(clash.slice(0, 2).map((o) => `${plainTitle(o.ev.title)} (${n.time(o.startMin)})`))}`}</p>
+              <p class="qnote"><Icon name="warning-circle" size={16} />{tr`Overlaps ${andList(clash.slice(0, 2).map((o) => `${inShort(o.ev.title)} (${n.time(o.startMin)})`))}`}</p>
             )}
             {found.length > 0 ? (
               <Finds pins list={found.slice(0, 2)} pick={(f) => { setPlace({ place: f.place, geo: f.geo }); input.current?.focus(); }} />

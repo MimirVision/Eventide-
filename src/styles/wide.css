@@ -59,17 +59,18 @@
 
   .broad .whours .small .blk { --spine: 4px; padding: 2px 4px 0 9px; border-radius: 7px; }
   .broad .whours .small .blk b { font-size: 13.500px; line-height: 16px; letter-spacing: -.01em; }
+  .broad .whours .small .blk.thin { padding: 2px 1px 0 7px; }
   .broad .whours .small .blk.tiny { padding-block: 0; }
   .broad .whours .small .blk.tiny b { font-size: 11.500px; line-height: 1.1; }
   .broad .whours .small .blk.slit b { margin-bottom: 1.500px; }
   .broad .whours .small .blk em { font-size: 12.500px; line-height: 15px; }
   .blk .tops { position: sticky; top: var(--stick, 12px); flex: none; }
-  .blk .tops > * { display: block; position: static; }
+  .blk .tops > * { position: static; }
   .broad .whours .small .blk span { font-size: 12.500px; line-height: 16px; }
   .broad .hlabels span { font-size: 12.500px; }
   .hlabels b { position: absolute; right: 2px; margin-top: -10px; padding: 0 5px; font: 620 12.500px/20px 'Familjen'; font-variant-numeric: tabular-nums; border-radius: 10px; background: var(--today); color: var(--today-ink); }
   .hnow.far { height: 1px; margin-top: 0; opacity: .4; z-index: 0; }
-  .hnow.far::before { display: none; }
+  .hnow.far::before, .hnow.far::after { display: none; }
   .broad .wday b { font-size: 27px; line-height: 30px; }
   .broad .wday i { font-size: 14px; line-height: 17px; }
   .broad .wday em { font-size: 13.500px; }

@@ -317,4 +317,15 @@ export const todoState = (title: string): TodoState => {
   return m ? (/☐|\[ ?\]/.test(m[1]) ? 'open' : 'done') : null;
 };
 export const plainTitle = (title: string): string => title.replace(TODO, '') || tr`Untitled`;
+/** As one says it in passing. A long title ends where the details begin, or after a word: "Interview: senior developer (candidate 3, second round)" is "Interview: senior developer". */
+export function inShort(title: string, most = 40): string {
+  const t = plainTitle(title).trim();
+  if (t.length <= most) return t;
+  const ends = [...t.matchAll(/:\s|;\s|,\s|\s[–—|-]\s|\s[([]/g)].map((m) => m.index).filter((i) => i >= 6 && i <= most);
+  const word = t.slice(0, most).lastIndexOf(' ');
+  const cut = t.slice(0, ends.at(-1) ?? (word > 8 ? word : most));
+  // Not in the middle of what stands in brackets.
+  const open = /\s*[([][^)\]]*$/.exec(cut);
+  return open && open.index >= 6 ? cut.slice(0, open.index) : ends.length ? cut : `${cut.replace(/[\s,;:–—-]+$/, '')}…`;
+}
 export const asTodo = (title: string, done: boolean): string => `${done ? '☑' : '☐'} ${title.replace(TODO, '')}`;

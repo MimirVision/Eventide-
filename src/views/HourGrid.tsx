@@ -295,6 +295,12 @@ export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, c
         const wet = showers(hoursOf(forecast.value, d, zone.value)).filter((x) => x.to > h0 * 60 && x.from < h1 * 60);
         // In narrow columns a later event overlaps an earlier one instead of halving it.
         const onTop = spots.map((x) => !!small && x.cols > 1 && !spots.some((q) => q !== x && q.col !== x.col && q.a < x.b && q.b > x.a && Math.abs(q.a - x.a) < 30));
+        // From where to where each of them is, as parts of the column. One that lies on others leaves an edge of those free: on the left what is in the columns before it, on the right what is in those after it.
+        const across = spots.map((x, i): [number, number] => {
+          if (!onTop[i]) return [x.col / x.cols, (x.col + x.wide) / x.cols];
+          const left = Math.min(0.5, x.col * 0.24);
+          return [left, Math.max(left + 0.26, 1 - 0.24 * Math.min(2, new Set(spots.filter((q) => q.col > x.col && q.a < x.a && q.b > x.a).map((q) => q.col)).size))];
+        });
         return (
           <div key={d} data-day={d} class={`hcol${isToday ? ' today' : ''}${dropDay.value === d ? ' drop' : ''}`} style={`--bg:${dayBg(d)};--ink:${dayInk(d)};--blk:${dayBlock(d)}`}>
             <i class="dark" style={`top:0;height:${clamp(y(rise), 0, H)}px`} />
@@ -308,29 +314,38 @@ export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, c
               const o = x.occ;
               const past = o.end <= now.value;
               const drop = lately?.id === o.id ? ' fresh' : '';
-              const left = onTop[i] ? Math.min(0.5, x.col * 0.24) : x.col / x.cols;
-              const wide = onTop[i] ? 1 - left : x.wide / x.cols;
+              const [left, right] = across[i];
+              const wide = right - left;
               // Its title ends where the next one covers it.
-              const covered = Math.min(...spots.filter((q, k) => onTop[k] && q.col > x.col && q.a > x.a && q.a < x.b).map((q) => q.a));
+              const covered = Math.min(...spots.filter((q, k) => k > i && q.a < x.b && across[k][0] < right - 0.01 && across[k][1] > left + 0.01).map((q) => q.a));
               const title = plainTitle(o.ev.title);
-              const fit = col && height >= 24 ? fitWords(title, { ...type, px: col * wide - type.pad }) : null;
-              // Where a word does not fit across a very narrow block, the title runs down it instead.
-              const upright = !!fit && !fit.whole && col! * wide < 32 && height > 44;
+              const span = col! * wide;
+              // A very narrow one has less of an edge, and a letter more of its title.
+              const thin = !!small && broad.value && span < 70;
+              const fit = col && height >= 24 ? fitWords(title, { ...type, px: span - (thin ? 11 : type.pad) }) : null;
+              // Where a word does not fit across a very narrow block, the title runs down it instead. On a large screen, where it would be in pieces.
+              const upright = !!fit && (broad.value ? fit.parts > 2 : !fit.whole && span < 32) && !!small && Math.min(height, y(covered) - top) > 44;
+              /** Not even wide enough for that. */
+              const mute = !!small && span < 17;
               const free = y(covered) - top - 4;
               // On a large screen also when and where, once the title has its line.
               const room = covered < x.b ? Math.min(height, free + 4) : height;
-              const span = col! * wide;
               /** Too low for two lines, and wide enough for all of it on one. */
               const beside = !small && !narrow && !upright && height < 42 && (col ? span >= 200 : wide > (broad.value ? 0.3 : 0.9));
               const under = small && broad.value && fit && !upright && span >= 84 ? clamp(Math.floor((room - 5) / 16) - linesIn(title, span - type.pad, fit.size), 0, 2) : 0;
-              const limit = under ? `max-height:max(1lh,round(down,${room - 5 - under * 16}px,1lh));` : covered < x.b ? `max-height:${upright ? `${free}px` : `max(1lh,round(down,${free}px,1lh))`};` : '';
-              const name = <b lang={locale.value.tag} style={`${fit && !upright ? `font-size:${narrow && !fit.whole ? 12 : fit.size}px;` : ''}${limit}`}>{title}</b>;
+              const size = narrow && fit && !fit.whole ? 12 : fit?.size;
+              const timed = !small && (beside || height >= (narrow ? 60 : 42)) && !(narrow && span < 90);
+              // As many lines as there is room for, and what does not fit ends in an ellipsis.
+              const line = small ? (broad.value ? 16 : 13) : narrow && size ? size * 1.2 : 18;
+              const lines = Math.max(1, Math.floor((room - (under ? 5 + under * 16 : small ? (broad.value ? 2 : 3) : timed ? 24 : 6)) / line));
+              const limit = upright ? (covered < x.b ? `max-height:${free}px;` : '') : `-webkit-line-clamp:${lines};`;
+              const name = !mute && <b lang={locale.value.tag} style={`${size && !upright ? `font-size:${size}px;` : ''}${limit}`}>{title}</b>;
               return (
                 <button
                   key={o.id}
-                  class={`blk${past ? ' past' : ''}${o.ev.free ? ' free' : ''}${unsure(o.ev) ? ' maybe' : ''}${carried.value === o.id || hv?.occ?.id === o.id ? ' lifted' : ''}${drop}${height < (small ? 24 : 34) ? ' tiny' : ''}${height < 15 ? ' slit' : ''}${upright ? ' upright' : ''}${beside ? ' abreast' : ''}`}
+                  class={`blk${past ? ' past' : ''}${o.ev.free ? ' free' : ''}${unsure(o.ev) ? ' maybe' : ''}${carried.value === o.id || hv?.occ?.id === o.id ? ' lifted' : ''}${drop}${height < (small ? 24 : 34) ? ' tiny' : ''}${height < 15 ? ' slit' : ''}${upright ? ' upright' : ''}${thin ? ' thin' : ''}${beside ? ' abreast' : ''}`}
                   data-occ={o.id}
-                  style={`top:${top}px;height:${height}px;left:calc(${left * 100}% + 1px);width:calc(${wide * 100}% - 3px);z-index:${1 + x.col};${tint(o)}`}
+                  style={`top:${top}px;height:${height}px;left:calc(${left * 100}% + 1px);width:calc(${wide * 100}% - 3px);z-index:${small ? 1 + i : 1};${tint(o)}`}
                   aria-label={`${title}, ${n.range(o.startMin, o.endMin)}`}
                   onClick={() => push({ kind: 'event', occ: o })}
                 >
@@ -341,7 +356,7 @@ export function HourGrid({ days, px, range, gutter, inset = 0, end = 0, small, c
                       {under > 1 && o.ev.place && <span>{whereOf(o, true)}</span>}
                     </div>
                   ) : name}
-                  {!small && (beside || height >= (narrow ? 60 : 42)) && !(narrow && col! * wide < 90) && <span>{n.range(o.startMin, o.endMin)}{o.ev.place && (beside || height > 52) && !narrow ? ` · ${whereOf(o, true)}` : ''}</span>}
+                  {timed && <span>{n.range(o.startMin, o.endMin)}{o.ev.place && (beside || height > 52) && !narrow ? ` · ${whereOf(o, true)}` : ''}</span>}
                   {(!small || (mouse.value && height > 16)) && canEdit(o) && o.day === o.endDay && <i class="grip" />}
                 </button>
               );

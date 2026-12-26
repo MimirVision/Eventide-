@@ -17,7 +17,7 @@
 .vscroll::-webkit-scrollbar { display: none; }
 .vfoot { height: calc(var(--sb) + 96px); }
 
-.hgrid { position: relative; display: flex; }
+.hgrid { position: relative; isolation: isolate; display: flex; }
 .hlabels { position: absolute; left: 0; top: 0; width: var(--gut); height: 100%; }
 .hlabels span { position: absolute; left: 0; width: 100%; text-align: center; font-size: 11.500px; line-height: 14px; margin-top: -7px; opacity: .86; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .hcol { position: relative; flex: 1; min-width: 0; color: var(--ink); background: repeating-linear-gradient(color-mix(in srgb, currentColor 15%, transparent) 0 1px, transparent 1px var(--px)); }
@@ -27,25 +27,24 @@
 .hcol .wet.snow { opacity: .55; background: radial-gradient(circle, currentColor 1px, transparent 1.500px) 0 0 / 11px 11px, radial-gradient(circle, currentColor .8px, transparent 1.300px) 5px 6px / 11px 11px; }
 .blk { --spine: 4px; position: absolute; display: flex; flex-direction: column; padding: 4px 6px 2px 10px; border-radius: 8px; overflow: clip; color: var(--ink); background: linear-gradient(var(--c) 50%, var(--c2, var(--c)) 50%) 0 0 / var(--spine) 100% no-repeat, var(--fill, var(--blk)); box-shadow: 0 0 0 1px var(--bg); z-index: 1; }
 /* While a long event scrolls away, its name stays in view. */
-/* Only whole lines of a title, with room left for the time below it. */
-.blk b { position: sticky; top: var(--stick, 12px); flex: none; max-height: round(down, 100%, 1lh); font-weight: 600; font-size: 15px; line-height: 18px; overflow: hidden; }
-.blk b:has(+ span) { max-height: round(down, 100% - 18px, 1lh); }
-.blk em + b { max-height: max(1lh, round(down, 100% - 1.500em, 1lh)); }
+/* How many lines a title may have is set on it, see HourGrid. */
+.blk b { position: sticky; top: var(--stick, 12px); flex: none; display: -webkit-box; -webkit-box-orient: vertical; font-weight: 600; font-size: 15px; line-height: 18px; overflow: hidden; }
+.blk em + b { display: block; max-height: max(1lh, round(down, 100% - 1.500em, 1lh)); }
 .blk b + span { position: sticky; top: calc(var(--stick, 12px) + 18px); }
 .blk span { display: block; font-size: 13.500px; opacity: .88; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .blk em { font-size: 12px; font-weight: 540; font-variant-numeric: tabular-nums; }
 .blk.tiny { padding-block: 0; justify-content: center; }
-.blk.tiny b { position: static; max-height: none; white-space: nowrap; text-overflow: ellipsis; font-size: 14px; }
+.blk.tiny b { position: static; display: block; white-space: nowrap; text-overflow: ellipsis; font-size: 14px; }
 /* A short one has the time beside its title. */
 .blk.abreast { flex-direction: row; align-items: baseline; gap: 9px; }
 .blk.abreast.tiny { justify-content: flex-start; align-items: center; }
-.blk.abreast b { position: static; max-width: 64%; max-height: none; white-space: nowrap; text-overflow: ellipsis; }
+.blk.abreast b { position: static; display: block; max-width: 64%; white-space: nowrap; text-overflow: ellipsis; }
 .blk.abreast span { position: static; flex: 1; min-width: 0; }
 .blk.past { opacity: .8; }
 .blk.free { --fill: color-mix(in srgb, var(--blk) 40%, var(--bg)); }
 .blk.maybe { --fill: repeating-linear-gradient(-45deg, var(--blk) 0 5px, color-mix(in srgb, var(--blk) 35%, var(--bg)) 5px 10px); }
 .lifted { opacity: .35 !important; }
-.blk.hover { --fill: var(--paper); color: var(--paper-ink); box-shadow: 0 10px 26px rgb(0 0 0 / .3); z-index: 5; pointer-events: none; }
+.blk.hover { --fill: var(--paper); color: var(--paper-ink); box-shadow: 0 10px 26px rgb(0 0 0 / .3); z-index: 60; pointer-events: none; }
 .blk.planned { box-shadow: 0 0 0 2px var(--ink), 0 8px 22px rgb(0 0 0 / .26); }
 .blk.fresh { animation: plop .9s cubic-bezier(.3, 1.7, .4, 1); }
 @keyframes plop { from { transform: translateY(-34px) scale(1.05); opacity: 0; } }
@@ -55,7 +54,7 @@
 .small .blk.tiny { padding-block: 0; }
 .small .blk.tiny b { font-size: 11px; line-height: 1; white-space: nowrap; overflow: visible; }
 .small .blk.slit b { margin-bottom: 3.500px; }
-.small .blk.upright b { align-self: flex-start; writing-mode: vertical-rl; max-height: 100%; white-space: nowrap; text-overflow: ellipsis; line-height: 14px; letter-spacing: -.01em; padding-top: 3px; }
+.small .blk.upright b { display: block; align-self: flex-start; writing-mode: vertical-rl; max-height: 100%; white-space: nowrap; text-overflow: ellipsis; line-height: 14px; letter-spacing: -.01em; padding-top: 3px; }
 .small .blk em { font-size: 11px; line-height: 12px; display: block; }
 .grip { position: absolute; left: 0; right: 0; bottom: 0; height: 14px; cursor: ns-resize; }
 .grip::after { content: ''; position: absolute; left: 50%; bottom: 3px; width: 22px; height: 3px; margin-left: -11px; border-radius: 2px; background: currentColor; opacity: .35; }
@@ -68,8 +67,10 @@
   .grip::after { opacity: 0; transition: opacity .2s; }
   .blk:hover .grip::after { opacity: .5; }
 }
-.hnow { position: absolute; left: 0; right: 0; height: 2px; margin-top: -1px; background: var(--ink); z-index: 4; pointer-events: none; }
-.hnow::before { content: ''; position: absolute; left: -4px; top: -3.500px; width: 9px; height: 9px; border-radius: 50%; background: var(--ink); }
+/* Behind the events, and faintly over them: it does not strike out their names. */
+.hnow { position: absolute; left: 0; right: 0; height: 2px; margin-top: -1px; background: var(--ink); pointer-events: none; }
+.hnow::before { content: ''; position: absolute; z-index: 50; left: -4px; top: -3.500px; width: 9px; height: 9px; border-radius: 50%; background: var(--ink); }
+.hnow::after { content: ''; position: absolute; z-index: 50; inset: 0; background: var(--ink); opacity: .3; }
 
 .wcards { --foot: calc(var(--sb) + 84px); position: absolute; inset: 14px 0 0; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(3, 1fr) calc((100% - var(--foot)) / 4 + var(--foot)); }
 /* --in: where the words begin. Left of them there is room for the lines of three stays. */

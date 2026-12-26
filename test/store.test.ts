@@ -6,7 +6,7 @@ import { createIcs, draftOf, saveEdit, setHomeZone } from '../src/core/event.ts'
 import { Names } from '../src/core/locale.ts';
 import { contacts, suggestFriends } from '../src/core/people.ts';
 import { parseRule } from '../src/core/rrule.ts';
-import { Store } from '../src/core/store.ts';
+import { inShort, Store } from '../src/core/store.ts';
 import { wallToUtc, zoneFor } from '../src/core/tz.ts';
 import { DEMO_FRIENDS, demoCalendars, demoResources } from '../src/data/demo.ts';
 
@@ -127,6 +127,19 @@ describe('words about the day', () => {
     add('Call', at(today, 14), at(today, 15));
     expect(say2(today, 13, 59)).toContain('Then Call at 14:00.');
     expect(say2(today - 1, 12)).toBe('A quiet day.');
+  });
+  it('says a long title in short', () => {
+    for (const [long, short] of [
+      ['Lunch with Maya', 'Lunch with Maya'],
+      ['☐ Status meeting for the delivery project: risks, progress and what is left', 'Status meeting for the delivery project'],
+      ['Interview: senior developer (candidate 3, second round)', 'Interview: senior developer'],
+      ['Christmas Eve at Grandma’s, remember the presents and the cream', 'Christmas Eve at Grandma’s'],
+      ['Meeting (with everybody who was there the last time and a few more)', 'Meeting'],
+      ['Doors 19:30 for the anniversary concert of the choir and the band', 'Doors 19:30 for the anniversary concert…'],
+      ['Re: something with a colon early and then a great many words after it', 'Re: something with a colon early and…'],
+      ['Donaudampfschifffahrtsgesellschaftskapitänsmütze', 'Donaudampfschifffahrtsgesellschaftskapit…'],
+    ]) expect(inShort(long)).toBe(short);
+    expect(inShort('')).toBe('Untitled');
   });
   it('never says "in 0 min"', () => {
     expect(briefing({ day: today, today, now: utc(today, 12, 15) - 20_000, store: fresh(), zone, names, wx: null, place: { name: 'Oslo', lat: 59.9, lon: 10.7 } })).toContain('is next, in 1 min.');

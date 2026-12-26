@@ -4,7 +4,7 @@ import { DAY_MS, daysInMonth, dow, fromDay, type Day } from '../core/cal.ts';
 import { asLink, draftOf, endAt, lastDay as endOf, meant, moveRule, newRhythm, untilOn } from '../core/event.ts';
 import { andList, span, within } from '../core/locale.ts';
 import { firstOn, formatRule, parseRule, WD, type RRule } from '../core/rrule.ts';
-import { asTodo, plainTitle, todoState } from '../core/store.ts';
+import { asTodo, inShort, plainTitle, todoState } from '../core/store.ts';
 import { zoneFor } from '../core/tz.ts';
 import type { Draft, Occ } from '../core/types.ts';
 import { tr } from '../core/words.ts';
@@ -281,7 +281,7 @@ function Fit({ d, occ, move }: { d: Draft; occ?: Occ; move: (ms: number) => void
         <b class={hit.length ? 'clash' : ''} style={`left:${x(from)}%;width:${Math.max(2, x(to) - x(from))}%`} />
       </div>
       <div class="fithours" aria-hidden="true">{[6, 9, 12, 15, 18, 21].map((h) => <span key={h} style={`left:${x(h * 60)}%`}>{n.hour(h)}</span>)}</div>
-      <p>{hit.length ? <><Icon name="warning-circle" size={15} />{tr`Overlaps ${andList(hit.slice(0, 2).map((o) => plainTitle(o.ev.title)))}`}</> : others.length ? tr`Fits. Slide the block to move it.` : tr`Nothing else that day.`}</p>
+      <p>{hit.length ? <><Icon name="warning-circle" size={15} />{tr`Overlaps ${andList(hit.slice(0, 2).map((o) => inShort(o.ev.title)))}`}</> : others.length ? tr`Fits. Slide the block to move it.` : tr`Nothing else that day.`}</p>
     </div>
   );
 }
