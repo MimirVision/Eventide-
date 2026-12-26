@@ -15,6 +15,7 @@
 .mini { position: relative; display: flex; flex-direction: column; justify-content: flex-start; padding: 10px clamp(3px, 2vw, 9px) 4px; background: var(--bg); color: var(--ink); min-width: 0; }
 .mini .crest { left: 0; width: 100%; overflow: hidden; }
 .mini b { display: block; font-size: 15px; font-weight: 620; line-height: 18px; padding: 0 2px 4px; }
-.mini .grid { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 1.500px; }
-.mini i { font-size: 11px; line-height: var(--mini, 17px); height: var(--mini, 17px); text-align: center; letter-spacing: -.03em; font-variant-numeric: tabular-nums; border-radius: 6px; background: color-mix(in srgb, currentColor var(--l), transparent); }
+/* The dates have their size from here: to work it out for each of them would take long. */
+.mini .grid { display: grid; grid: auto-flow var(--mini, 17px) / repeat(7, 1fr); row-gap: 1.500px; font-size: 11px; line-height: var(--mini, 17px); }
+.mini i { text-align: center; letter-spacing: -.03em; font-variant-numeric: tabular-nums; border-radius: 6px; background: color-mix(in srgb, currentColor var(--l), transparent); }
 .mini i.now { background: var(--today); color: var(--today-ink); }

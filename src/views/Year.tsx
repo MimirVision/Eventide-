@@ -53,7 +53,7 @@ export function YearView() {
       </div>
       <div class="year-pages" ref={box} style={wide.value ? undefined : `--mini:${row.toFixed(1)}px`}>
         <Pager axis="y" index={y} min={thisYear - 60} max={thisYear + 60} onNear={go} onIndex={() => undefined} deep={mode === 'ridge' ? 86 : undefined} label={tr`Years`}>
-          {(i, size) => (mode === 'ridge' ? <Ridges y={i} w={size.w} h={size.h} /> : <Dates y={i} />)}
+          {(i, size) => (mode === 'ridge' ? <Ridges y={i} w={size.w} h={size.h} /> : <Dates y={i} w={size.w} h={size.h} />)}
         </Pager>
       </div>
     </div>
@@ -147,12 +147,12 @@ function words(y: number, months: number[][], one: string | null): string {
   ].filter(Boolean).join(' ');
 }
 
-function Dates({ y }: { y: number }) {
+function Dates({ y, w, h }: { y: number; w: number; h: number }) {
   const one = only.value;
   const n = names.value;
   const t = today.value;
   return (
-    <div class="dates">
+    <div class="dates" style={wide.value ? `--w:${w}px;--h:${h - 14}px` : undefined}>
       {Array.from({ length: 12 }, (_, i) => {
         const first = toDay(y, i + 1, 1);
         const lead = (dow(first) - weekStart.value + 7) % 7;

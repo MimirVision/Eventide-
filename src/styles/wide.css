@@ -76,15 +76,16 @@
   .broad .abar { font-size: 12.500px; }
   .broad .wcard li { font-size: 15px; }
 
-  /* Twelve small calendars, as large as the window lets them be. --off: what a month needs besides its six weeks. */
-  .broad .dates { container-type: size; --across: 4; --down: 3; --off: 60px; }
-  .broad .mini { --col: calc((100cqw / var(--across) - 32px) / 7); --mini: clamp(15px, min((100cqh - var(--foot)) / var(--down) / 6 - var(--off) / 6 - 1.5px, var(--col) * 1.05), 56px); padding: 14px 16px 6px; }
+  /* Twelve small calendars, as large as the window lets them be. --w and --h are its size: asked for as cqw by each date, it takes five times as long to
+     follow a window that is resized. --off: what a month needs besides its six weeks. */
+  .broad .dates { --across: 4; --down: 3; --off: 60px; }
+  .broad .mini { --col: calc((var(--w) / var(--across) - 32px) / 7); --mini: clamp(15px, min((var(--h) - var(--foot)) / var(--down) / 6 - var(--off) / 6 - 1.5px, var(--col) * 1.05), 56px); padding: 14px 16px 6px; }
   .broad .mini b { font-size: 18px; line-height: 24px; }
   @media (hover: hover) and (pointer: fine) {
     .broad .mini i:hover { box-shadow: inset 0 0 0 2px currentColor; }
     .broad .mini:not(:has(i:hover)):hover b { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1.5px; }
   }
-  .broad .mini i { font-size: clamp(11px, min(var(--mini) * .56, var(--col) * .56), max(16px, var(--mini) * .36)); }
+  .broad .mini .grid { font-size: clamp(11px, min(var(--mini) * .56, var(--col) * .56), max(16px, var(--mini) * .36)); }
   .broad .dates { grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(2, 1fr) calc((100% - var(--foot)) / 3 + var(--foot)); }
   .broad .ridge { padding: 0 28px 0 32px; font-size: 17px; }
   .broad .ynote { left: 32px; }
