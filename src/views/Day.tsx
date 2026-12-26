@@ -15,6 +15,7 @@ import type { Occ } from '../core/types.ts';
 import { tr } from '../core/words.ts';
 import { Seg } from '../ui/bits.tsx';
 import { Crest } from '../ui/Crest.tsx';
+import { Jump } from '../ui/Head.tsx';
 import { outOfView, safe, useSize } from '../ui/hooks.ts';
 import { Icon, Moon } from '../ui/Icon.tsx';
 import { focused, handTo, useBack } from '../ui/keyboard.ts';
@@ -258,7 +259,7 @@ function DayPage({ d, w, onBar }: { d: Day; w: number; onBar?: (b: Bar) => void 
         <div class="hero">
           <b class="hnum" data-num style={`font-weight:${Math.round(430 + load * 270)}`}>{fromDay(d).d}</b>
           <div class="htext arrive">
-            <h1>{n.weekday(d)}</h1>
+            <h1><Jump>{n.weekday(d)}</Jump></h1>
             <p>
               {n.month(d)} {y}
             </p>

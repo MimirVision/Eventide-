@@ -1,8 +1,9 @@
 /** The top row of every view: a large title that shrinks away, and two buttons. */
 import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
+import type { Day } from '../core/cal.ts';
 import { unread } from '../data/journal.ts';
-import { focus, goTo, inUse, push } from '../state.ts';
+import { focus, goTo, inUse, openedDay, push } from '../state.ts';
 import { Field } from './bits.tsx';
 import { Icon } from './Icon.tsx';
 import { primeKeyboard } from './keyboard.ts';
@@ -79,16 +80,26 @@ export function HeadActions() {
   );
 }
 
-/** What a view is headed by. With a mouse it is also the way to a date: a click opens a small month, and one can write where to go. */
+/** With a mouse a heading is also the way to a date: a click opens a small month, and one can write where to go. */
+export function Jump({ children, class: cls = '' }: { children: ComponentChildren; class?: string }) {
+  if (!wide.value || !canType()) return <>{children}</>;
+  return (
+    <label class={`jump ${cls}`} title={`${tr`Go to a date`} (G)`}>
+      {children}
+      <Icon name="caret-down" size={19} />
+      <Field type="date" value={focus.value} label={tr`Go to a date`} set={leap} />
+    </label>
+  );
+}
+/** There, on the page of that day if one is open. */
+function leap(day: Day): void {
+  if (openedDay.peek()) openedDay.value = { day, from: null, num: null };
+  goTo(day);
+}
+
+/** What a view is headed by. */
 export function Heading({ children, open, label }: { children: ComponentChildren; open?: () => void; label?: string }) {
-  if (wide.value && canType())
-    return (
-      <label class="head-title jump" title={`${tr`Go to a date`} (G)`}>
-        {children}
-        <Icon name="caret-down" size={19} />
-        <Field type="date" value={focus.value} label={tr`Go to a date`} set={(d) => goTo(d)} />
-      </label>
-    );
+  if (wide.value && canType()) return <Jump class="head-title">{children}</Jump>;
   return open ? <button class="head-title" onClick={open} aria-label={label}>{children}</button> : <div class="head-title">{children}</div>;
 }
 

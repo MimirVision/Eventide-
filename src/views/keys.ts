@@ -159,7 +159,7 @@ export function keys(e: KeyboardEvent): void {
     n: () => push({ kind: 'quick', day: dayOnShow() }),
     '/': () => push({ kind: 'search' }),
     g: () => {
-      const to = !openedDay.peek() && document.querySelector<HTMLElement>('.pane:not([inert]) .jump input');
+      const to = document.querySelector<HTMLElement>(`${openedDay.peek() ? '.dayroom .page' : '.pane'}:not([inert]) .jump input`);
       if (to) to.focus();
       else push({ kind: 'search' }); // which takes dates as well
     },

@@ -9,6 +9,7 @@ import { backup } from '../data/library.ts';
 import { able } from '../data/ways.ts';
 import { Seg, Toggle } from '../ui/bits.tsx';
 import { Icon } from '../ui/Icon.tsx';
+import { install, offered } from '../ui/install.ts';
 import { through } from '../ui/keyboard.ts';
 import { mouse } from '../ui/motion.ts';
 import { saveFile } from '../ui/save.ts';
@@ -130,9 +131,10 @@ export function SettingsSheet({ n, leaving }: { n: number; leaving?: boolean }) 
         <button class="line" onClick={async () => { const b = backup(); if (!(await saveFile(b.name, b.text))) say(tr`Saving is not possible here`); }}><span>{tr`Save a copy`}<em>{tr`one .ics file with everything`}</em></span><Icon name="export" size={18} /></button>
       </div>
 
-      {mouse.value && (
+      {(mouse.value || offered.value) && (
         <div class="group">
-          <button class="line" onClick={() => push({ kind: 'keys' })}><span>{tr`Keyboard and mouse`}<em>{tr`everything they can do here`}</em></span><kbd>?</kbd></button>
+          {offered.value && <button class="line" onClick={install}><span>{tr`Install on this device`}<em>{tr`a window and an icon of its own`}</em></span><Icon name="download-simple" size={18} /></button>}
+          {mouse.value && <button class="line" onClick={() => push({ kind: 'keys' })}><span>{tr`Keyboard and mouse`}<em>{tr`everything they can do here`}</em></span><kbd>?</kbd></button>}
         </div>
       )}
       <p class="fine about">Eventide 1.7. {tr`Forecasts by Open-Meteo, addresses and driving times by OpenStreetMap, icons by Phosphor. Sun, moon and holidays are worked out on the device.`}</p>

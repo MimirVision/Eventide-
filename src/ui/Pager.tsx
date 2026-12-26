@@ -29,6 +29,11 @@ interface Props {
 
 /** How far the stops reach to either side. They are laid out anew when it stands halfway to their end. */
 const REACH = 40;
+/**
+ * The longest a row gets, in pixels. Browsers cut it off, Firefox at 17.9 million and the others at 33.5, and then it stands on a page
+ * from years ago. In a wide window all the days are longer than that, so there are only those around one of them, the hub.
+ */
+const LONGEST = 16e6;
 
 export function Pager({ axis, index, min, max, keep, alone, onNear, onIndex, deep, children, class: cls = '', label }: Props) {
   const [ref, size] = useSize<HTMLDivElement>();
@@ -45,9 +50,15 @@ export function Pager({ axis, index, min, max, keep, alone, onNear, onIndex, dee
   want.current = index;
   const X = axis === 'x';
   const len = X ? size.w : size.h;
+  const [hub, setHub] = useState(index);
+  const room = len ? Math.floor(LONGEST / len / 2) : max - min;
+  const lo = Math.max(min, hub - room);
+  const hi = Math.min(max, hub + room);
+  /** Too near an end that is not the last of them all. */
+  const cramped = (page: number) => (lo > min && page - lo < REACH) || (hi < max && hi - page < REACH);
   const pos = () => (X ? ref.current!.scrollLeft : ref.current!.scrollTop);
   const put = (page: number, smooth = false) => {
-    ref.current?.scrollTo({ [X ? 'left' : 'top']: (page - min) * len, behavior: smooth ? 'smooth' : 'instant' });
+    ref.current?.scrollTo({ [X ? 'left' : 'top']: (page - lo) * len, behavior: smooth ? 'smooth' : 'instant' });
     if (!smooth) ebb(page);
   };
   /** Exactly where it stands. */
@@ -63,11 +74,12 @@ export function Pager({ axis, index, min, max, keep, alone, onNear, onIndex, dee
     going.current = page;
     setNear(page);
     if (Math.abs(page - mid) > REACH / 2) setMid(page);
+    if (cramped(page)) setHub(page);
     setTrip({ still: calm.peek() || tries > 1, tries });
   };
 
   const rest = useRest(ref, {
-    at: () => pos() / len + min,
+    at: () => pos() / len + lo,
     len: () => len,
     offer: (page) => {
       for (const x of ref.current!.querySelectorAll<HTMLElement>('.stop')) x.style.scrollSnapAlign = Math.abs(Number(x.dataset.i) - page) > 1 ? 'none' : '';
@@ -81,14 +93,14 @@ export function Pager({ axis, index, min, max, keep, alone, onNear, onIndex, dee
       setNear(n);
       if (n !== want.current) onNear?.(n);
       onIndex(n);
-      // A trip to where it is, only to lay out the stops.
-      if (Math.abs(n - mid) > REACH / 2) travel(n, 2);
+      // A trip to where it is, only to lay out the stops, or the row.
+      if (Math.abs(n - mid) > REACH / 2 || cramped(n)) travel(n, 2);
     },
     send: (n) => (going.current === null ? travel(n) : travel(going.current, trip.tries + 1)),
   });
   const read = useFrame(() => {
     if (!len || !ref.current) return;
-    const p = pos() / len + min;
+    const p = pos() / len + lo;
     ebb(p);
     const n = (at.current = Math.round(p));
     if (going.current === null && n !== near) {
@@ -166,7 +178,9 @@ export function Pager({ axis, index, min, max, keep, alone, onNear, onIndex, dee
     rest.snap(true, at.current);
     setNear(at.current);
     put(at.current);
-  }, [len, min]);
+    // The window has become so much wider that the row is shorter now.
+    if (cramped(at.current)) setHub(at.current);
+  }, [len, lo]);
   useLayoutEffect(() => {
     const to = clamp(index, min, max);
     if (len && to !== (going.current ?? at.current)) travel(to);
@@ -191,21 +205,21 @@ export function Pager({ axis, index, min, max, keep, alone, onNear, onIndex, dee
    */
   const stops = useMemo(() => {
     const list: number[] = [];
-    if (len) for (let i = Math.max(min, mid - REACH); i <= Math.min(max, mid + REACH); i++) list.push(i);
-    return list.map((i) => <i key={i} class="stop" data-i={i} style={`${X ? 'left' : 'top'}:${(i - min) * len}px;${X ? 'width' : 'height'}:${len}px`} />);
-  }, [mid, len, min, max]);
+    if (len) for (let i = Math.max(lo, mid - REACH); i <= Math.min(hi, mid + REACH); i++) list.push(i);
+    return list.map((i) => <i key={i} class="stop" data-i={i} style={`${X ? 'left' : 'top'}:${(i - lo) * len}px;${X ? 'width' : 'height'}:${len}px`} />);
+  }, [mid, len, lo, hi]);
   const pages: number[] = [];
   const side = alone ? 0 : 1;
-  for (let i = Math.max(min, near - side); i <= Math.min(max, near + side); i++) pages.push(i);
+  for (let i = Math.max(lo, near - side); i <= Math.min(hi, near + side); i++) pages.push(i);
   if (typeof keep === 'number' && !pages.includes(keep)) pages.push(keep);
   useLayoutEffect(() => ebb(spot.current), [near, keep, len]);
   return (
     <div class={`pages ${X ? 'px' : 'py'} ${cls}`} ref={ref} onScroll={read} aria-label={label}>
-      <div style={`${X ? 'width' : 'height'}:${(max - min + 1) * len}px;${X ? 'height' : 'width'}:100%;position:relative`}>
+      <div style={`${X ? 'width' : 'height'}:${(hi - lo + 1) * len}px;${X ? 'height' : 'width'}:100%;position:relative`}>
         <div aria-hidden="true">{stops}</div>
         {len > 0 &&
           pages.map((i) => (
-            <div key={i} class="page" inert={i !== near} style={`${X ? 'left' : 'top'}:${(i - min) * len}px;width:${size.w}px;height:${size.h}px`}>
+            <div key={i} class="page" inert={i !== near} style={`${X ? 'left' : 'top'}:${(i - lo) * len}px;width:${size.w}px;height:${size.h}px`}>
               {deep && (
                 <div class="tail" data-i={i} style={`height:${deep}px`}>
                   <Crest h={wave(9, 9)} seed={i} width={size.w} class="under" />

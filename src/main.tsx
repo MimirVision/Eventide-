@@ -10,6 +10,7 @@ import { layers, PREVIEW, push, say, settings } from './state.ts';
 import { watchHits } from './ui/beside.ts';
 import { watchBars, watchSafeArea } from './ui/hooks.ts';
 import { keepPlace } from './ui/hot.ts';
+import { watchInstall } from './ui/install.ts';
 import { watchKeys, watchViewport } from './ui/keyboard.ts';
 import { watchTextSize } from './ui/textsize.ts';
 import { resumeSpot, stayFresh } from './ui/fresh.ts';
@@ -18,6 +19,8 @@ import { keepFirst, reveal } from './views/first.ts';
 import { resume } from './views/Connect.tsx';
 import { offerFiles } from './views/Files.tsx';
 import { watchTab } from './views/tab.ts';
+
+watchInstall();
 
 async function start() {
   watchTextSize();

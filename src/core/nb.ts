@@ -116,7 +116,7 @@ export const NB: Record<string, string> = {
   'Number of times': 'Antall ganger',
 
   // ---------------------------------------------------------------- at a computer
-  'Keyboard and mouse': 'Tastatur og mus', 'everything they can do here': 'alt de kan gjøre her',
+  'Keyboard and mouse': 'Tastatur og mus', 'everything they can do here': 'alt de kan gjøre her', 'Install on this device': 'Installer på denne enheten', 'a window and an icon of its own': 'eget vindu og eget ikon',
   'Around the calendar': 'Rundt i kalenderen', 'Year, month, week, day': 'År, måned, uke, dag', 'Back and on': 'Tilbake og fram',
   'Go to a date': 'Gå til en dato',
   'Something new': 'Noe nytt', 'Write it': 'Skriv det', 'Paste an event, or text': 'Lim inn en hendelse, eller tekst',

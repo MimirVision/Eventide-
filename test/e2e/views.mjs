@@ -2707,6 +2707,80 @@ part('back with the browser', async ({ page, check }) => {
   check('and with nothing left to close the page is left', page.url() === 'about:blank', page.url());
 }, COMPUTER);
 
+part('a day in a very wide window', async ({ page, check }) => {
+  const hero = async () => (await page.locator('.dayroom .page:not([inert]) .hero').first().innerText()).replace(/\s+/g, ' ').trim();
+  const stands = () => page.locator('.dayroom .pages').evaluate((e) => {
+    const at = e.querySelector('.page:not([inert])').getBoundingClientRect().left - e.getBoundingClientRect().left;
+    return { off: Math.abs(at), long: e.scrollWidth };
+  });
+  const jump = async (text) => {
+    await page.keyboard.press('g');
+    await until(() => page.evaluate(() => document.activeElement.matches('.dayroom .jump input')));
+    await page.keyboard.type(text);
+    await page.keyboard.press('Enter');
+  };
+  await page.keyboard.press('d');
+  check('it opens on today', await until(async () => /Today/.test(await hero())), await hero());
+  // Firefox cuts off what is longer than 17.9 million pixels, and the page would be one from years ago.
+  const { long } = await stands();
+  check('the row of days is not longer than browsers can have it', long < 17.8e6, `${long}`);
+  await page.keyboard.press('ArrowRight');
+  check('tomorrow is beside it', await until(async () => /Tomorrow/.test(await hero())), await hero());
+  await jump('3.4.2046');
+  check('a day twenty years on, from its heading', await until(async () => /^3 Tuesday April 2046/.test(await hero())), await hero());
+  await page.keyboard.press('ArrowRight');
+  await until(async () => /^4 Wednesday April 2046/.test(await hero()));
+  check('and the one after it', await until(async () => (await stands()).off < 1), `${await hero()} ${JSON.stringify(await stands())}`);
+  await page.setViewportSize({ width: 5120, height: 1440 });
+  await sleep(600);
+  check('also when the window grows', /^4 Wednesday April 2046/.test(await hero()) && (await stands()).off < 1, `${await hero()} ${JSON.stringify(await stands())}`);
+  await page.keyboard.press('t');
+  check('and back to today', await until(async () => /Today/.test(await hero())), await hero());
+}, { ...COMPUTER, viewport: { width: 3440, height: 1440 } });
+
+part('a card has text, and the app can be installed', async ({ page, check }) => {
+  const card = page.locator('.layer.event .sheet');
+  await page.locator('.timeline .name', { hasText: 'Concert in' }).first().click();
+  await card.waitFor();
+  await sleep(500);
+  const was = await card.boundingBox();
+  const r = await card.locator('.etitle span').boundingBox();
+  await page.mouse.move(r.x + 2, r.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(r.x + r.width - 3, r.y + r.height - 9, { steps: 6 });
+  await page.mouse.up();
+  const marked = () => page.evaluate(() => String(getSelection()));
+  check('its title can be marked', (await marked()) === 'Concert in the harbour', await marked());
+  const now = await card.boundingBox();
+  check('without moving the card', now?.x === was.x && now?.y === was.y, JSON.stringify([was, now]));
+  const place = await card.locator('.fact > div', { hasText: 'Harbour Hall' }).boundingBox();
+  await page.mouse.dblclick(place.x + 20, place.y + 10);
+  check('and the place', /Harbour/.test(await marked()), await marked());
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('w');
+  const low = page.locator('.right .page:not([inert]) .blk.slit b').first();
+  await low.waitFor();
+  const cut = await low.evaluate((e) => {
+    const c = document.createElement('canvas').getContext('2d');
+    c.font = getComputedStyle(e).font;
+    const [m, b, p] = [c.measureText(e.textContent), e.getBoundingClientRect(), e.closest('.blk').getBoundingClientRect()];
+    const line = b.top + (b.height + m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2;
+    return line + m.actualBoundingBoxDescent - p.bottom;
+  });
+  check('the title of a quarter of an hour is whole', cut <= 0.4, `${cut.toFixed(2)} px of it are cut off`);
+  await page.keyboard.press(',');
+  const row = page.getByText('Install on this device');
+  await page.locator('.sheet', { hasText: 'Your data' }).waitFor();
+  check('nothing to install where the browser does not offer it', !(await row.count()));
+  await page.evaluate(() => {
+    const e = new Event('beforeinstallprompt', { cancelable: true });
+    e.prompt = async () => void (window.asked = (window.asked ?? 0) + 1);
+    dispatchEvent(e);
+  });
+  await row.click();
+  check('a click asks the browser, once', (await page.evaluate(() => window.asked)) === 1 && !(await row.count()));
+}, COMPUTER);
+
 part('a week without its weekend', async ({ page, check }) => {
   const days = () => page.locator('.week .page:not([inert]) .wday').count();
   await page.keyboard.press('w');

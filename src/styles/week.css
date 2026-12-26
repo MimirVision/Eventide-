@@ -51,6 +51,7 @@
 .small .blk b { font-size: 11px; line-height: 13px; letter-spacing: -.03em; font-weight: 580; -webkit-hyphens: auto; hyphens: auto; overflow-wrap: break-word; }
 .small .blk.tiny { padding-block: 0; }
 .small .blk.tiny b { font-size: 11px; line-height: 1; white-space: nowrap; overflow: visible; }
+.small .blk.slit b { margin-bottom: 3.500px; }
 .small .blk.upright b { align-self: flex-start; writing-mode: vertical-rl; max-height: 100%; white-space: nowrap; text-overflow: ellipsis; line-height: 14px; letter-spacing: -.01em; padding-top: 3px; }
 .small .blk em { font-size: 11px; line-height: 12px; display: block; }
 .grip { position: absolute; left: 0; right: 0; bottom: 0; height: 14px; cursor: ns-resize; }

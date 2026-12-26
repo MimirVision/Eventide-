@@ -17,6 +17,9 @@
   .jump > svg { flex: none; align-self: center; margin: 10px 0 0 5px; opacity: .45; transition: opacity .16s; }
   .jump:hover > svg { opacity: 1; }
   .jump > input.typed { position: absolute; inset: 0 0 0 -12px; width: calc(100% + 12px); height: 100%; padding: 0 12px; border: 0; border-radius: 13px; font: inherit; color: inherit; background: none; opacity: 0; cursor: pointer; }
+  .htext .jump { position: relative; display: inline-flex; }
+  .htext .jump > svg { margin-top: 5px; }
+  .htext .jump > input.typed { top: -5px; height: calc(100% + 10px); }
   .jump:has(> .typed:focus) { min-width: 250px; -webkit-text-fill-color: transparent; }
   .jump:has(> .typed:focus) > svg { opacity: 0; }
   .jump > input.typed:focus { opacity: 1; font-size: 25px; text-align: left; cursor: text; background: color-mix(in srgb, currentColor 9%, transparent); -webkit-text-fill-color: currentColor; }
@@ -58,6 +61,7 @@
   .broad .whours .small .blk b { font-size: 13.500px; line-height: 16px; letter-spacing: -.01em; }
   .broad .whours .small .blk.tiny { padding-block: 0; }
   .broad .whours .small .blk.tiny b { font-size: 11.500px; line-height: 1.1; }
+  .broad .whours .small .blk.slit b { margin-bottom: 1.500px; }
   .broad .whours .small .blk em { font-size: 12.500px; line-height: 15px; }
   .blk .tops { position: sticky; top: var(--stick, 12px); flex: none; }
   .blk .tops > * { display: block; position: static; }

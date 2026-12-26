@@ -80,6 +80,9 @@
 .person { display: flex; justify-content: space-between; gap: 10px; }
 .person em { flex: none; white-space: nowrap; }
 .person + .person { padding-top: 4px; }
+@media (hover: hover) and (pointer: fine) {
+  .event :is(.etitle span, .erel, .fact > div) { user-select: text; -webkit-user-select: text; cursor: text; }
+}
 .notes { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 .event .primary { margin: 2px 0 10px; }
 .acts { display: flex; justify-content: space-around; }

@@ -166,10 +166,10 @@ Signing out removes from the device all that is at Apple or kept on your server,
 
 ## On a computer
 
-- **Install it,** and it has a window and an icon of its own: in Chrome or Edge with the button at the right end of the address bar, in Safari on a Mac with *File*, *Add to Dock*. In Chrome and Edge, a right click on the icon then offers something new and the search, and calendar files (`.ics`) and `webcal:` links can open in Eventide. This last part has been tested with a stand-in for Windows, not yet on a real one.
+- **Install it,** and it has a window and an icon of its own: in Chrome or Edge with the button at the right end of the address bar, or *Install on this device* at the end of the settings, in Safari on a Mac with *File*, *Add to Dock*. In Chrome and Edge, a right click on the icon then offers something new and the search, and calendar files (`.ics`) and `webcal:` links can open in Eventide. This last part has been tested with a stand-in for Windows, not yet on a real one.
 - **The bar at the top** has the views, *Today*, back and on, and the plus button. The button at its left end, or L, hides the list of days, and the month or the week gets the whole window.
-- **Go to a date:** click the heading (*December*, *Week 52*), or press G, and type the date or pick it. In the year shown as dates, a click on one opens that day.
-- **Click an event** and it opens as a card beside it. The next click goes on to another one, the arrows go through the day, a double click is for editing. Everything else is on the right button, also on empty days and hours.
+- **Go to a date:** click the heading (*December*, *Week 52*, the weekday on a day's page), or press G, and type the date or pick it. In the year shown as dates, a click on one opens that day.
+- **Click an event** and it opens as a card beside it. The next click goes on to another one, the arrows go through the day, a double click is for editing. Everything else is on the right button, also on empty days and hours. The text on a card can be marked and copied.
 - **Back** in the browser, or the button on the side of a mouse, closes what is open, and then goes back to the view before.
 - **Something new:** click an hour, or drag for as long as it lasts. In the month, double-click a day, or drag across several.
 - **Dates and times** can be typed the way you say them ("fri", "3 Jan", "930"), or picked from the small month and the list below the field. Ctrl or ⌘ with Enter saves from anywhere.
