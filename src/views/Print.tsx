@@ -3,6 +3,7 @@ import { render, type ComponentChildren } from 'preact';
 import { daysInMonth, dow, fromDay, monthIndex, startOfWeek, toDay, weekNumber, type Day } from '../core/cal.ts';
 import { toHex } from '../core/color.ts';
 import { holidayOn } from '../core/holidays.ts';
+import { onPaper } from '../core/notes.ts';
 import type { Occ } from '../core/types.ts';
 import { smooth, seeded } from '../core/waves.ts';
 import { tr } from '../core/words.ts';
@@ -54,7 +55,8 @@ function Line({ r, d, large }: { r: Row; d: Day; large?: boolean }) {
   const where = large && r.occ && r.kind === 'event' ? whereOf(r.occ) : '';
   return (
     <li class={`${r.kind}${r.done ? ' done' : ''}`} style={r.occ && `--c:${colorOf(r.occ)}`}>
-      {r.time && <time>{large ? hours(r.occ!, d) : r.time}</time>}{' '}
+      {r.time && large && <time class="until">{hours(r.occ!, d)}</time>}
+      {r.time && <time>{r.time}</time>}{' '}
       <span>{r.text}</span>
       {where && <small>{where}</small>}
     </li>
@@ -88,7 +90,7 @@ function barsOf(days: Row[][]): Bar[] {
   return [...bars.values()];
 }
 
-/** Weeks as the rows of a table. One that holds more is higher, and the letters get smaller until the page holds it all. */
+/** Weeks as the rows of a table. One that holds more is higher. */
 function Table({ first, weeks, cols, month, one, large }: { first: Day; weeks: number; cols: number; month?: number; one: string | null; large?: boolean }) {
   const n = names.value;
   const all = Array.from({ length: weeks }, (_, w) => Array.from({ length: cols }, (_, i) => first + w * 7 + i));
@@ -114,7 +116,7 @@ function Table({ first, weeks, cols, month, one, large }: { first: Day; weeks: n
                   <>
                     <div class={`pcell${dow(d) > 4 ? ' rest' : ''}`} style={`grid-column:${i + 2}`} />
                     <h2 class={`${hol || dow(d) === 6 ? 'red' : ''}${out(d)}`} style={`grid-column:${i + 2}`}>
-                      {!large && fromDay(d).d}
+                      {!large && <>{fromDay(d).d}<small>{n.weekday(d, 'short')}</small></>}
                       {hol && <em>{hol}</em>}
                     </h2>
                     <ul class={out(d)} style={`grid-column:${i + 2};grid-row:${2 + Math.max(0, ...bars.filter((b) => b.from <= i && b.to >= i).map((b) => b.lane + 1))}/-1`}>
@@ -151,12 +153,12 @@ function DayPage({ d }: { d: Day }) {
       </Top>
       <ul class="pday">
         {part(['birthday', 'allday', 'event']).map((r) => (
-          <li key={r.key} style={`--c:${colorOf(r.occ!)}`}>
+          <li key={r.key} class={r.occ!.ev.notes.length > 400 ? 'much' : undefined} style={`--c:${colorOf(r.occ!)}`}>
             <time>{r.kind === 'event' ? hours(r.occ!, d) : tr`All day`}</time>
             <div>
               <b>{r.text}</b>
               {r.occ!.ev.place && <span>{r.occ!.ev.place}</span>}
-              {r.occ!.ev.notes.trim() && <small>{r.occ!.ev.notes.trim().slice(0, 600)}</small>}
+              {r.occ!.ev.notes.trim() && <small>{onPaper(r.occ!.ev.notes, 900)}</small>}
             </div>
           </li>
         ))}
@@ -218,11 +220,18 @@ function Paper() {
 
 const box = () => document.getElementById('paper');
 
-/** Laid out unseen, at the size of the paper, with smaller and smaller letters until nothing falls off the page. */
+/** From roomy to tight. `run`: the time, the title and the place run on. `bare`: without the place and when it ends. `two`, `cut`: two lines or one for each. */
+const WEEK: [string, number][] = [['', 1.15], ['', 1.08], ['', 1], ['', 0.92], ['', 0.84], ['run', 0.92], ['run', 0.84], ['run bare', 0.92], ['run bare', 0.84], ['run bare', 0.76], ['run bare two', 0.92], ['run bare two', 0.84], ['run bare two', 0.76], ['run bare cut', 0.84], ['run bare cut', 0.76], ['run bare cut', 0.7]];
+const MONTH: [string, number][] = [['', 1], ['', 0.94], ['', 0.88], ['', 0.82], ['two', 0.88], ['two', 0.82], ['two', 0.76], ['cut', 0.88], ['cut', 0.82], ['cut', 0.76], ['cut', 0.7]];
+/** What both A4 and Letter have room for within the margins. */
+const [SHORT, LONG] = [192, 261].map((mm) => (mm * 96) / 25.4);
+
+/** Laid out unseen, at the size of the paper, tighter and tighter until nothing falls off the page. */
 function lay(): void {
   clear();
   const el = document.createElement('div');
   el.id = 'paper';
+  el.classList.toggle('upright', !!openedDay.value);
   document.body.append(el);
   render(
     <>
@@ -232,18 +241,25 @@ function lay(): void {
     </>,
     el,
   );
+  const size = (s: number) => el.style.setProperty('--s', String(s));
   const table = el.querySelector<HTMLElement>('.ptable');
-  // Whole titles as long as that goes, then one line for each, and at the very last a second page.
-  const tries = table?.matches('.large') ? [1.15, 1.08, 1, 0.92, 0.84, 0.76, 0.68] : [1, 0.94, 0.88, 0.82];
-  const fits = (s: number, brief: boolean) => {
-    el.style.setProperty('--s', String(s));
-    table!.classList.toggle('brief', brief);
-    return table!.scrollHeight <= table!.clientHeight + 1;
-  };
-  if (table && !tries.some((s) => fits(s, false)) && ![0.94, 0.88, 0.82, 0.76, 0.7, 0.64].some((s) => fits(s, true))) {
-    fits(0.76, false);
-    el.classList.add('long');
+  if (!table) {
+    // A day that all but fits on one page is made to.
+    if (openedDay.value && ![1, 0.93, 0.86, 0.8].some((s) => (size(s), el.scrollHeight <= LONG))) size(1);
+    return;
   }
+  const week = table.matches('.large');
+  const set = ([how, s]: [string, number]) => {
+    size(s);
+    table.className = `ptable${week ? ' large' : ''} ${how}`;
+    return table.scrollHeight <= table.clientHeight + 1;
+  };
+  if ((week ? WEEK : MONTH).some(set)) return;
+  // More than one page can hold in letters that can be read. A week is not divided if that can be helped.
+  el.classList.add('long');
+  if (week) return void set(['run', 0.84]);
+  const pages = () => [...table.querySelectorAll('section')].reduce(([n, left], x) => (x.offsetHeight <= left ? [n, left - x.offsetHeight] : [n + 1, SHORT - x.offsetHeight]), [1, SHORT - table.offsetTop])[0];
+  if (!MONTH.slice(2).some((x) => (set(x), pages() < 3))) set(['', 0.82]);
 }
 function clear(): void {
   const el = box();

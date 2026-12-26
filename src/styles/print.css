@@ -1,6 +1,7 @@
 /* What is on show, on paper (views/Print). */
 @media screen {
   #paper { position: fixed; left: 0; top: 0; width: 261mm; visibility: hidden; pointer-events: none; }
+  #paper.upright { width: 192mm; }
 }
 @media print {
   html, body { height: auto !important; overflow: visible !important; background: #fff !important; }
@@ -18,7 +19,9 @@
 .pwater path { fill: none; stroke-width: 1.500; vector-effect: non-scaling-stroke; }
 
 .ptable { height: 175mm; display: grid; grid-template-rows: auto repeat(var(--w), minmax(min-content, 1fr)); overflow: hidden; }
-.long .ptable { height: auto; overflow: visible; }
+.long .ptable { display: block; height: auto; overflow: visible; }
+.long .ptable:not(.large) .pdays { display: none; }
+.long .ptable:not(.large) section { min-height: 24mm; }
 .ptable > * { display: grid; grid-template-columns: 1.900em repeat(var(--n), minmax(0, 1fr)); break-inside: avoid; }
 .pdays b { padding: 0 6px 3px; font-weight: 580; }
 .ptable section { position: relative; border-top: 1px solid #aeb9bd; }
@@ -26,11 +29,14 @@
 .pcell { grid-row: 1 / -1; margin-top: -1px; border: solid #dde3e5; border-width: 1px 0 0 1px; border-top-color: #aeb9bd; }
 .pcell.rest { background: #f4f6f6; }
 .ptable h2 { grid-row: 1; padding: 3px 6px 1px; font: 620 1.360em/1.2 'Familjen'; letter-spacing: -.02em; display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.ptable h2 small { display: none; font: 450 .640em/1.2 'Familjen'; letter-spacing: 0; }
+.long .ptable h2 small { display: inline; }
 .ptable h2 em { font: 450 .640em/1.2 'Familjen'; letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ptable ul { min-width: 0; padding: 1px 5px 4px 6px; }
 .ptable .out { opacity: .42; }
 .ptable li { position: relative; padding: 0 0 1px 9px; overflow-wrap: break-word; }
-.ptable.brief li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ptable.two li { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.ptable.cut li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ptable li::before { content: ''; position: absolute; left: 0; top: .18em; bottom: .16em; width: 3px; border-radius: 2px; background: var(--c); }
 #paper li time { margin-right: .150em; color: #42535c; font-variant-numeric: tabular-nums; }
 #paper li.done { text-decoration: line-through; opacity: .6; }
@@ -47,13 +53,20 @@
 .large h2 em { font-size: 1em; }
 .large li { padding-bottom: .620em; }
 .large li :is(time, span, small) { display: block; }
+.large:not(.bare) li time:not(.until), .large.bare li .until { display: none !important; }
 .large li span { font-weight: 600; }
+.large.run li { padding-bottom: .420em; }
+.large.run li::before { bottom: .560em; }
+.large.run li :is(time, span, small) { display: inline; }
+.large.run li small::before { content: ', '; }
+.large.bare li small { display: none; }
 .large li small { font-size: .93em; color: #42535c; }
 .large li::before { bottom: .800em; }
 
-.pday { margin-top: 8px; font-size: 11.500pt; }
-.pday li { display: grid; grid-template-columns: 8.600em 1fr; padding: 7px 0; border-top: 1px solid #dde3e5; break-inside: avoid; }
+.pday { margin-top: 8px; font-size: calc(11.500pt * var(--s)); }
+.pday li { display: grid; grid-template-columns: 8.600em 1fr; padding: calc(7px * var(--s)) 0; border-top: 1px solid #dde3e5; break-inside: avoid; }
 .pday li:first-child { border-top: 0; }
+.pday li.much { break-inside: auto; }
 .pday li div { padding-left: 12px; border-left: 4px solid var(--c); }
 .pday li :is(b, span, small) { display: block; }
 .pday li b { font-weight: 620; font-size: 1.090em; }
@@ -61,7 +74,7 @@
 .pnum { font-size: 52pt; line-height: .86; font-weight: 700; letter-spacing: -.05em; }
 .ptop h1 small { display: block; margin-top: 3px; font: 450 11pt/1.3 'Familjen'; letter-spacing: 0; }
 #paper h3 { margin: 16px 0 4px; font-size: 15pt; }
-.ptodos { font-size: 11.500pt; }
+.ptodos { font-size: calc(11.500pt * var(--s)); }
 .ptodos li { position: relative; padding-block: 3px; }
 .ptodos li::before { content: ''; position: absolute; }
 .ptodos li.todo { padding-left: 22px; }

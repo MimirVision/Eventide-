@@ -2973,6 +2973,87 @@ part('on paper', async ({ page, check }) => {
   check('lying, but for the day', got.month.wide && got.week.wide && got.year.wide && !got.day.wide, JSON.stringify(got));
 }, COMPUTER);
 
+/** Three weeks with fourteen things on every working day, an invitation among them as Outlook writes them. */
+const CALL = 'https://teams.microsoft.com/l/meetup-join/19%3ameeting_YTRiZWQ2ZjUtZDAyMy00NTYz%40thread.v2/0?context=%7b%22Tid%22%3a%2200%22%7d';
+const INVITATION = `DESCRIPTION:Hi all\\,\\n\\nHere is the agenda.\\n\\n${'_'.repeat(80)}\\nMicrosoft Teams Need help?<https://aka.ms/JoinTeamsMeeting>\\nJoin the meeting now<https://eur03.safelinks.protection.outlook.com/ap/t-59584e83/?url=${encodeURIComponent(CALL)}&data=05%7C02&reserved=0>\\nMeeting ID: 345 678 901 234\\n${'_'.repeat(80)}\\nFor organizers: Meeting options<https://teams.microsoft.com/meetingOptions/?organizerId=1>\\n${'_'.repeat(80)}\r\n`;
+const FULLER = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-WR-CALNAME:Work\r\n${[14, 15, 16, 17, 18, 21, 22, 23, 24, 25, 28, 29, 30, 31]
+  .flatMap((d) => Array.from({ length: 14 }, (_, i) => entry(`Meeting ${i + 1} about the delivery project and what is left of it`, `202612${d}T${String(7 + i).padStart(2, '0')}0000`, `202612${d}T${String(7 + i).padStart(2, '0')}4500`, i === 2 ? INVITATION : 'LOCATION:Microsoft Teams Meeting\r\n')))
+  .join('')}END:VCALENDAR\r\n`;
+
+part('a full calendar on paper', async ({ page, check }) => {
+  await own(page, FULLER, /Work: 196/);
+  /** What the printer gets, laid out as on the sheet. */
+  const paper = async () => {
+    await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
+    await page.emulateMedia({ media: 'print' });
+    const got = await page.locator('#paper').evaluate((e) => {
+      const t = e.querySelector('.ptable');
+      const first = e.querySelector('.ptable li, .pday li');
+      return {
+        whole: !t || Math.abs(t.getBoundingClientRect().width - e.getBoundingClientRect().width) < 2,
+        count: e.querySelectorAll('.ptable li, .pday li').length,
+        cut: [...e.querySelectorAll('.ptable li')].filter((x) => x.scrollWidth > x.clientWidth + 1).length,
+        lost: [...e.querySelectorAll('.ptable li')].filter((x) => t && !e.classList.contains('long') && x.getBoundingClientRect().bottom > t.getBoundingClientRect().bottom + 1).length,
+        letters: parseFloat(getComputedStyle(first).fontSize) * 0.75,
+        text: e.innerText,
+      };
+    });
+    await page.emulateMedia({ media: null });
+    await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+    const pdf = (await page.pdf({ preferCSSPageSize: true })).toString('latin1');
+    return { ...got, pages: Math.max(...[...pdf.matchAll(/\/Count\s+(\d+)/g)].map((m) => Number(m[1]))) };
+  };
+  await page.keyboard.press('m');
+  await sleep(900);
+  const month = await paper();
+  check('a month takes two sheets rather than letters that nobody can read', month.pages === 2 && month.letters >= 6.4, JSON.stringify({ ...month, text: '' }));
+  check('everything is on it', month.count === 196 && !month.lost, `${month.count} ${month.lost}`);
+  check('and each day has its name on the second sheet as well', /21\s*Mon/.test(month.text), month.text.slice(0, 200));
+  await page.keyboard.press('w');
+  await sleep(900);
+  const week = await paper();
+  check('a week takes one, all of its width, with whole titles', week.pages === 1 && week.whole && week.count === 70 && !week.cut && !week.lost && week.letters >= 6.9, JSON.stringify({ ...week, text: '' }));
+  await page.keyboard.press('d');
+  await sleep(900);
+  const day = await paper();
+  check('a day takes one', day.pages === 1 && day.count === 14, `${day.pages} ${day.count}`);
+  check('an invitation without its addresses', /Join the meeting now\s+Meeting ID: 345/.test(day.text) && !/https?:|____/.test(day.text), day.text.slice(0, 600).replace(/\n/g, ' / '));
+}, COMPUTER);
+
+part('an invitation from Outlook', async ({ page, check }) => {
+  await own(page, FULLER, /Work: 196/);
+  await page.context().route(/teams\.microsoft\.com|aka\.ms/, (r) => r.fulfill({ contentType: 'text/html', body: 'the call' }));
+  /** The address of the window that opens. */
+  const opens = async (act) => {
+    const [popup] = await Promise.all([page.context().waitForEvent('page'), act()]);
+    await popup.waitForURL(/teams/).catch(() => {});
+    const to = popup.url();
+    await popup.close();
+    return to;
+  };
+  await page.keyboard.press('w');
+  await sleep(1000);
+  const block = page.locator('.week .page:not([inert]) .blk', { hasText: 'Meeting 3 about' }).nth(1);
+  await block.click();
+  const card = page.locator('.layer.event');
+  await card.locator('.notes').waitFor();
+  const text = await card.locator('.notes').innerText();
+  check('it reads as a text, not as addresses', /Hi all,/.test(text) && /Join the meeting now/.test(text) && !/https?:|_{5}|[<>]/.test(text), text.replace(/\n/g, ' / '));
+  check('its words are the links', (await card.locator('.notes a').allInnerTexts()).join('|') === 'Microsoft Teams Need help?|Join the meeting now|Meeting options', (await card.locator('.notes a').allInnerTexts()).join('|'));
+  check('with lines across where it had some', (await card.locator('.notes .across').count()) === 2, `${await card.locator('.notes .across').count()}`);
+  check('the call is found behind the address that a firm puts in front', (await card.locator('a.primary').getAttribute('href')) === CALL, await card.locator('a.primary').getAttribute('href'));
+  await sleep(500);
+  check('J joins it', (await opens(() => page.keyboard.press('j'))) === CALL);
+  check('and the card is still there', (await card.count()) === 1);
+  await page.keyboard.press('Escape');
+  await sleep(500);
+  await block.click({ button: 'right' });
+  check('so does the right mouse button', (await opens(() => page.getByRole('menuitem', { name: 'Join the call' }).click())) === CALL);
+  await page.locator('.week .page:not([inert]) .blk', { hasText: 'Meeting 4 about' }).nth(1).click({ button: 'right' });
+  await sleep(300);
+  check('not where there is none', (await page.getByRole('menuitem', { name: 'Edit' }).count()) === 1 && !(await page.getByRole('menuitem', { name: 'Join the call' }).count()));
+}, { ...COMPUTER, viewport: { width: 1440, height: 1000 } });
+
 part('a calendar file', async ({ page, check }) => {
   const file = (events) => `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//x//EN\r\nMETHOD:REQUEST\r\n${events.map(([uid, title, day, more = '']) => `BEGIN:VEVENT\r\nUID:${uid}\r\nDTSTAMP:20261201T000000Z\r\nDTSTART;TZID=Europe/Oslo:${day}T090000\r\nDTEND;TZID=Europe/Oslo:${day}T100000\r\nSUMMARY:${title}\r\n${more}END:VEVENT\r\n`).join('')}END:VCALENDAR\r\n`;
   const drag = (types, name, text, at = [900, 400]) => page.evaluate(({ types, name, text, at }) => {

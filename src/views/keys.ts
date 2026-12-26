@@ -8,12 +8,13 @@ import { isCalendarFile } from '../data/library.ts';
 import { composing, focused, handTo } from '../ui/keyboard.ts';
 import { desk, mouse } from '../ui/motion.ts';
 import type { Point } from '../ui/press.ts';
-import { clip, copy, eventText, paste } from './actions.ts';
+import { clip, copy, eventText, join, paste } from './actions.ts';
 import { dayUnder, grids } from './drop.ts';
 import { foldDays } from './Bar.tsx';
 import { offerFiles, openText } from './Files.tsx';
 import { editCard } from './Layers.tsx';
 import { only } from './Month.tsx';
+import { callOf } from './rows.ts';
 import { turn } from './turn.ts';
 
 type EventLayer = Placed & { kind: 'event' };
@@ -153,6 +154,7 @@ export function keys(e: KeyboardEvent): void {
     const arrow = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[k];
     if (arrow) return does(() => (e.shiftKey ? shift(l, arrow[0], arrow[1] * 15) : walk(l, (arrow[0] || arrow[1]) as 1 | -1, !!arrow[0])));
     if (k === 'e') return does(() => editCard(l));
+    if (k === 'j' && callOf(inIt(l))) return does(() => join(inIt(l)));
     if ((k === 'Delete' || k === 'Backspace') && canEdit(inIt(l))) return does(() => void deleteOcc(inIt(l), () => pop(l.n)));
   }
   const act: Record<string, () => void> = {

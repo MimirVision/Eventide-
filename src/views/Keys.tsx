@@ -56,6 +56,7 @@ export function KeysSheet({ n, leaving }: { n: number; leaving?: boolean }) {
             {row(tr`The one before, the next`, 'arrow-up', 'arrow-down')}
             {row(tr`The day before, the next day`, 'arrow-left', 'arrow-right')}
             {row(tr`Edit`, 'E')}
+            {row(tr`Join the call`, 'J')}
             {row(tr`A quarter of an hour earlier, later`, [shift, 'arrow-up'], [shift, 'arrow-down'])}
             {row(tr`A day earlier, later`, [shift, 'arrow-left'], [shift, 'arrow-right'])}
             {row(tr`Copy`, [mod, 'C'])}

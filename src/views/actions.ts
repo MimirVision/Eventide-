@@ -13,6 +13,7 @@ import { on } from '../data/bell.ts';
 import { addDraft, canEdit, defaultCalendar, deleteOcc, duplicateOcc, menu, names, openDay, openedDay, push, say, settings, store, tickTodo, today, writable, zone } from '../state.ts';
 import { draftOf, lastDay } from '../core/event.ts';
 import type { Point } from '../ui/press.ts';
+import { callOf } from './rows.ts';
 
 export function whenText(o: Occ, brief = false): string {
   const n = names.value;
@@ -77,6 +78,12 @@ export async function copyText(text: string, done: string): Promise<void> {
 
 export const eventText = (o: Occ): string => [plainTitle(o.ev.title), whenText(o), o.ev.place, o.ev.url].filter(Boolean).join('\n');
 
+/** Its call, in a window of its own. */
+export function join(o: Occ): void {
+  const link = callOf(o);
+  if (link) window.open(link, '_blank', 'noopener,noreferrer');
+}
+
 /** Into another calendar when there is one, otherwise beside it as a new event. */
 export const copy = (o: Occ): void => (writable.value.some((c) => c.id !== o.ev.calId) ? push({ kind: 'copy', occ: o }) : duplicateOcc(o));
 
@@ -136,6 +143,7 @@ export function eventMenu(o: Occ | null, p?: Point, node?: Element): void {
     title: plainTitle(o.ev.title),
     sub: whenText(o, true),
     items: [
+      ...(callOf(o) && o.endDay >= today.value ? [{ label: tr`Join the call`, icon: 'video-camera', run: () => join(o) }] : []),
       ...(todo ? [{ label: todo === 'done' ? tr`Not done` : tr`Done¦a to-do`, icon: 'check', run: () => tickTodo(o) }] : []),
       ...(edit ? [{ label: tr`Edit`, icon: 'pencil-simple', run: () => push({ kind: 'edit', draft: draftOf(o), occ: o }) }] : []),
       { label: tr`Copy`, icon: 'copy', run: () => copy(o) },

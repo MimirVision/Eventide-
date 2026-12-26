@@ -5,6 +5,7 @@ import { endWords, hoursOf } from '../core/briefing.ts';
 import { isoDate } from '../core/cal.ts';
 import { asLink, draftOf } from '../core/event.ts';
 import { many, relativeDay, span } from '../core/locale.ts';
+import { pieces } from '../core/notes.ts';
 import { linkTo } from '../core/notify.ts';
 import { plainTitle, todoState } from '../core/store.ts';
 import { dueOf } from '../core/telling.ts';
@@ -22,32 +23,20 @@ import { answered, canEdit, deleteOcc, depthOf, fahrenheit, forecast, names, now
 import { alarmText, copy, eventText, ruleText, shareText, usualAlert, whenText } from './actions.ts';
 import { Dot } from './Dot.tsx';
 import { tripText, useTrips } from './Drive.tsx';
-import { ageOf, colorOf, MEET, onMap } from './rows.ts';
+import { ageOf, callOf, colorOf, onMap } from './rows.ts';
 
 export const toneOf = (day: number) => {
   const p = palette.value;
   return day === today.value ? { bg: p.today, ink: p.todayInk } : { bg: p.days[depthOf(day)], ink: p.dayInk[depthOf(day)] };
 };
 
-/** Addresses without the full stop that ends the sentence, mail addresses, and numbers to ring that begin with their country. */
-const LINK = /((?:https?:\/\/|(?<![\w.@/-])www\.)[^\s<>")\]]*[^\s<>")\].,;:!?'’]|[\w.+-]+@[\w-]+(?:\.[\w-]+)+|(?<![\w+])\+\d[\d ()./-]{6,}\d)/gi;
-const target = (s: string) => (/^https?:/i.test(s) ? s : /^www\./i.test(s) ? `https://${s}` : s[0] === '+' ? `tel:${s.replace(/[^\d+]/g, '')}` : `mailto:${s}`);
-
-export function Linked({ text }: { text: string }) {
-  return (
-    <>
-      {text.split(LINK).map((part, i) =>
-        i % 2 ? (
-          <a key={i} href={target(part)} target="_blank" rel="noopener noreferrer">
-            {part.replace(/^https?:\/\//i, '').replace(/\/$/, '')}
-          </a>
-        ) : (
-          part
-        ),
-      )}
-    </>
-  );
-}
+export const Linked = ({ text }: { text: string }) => (
+  <>
+    {pieces(text).map((p, i) =>
+      p === null ? <i key={i} class="across" /> : typeof p === 'string' ? p : <a key={i} href={p.to} target="_blank" rel="noopener noreferrer">{p.text}</a>,
+    )}
+  </>
+);
 
 const Fact = ({ icon, children, action }: { icon: IconName | ComponentChildren; children: ComponentChildren; action?: ComponentChildren }) => (
   <li class="fact">
@@ -125,7 +114,7 @@ export function EventSheet({ n: id, leaving, occ: given, rung, by }: { n: number
   const p = store.get(ev.key);
   const rule = p?.master?.rule;
   const url = asLink(ev.url);
-  const link = (MEET.exec(url) ?? MEET.exec(ev.place) ?? MEET.exec(ev.notes))?.[0];
+  const link = callOf(o);
   // The button already leads to the call.
   const where = (link ? ev.place.replace(link, '').replace(/[\s:,;|(–-]+$/gm, '') : ev.place).trim();
   const wx = !o.allDay ? hoursOf(forecast.value, o.day, zone.value).reduce<ReturnType<typeof hoursOf>[number] | null>((a, h) => (h.min <= o.startMin ? h : a), null) : null;
@@ -209,7 +198,7 @@ export function EventSheet({ n: id, leaving, occ: given, rung, by }: { n: number
       </p>
       {cur && <Rsvp o={o} />}
       {link && (
-        <a class="primary" href={link} target="_blank" rel="noopener noreferrer">
+        <a class="primary" href={link} target="_blank" rel="noopener noreferrer" aria-keyshortcuts="J">
           <Icon name="video-camera" size={20} />
           {tr`Join the call`}
         </a>

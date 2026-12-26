@@ -84,6 +84,7 @@
   .event :is(.etitle span, .erel, .fact > div) { user-select: text; -webkit-user-select: text; cursor: text; }
 }
 .notes { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.notes .across { display: block; height: 1px; margin: 10px 0 9px; background: currentColor; opacity: .24; }
 .event .primary { margin: 2px 0 10px; }
 .acts { display: flex; justify-content: space-around; }
 .acts button { flex: 1; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 13.500px; font-weight: 560; border-radius: 16px; }
